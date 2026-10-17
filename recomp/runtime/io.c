@@ -1,0 +1,422 @@
+/* PC hardware seen through I/O ports: PIT, PIC, keyboard controller, VGA, joystick, Sound Blaster stub. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "runtime.h"
+
+int poll_counter = 1;
+uint32_t poll_addr;
+volatile int quit_requested;
+
+uint64_t now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static uint64_t cycles_per_ms = 14500;  /* guest CPU speed limit, see cpu_throttle() */
+
+/* ---- PIT ----------------------------------------------------------------- */
+#define PIT_HZ 1193182ull
+static struct {
+    uint32_t reload;           /* channel 0 divisor (0 = 65536) */
+    int write_lo;              /* lobyte/hibyte access state */
+    uint8_t latch_lo;
+    uint64_t next_tick_ns;
+    uint8_t ch2_mode;
+} pit = {65536, 0, 0, 0, 0};
+
+static uint64_t pit_period_ns(void) {
+    uint32_t r = pit.reload ? pit.reload : 65536;
+    return r * 1000000000ull / PIT_HZ;
+}
+
+/* ---- PIC ------------------------------------------------------------------ */
+static uint8_t pic_mask = 0xB8;          /* IRQ0, 1, 2, 6 enabled like a booted PC */
+static uint8_t pic2_mask = 0xFF;
+
+/* ---- keyboard controller --------------------------------------------------- */
+static uint8_t kbd_queue[64];
+static unsigned kbd_head, kbd_tail;
+static uint8_t kbd_data;                 /* value at port 0x60 */
+static int kbd_irq_pending;
+static uint8_t port61;
+
+void kbd_push_scancode(uint8_t sc) {
+    unsigned nt = (kbd_tail + 1) % sizeof kbd_queue;
+    if (nt == kbd_head) return;
+    kbd_queue[kbd_tail] = sc;
+    kbd_tail = nt;
+}
+
+/* Default IRQ1 handler: translate the scancode into the BIOS key buffer and shift flags. */
+static const char sc_ascii[128] = {
+    0, 27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 8, 9,
+    'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', 13, 0, 'a', 's',
+    'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', '\'', '`', 0, '\\', 'z', 'x', 'c', 'v',
+    'b', 'n', 'm', ',', '.', '/', 0, '*', 0, ' ', 0,
+};
+static const char sc_shift[128] = {
+    0, 27, '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '+', 8, 9,
+    'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '{', '}', 13, 0, 'A', 'S',
+    'D', 'F', 'G', 'H', 'J', 'K', 'L', ':', '"', '~', 0, '|', 'Z', 'X', 'C', 'V',
+    'B', 'N', 'M', '<', '>', '?', 0, '*', 0, ' ', 0,
+};
+static int kbd_e0;
+
+void bios_kbd_irq(void) {
+    uint8_t sc = kbd_data;
+    if (sc == 0xE0) { kbd_e0 = 1; return; }
+    int e0 = kbd_e0;
+    kbd_e0 = 0;
+    uint8_t flags = RD8(BDA_BASE + 0x17);
+    uint8_t code = sc & 0x7F;
+    int up = sc & 0x80;
+    uint8_t bit = code == 0x2A ? 0x02 : code == 0x36 ? 0x01 : code == 0x1D ? 0x04 : code == 0x38 ? 0x08 : 0;
+    if (bit) {
+        WR8(BDA_BASE + 0x17, up ? flags & ~bit : flags | bit);
+        return;
+    }
+    if (up) return;
+    char ch = (flags & 3) ? sc_shift[code] : sc_ascii[code];
+    if (e0 || code >= 0x3B) ch = 0;             /* function, cursor and keypad keys */
+    uint16_t key = (uint16_t)(code << 8 | (uint8_t)ch);
+    uint16_t tail = RD16(BDA_BASE + 0x1C), nt = tail + 2;
+    if (nt >= RD16(BDA_BASE + 0x82)) nt = RD16(BDA_BASE + 0x80);
+    if (nt == RD16(BDA_BASE + 0x1A)) return;
+    WR16(BDA_BASE + tail, key);
+    WR16(BDA_BASE + 0x1C, nt);
+}
+
+/* ---- VGA ---------------------------------------------------------------------- */
+static struct {
+    uint8_t dac[256][3];
+    uint8_t dac_widx, dac_ridx, dac_wcomp, dac_rcomp, dac_wbuf[3];
+    uint8_t crtc[32], crtc_idx;
+    uint8_t seq[8], seq_idx;
+    uint8_t gc[16], gc_idx;
+    uint8_t attr[32], attr_idx, attr_flip;
+    uint8_t misc;
+    int mode;
+} vga;
+
+static const uint8_t mode13_crtc[25] = {
+    0x5F, 0x4F, 0x50, 0x82, 0x54, 0x80, 0xBF, 0x1F, 0x00, 0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x9C, 0x0E, 0x8F, 0x28, 0x40, 0x96, 0xB9, 0xA3, 0xFF,
+};
+
+void vga_set_mode(int mode) {
+    vga.mode = mode;
+    WR8(BDA_BASE + 0x49, (uint8_t)mode);
+    logmsg("video mode %02x", mode);
+    if (mode == 0x13) {
+        memcpy(vga.crtc, mode13_crtc, sizeof mode13_crtc);
+        vga.seq[2] = 0x0F; vga.seq[4] = 0x0E;
+        vga.attr[0x10] = 0x41; vga.attr[0x13] = 0;
+        memset(mem + VGA_BASE, 0, 0x10000);
+        /* default palette: just a grey ramp is enough before the game uploads its own */
+        for (int i = 0; i < 256; i++) vga.dac[i][0] = vga.dac[i][1] = vga.dac[i][2] = (uint8_t)(i >> 2);
+    }
+}
+
+int vga_mode(void) { return vga.mode; }
+
+void vga_palette_set(int i, uint8_t r, uint8_t g, uint8_t b) {
+    vga.dac[i & 255][0] = r & 63; vga.dac[i & 255][1] = g & 63; vga.dac[i & 255][2] = b & 63;
+}
+
+void vga_palette_get(int i, uint8_t *r, uint8_t *g, uint8_t *b) {
+    *r = vga.dac[i & 255][0]; *g = vga.dac[i & 255][1]; *b = vga.dac[i & 255][2];
+}
+
+/* Scan out the chained 256-colour frame buffer the way the CRTC would: start address,
+   line offset, pixel panning and the line-compare split all come from the registers. */
+void vga_render(uint8_t *rgba, int *w, int *h) {
+    if (vga.mode != 0x13) { *w = 320; *h = 200; memset(rgba, 0, 320 * 200 * 4); return; }
+    int width = (vga.crtc[1] + 1) * 4;
+    int vde = vga.crtc[0x12] | ((vga.crtc[7] & 0x02) << 7) | ((vga.crtc[7] & 0x40) << 3);
+    int scan_rep = (vga.crtc[9] & 0x1F) + 1;
+    if (vga.crtc[9] & 0x80) scan_rep *= 2;
+    int lines = (vde + 1) / scan_rep;
+    if (width > 640) width = 640;
+    if (lines > 480) lines = 480;
+    int pitch = vga.crtc[0x13] * 8;
+    uint32_t start = (((uint32_t)vga.crtc[0x0C] << 8) | vga.crtc[0x0D]) * 4;
+    int line_cmp = vga.crtc[0x18] | ((vga.crtc[7] & 0x10) << 4) | ((vga.crtc[9] & 0x40) << 3);
+    int pan = (vga.attr[0x13] & 7) >> 1;
+    uint32_t pal[256];
+    for (int i = 0; i < 256; i++) {
+        uint32_t r = vga.dac[i][0] * 255 / 63, g = vga.dac[i][1] * 255 / 63, b = vga.dac[i][2] * 255 / 63;
+        pal[i] = r | g << 8 | b << 16 | 0xFF000000u;
+    }
+    uint32_t addr = start;
+    int split = 0;
+    for (int y = 0; y < lines; y++) {
+        if (!split && y * scan_rep > line_cmp) {     /* line compare: rest of the screen restarts at 0 */
+            split = 1;
+            addr = 0;
+            if (vga.attr[0x10] & 0x20) pan = 0;
+        }
+        uint32_t *row = (uint32_t *)(rgba + (size_t)y * width * 4);
+        for (int x = 0; x < width; x++) row[x] = pal[mem[VGA_BASE + ((addr + x + pan) & 0xFFFF)]];
+        addr += pitch;
+    }
+    *w = width;
+    *h = lines;
+}
+
+/* Retrace timing for port 0x3DA: 70 Hz frames with a ~1.4 ms vertical blank.
+   The game's retrace waits only poll until the retrace bit is set. On real hardware the work
+   after each wait (palette upload over ISA, etc.) outlasted the retrace, so a fade step per
+   wait meant one step per frame; native code would run a whole fade inside one blank. So each
+   frame's retrace is reported once: after the guest has seen the bit set, it reads clear until
+   the next frame. */
+#define FRAME_NS 14268000ull
+#define VBLANK_NS 1430000ull
+static uint64_t t0;
+static uint64_t last_frame_index;
+static uint64_t retrace_seen = (uint64_t)-1;    /* frame whose retrace the guest already saw */
+
+static uint8_t vga_status(void) {
+    uint64_t t = now_ns() - t0;
+    uint64_t phase = t % FRAME_NS, frame = t / FRAME_NS;
+    static int hflip;
+    hflip ^= 1;
+    if (phase < FRAME_NS - VBLANK_NS || frame == retrace_seen) return (uint8_t)hflip;
+    retrace_seen = frame;
+    return 0x09;
+}
+
+/* Time until the next retrace the guest hasn't seen yet. */
+static uint64_t until_next_retrace(uint64_t t) {
+    uint64_t phase = (t - t0) % FRAME_NS, frame = (t - t0) / FRAME_NS;
+    if (phase >= FRAME_NS - VBLANK_NS && frame != retrace_seen) return 0;
+    if (phase >= FRAME_NS - VBLANK_NS) return 2 * FRAME_NS - VBLANK_NS - phase;
+    return FRAME_NS - VBLANK_NS - phase;
+}
+
+/* ---- port dispatch --------------------------------------------------------------- */
+static int warned[0x10000 / 8];
+static void warn_port(const char *dir, uint16_t port, uint32_t v) {
+    if (warned[port >> 3] & (1 << (port & 7))) return;
+    warned[port >> 3] |= 1 << (port & 7);
+    logmsg("unhandled port %s 0x%04x (value 0x%x)", dir, port, v);
+}
+
+uint8_t io_in8(uint16_t port) {
+    switch (port) {
+    case 0x20: return 0;
+    case 0x21: return pic_mask;
+    case 0xA1: return pic2_mask;
+    case 0x40: return (uint8_t)(now_ns() >> 10);
+    case 0x60: return kbd_data;
+    case 0x61: return port61;
+    case 0x64: return kbd_head != kbd_tail ? 0x1D : 0x1C;
+    case 0x201: return 0xF0;                    /* no joystick axes, no buttons */
+    case 0x3C1: return vga.attr[vga.attr_idx & 0x1F];
+    case 0x3C5: return vga.seq[vga.seq_idx & 7];
+    case 0x3C7: return 3;
+    case 0x3C8: return vga.dac_widx;
+    case 0x3C9: {
+        uint8_t v = vga.dac[vga.dac_ridx][vga.dac_rcomp];
+        if (++vga.dac_rcomp == 3) { vga.dac_rcomp = 0; vga.dac_ridx++; }
+        return v;
+    }
+    case 0x3CC: return vga.misc;
+    case 0x3CF: return vga.gc[vga.gc_idx & 15];
+    case 0x3D5: return vga.crtc[vga.crtc_idx & 31];
+    case 0x3DA: {
+        vga.attr_flip = 0;
+        IRQ_POLL();
+        uint8_t st = vga_status();
+        /* A tight retrace-wait loop: sleep instead of spinning, but wake for the next timer tick. */
+        static unsigned spins;
+        if (st & 0x08) spins = 0;
+        else if (++spins > 64) {
+            spins = 0;
+            uint64_t t = now_ns(), until = t + until_next_retrace(t);
+            if (pit.next_tick_ns < until) until = pit.next_tick_ns;
+            if (until > t + 200000) {
+                struct timespec ts = {(time_t)((until - t) / 1000000000ull), (long)((until - t) % 1000000000ull)};
+                nanosleep(&ts, NULL);
+            }
+            irq_check();
+            st = vga_status();
+        }
+        return st;
+    }
+    }
+    if (port >= 0x220 && port <= 0x28F) return 0xFF;   /* no Sound Blaster yet */
+    warn_port("in", port, 0);
+    return 0xFF;
+}
+
+uint16_t io_in16(uint16_t port) { return (uint16_t)(io_in8(port) | io_in8(port + 1) << 8); }
+uint32_t io_in32(uint16_t port) { return io_in16(port) | (uint32_t)io_in16(port + 2) << 16; }
+
+void io_out8(uint16_t port, uint8_t v) {
+    switch (port) {
+    case 0x20: case 0xA0: return;                /* EOI */
+    case 0x21: pic_mask = v; return;
+    case 0xA1: pic2_mask = v; return;
+    case 0x43:
+        if ((v & 0xC0) == 0) { pit.write_lo = 0; }
+        else if ((v & 0xC0) == 0x80) pit.ch2_mode = v;
+        return;
+    case 0x40:
+        if (!pit.write_lo) { pit.latch_lo = v; pit.write_lo = 1; }
+        else {
+            pit.reload = pit.latch_lo | (uint32_t)v << 8;
+            pit.write_lo = 0;
+            logmsg("PIT channel 0 reload %u (%.1f Hz)", pit.reload, (double)PIT_HZ / (pit.reload ? pit.reload : 65536));
+        }
+        return;
+    case 0x42: return;
+    case 0x61: port61 = v; return;
+    case 0x201: return;
+    case 0x3C0:
+        if (!vga.attr_flip) vga.attr_idx = v;
+        else vga.attr[vga.attr_idx & 0x1F] = v;
+        vga.attr_flip ^= 1;
+        return;
+    case 0x3C2: vga.misc = v; return;
+    case 0x3C4: vga.seq_idx = v; return;
+    case 0x3C5:
+        vga.seq[vga.seq_idx & 7] = v;
+        if ((vga.seq_idx & 7) == 4 && !(v & 0x08)) logmsg("warning: VGA chain-4 disabled (planar mode not emulated)");
+        return;
+    case 0x3C6: return;
+    case 0x3C7: vga.dac_ridx = v; vga.dac_rcomp = 0; return;
+    case 0x3C8: vga.dac_widx = v; vga.dac_wcomp = 0; return;
+    case 0x3C9:
+        vga.dac_wbuf[vga.dac_wcomp++] = v & 63;
+        if (vga.dac_wcomp == 3) {
+            memcpy(vga.dac[vga.dac_widx], vga.dac_wbuf, 3);
+            vga.dac_wcomp = 0;
+            vga.dac_widx++;
+        }
+        return;
+    case 0x3CE: vga.gc_idx = v; return;
+    case 0x3CF: vga.gc[vga.gc_idx & 15] = v; return;
+    case 0x3D4: vga.crtc_idx = v; return;
+    case 0x3D5: vga.crtc[vga.crtc_idx & 31] = v; return;
+    }
+    if (port >= 0x220 && port <= 0x28F) return;
+    warn_port("out", port, v);
+}
+
+void io_out16(uint16_t port, uint16_t v) {
+    io_out8(port, (uint8_t)v);
+    io_out8(port + 1, (uint8_t)(v >> 8));
+}
+
+void io_out32(uint16_t port, uint32_t v) { io_out16(port, (uint16_t)v); io_out16(port + 2, (uint16_t)(v >> 16)); }
+
+void io_init(void) {
+    t0 = now_ns();
+    if (getenv("OMF_CYCLES")) cycles_per_ms = strtoull(getenv("OMF_CYCLES"), NULL, 10);
+    pit.next_tick_ns = t0 + pit_period_ns();
+    vga_set_mode(0x03);
+}
+
+/* Called by hooks when the guest is just waiting for time to pass. */
+void idle_until_next_tick(void) {
+    if (getenv("OMF_NO_IDLE")) return;
+    uint64_t t = now_ns(), until = pit.next_tick_ns;
+    if (until > t + 20000000ull) until = t + 20000000ull;
+    if (until > t + 100000) {
+        struct timespec ts = {(time_t)((until - t) / 1000000000ull), (long)((until - t) % 1000000000ull)};
+        nanosleep(&ts, NULL);
+    }
+    irq_check();
+}
+
+/* ---- CPU speed ---------------------------------------------------------------------------
+   The game doesn't pace everything itself: a fight runs one game tick per loop pass as fast as
+   the CPU allows (only lower speed settings add a delay), so its speed depended on the PC.
+   Limit the guest to a fixed instruction rate the way DOSBox's fixed cycles do; 14500 cycles
+   is the speed the OMF speedrunning community standardised on. Idle time isn't banked.
+   OMF_CYCLES overrides it (instructions per millisecond, 0 = unlimited); see cycles_per_ms. */
+static uint64_t vclock, vcount;          /* guest time implied by instructions run so far */
+
+static void cpu_throttle(void) {
+    if (!cycles_per_ms) return;
+    uint64_t t = now_ns();
+    vclock += (icount - vcount) * 1000000ull / cycles_per_ms;
+    vcount = icount;
+    if (vclock < t) vclock = t;
+    else if (vclock > t + 1000000) {
+        struct timespec ts = {0, (long)(vclock - t)};
+        nanosleep(&ts, NULL);
+    }
+}
+
+/* ---- time-driven events --------------------------------------------------------------- */
+#define POLL_INTERVAL 2048
+static int in_check;
+
+void irq_check(void) {
+    poll_counter = POLL_INTERVAL;
+    if (in_check) return;
+    in_check = 1;
+    cpu_throttle();
+    uint64_t t = now_ns();
+    if (getenv("OMF_COUNT_POLL")) {
+        static uint32_t hist[4096][2];
+        static uint64_t last;
+        for (int i = 0; i < 4096; i++)
+            if (hist[i][0] == poll_addr || !hist[i][0]) { hist[i][0] = poll_addr; hist[i][1]++; break; }
+        if (t - last > 2000000000ull) {
+            last = t;
+            for (int k = 0; k < 4; k++) {
+                int best = 0;
+                for (int i = 1; i < 4096; i++) if (hist[i][1] > hist[best][1]) best = i;
+                if (!hist[best][1]) break;
+                logmsg("hot back-edge %06x: %u checks", hist[best][0], hist[best][1]);
+                hist[best][1] = 0;
+            }
+            memset(hist, 0, sizeof hist);
+        }
+    }
+
+    uint64_t frame = (t - t0) / FRAME_NS;
+    if (frame != last_frame_index) {
+        last_frame_index = frame;
+        host_pump();
+        host_present();
+    }
+    if (quit_requested) { logmsg("quit requested"); _exit(0); }
+
+#ifdef OMF_TRACE
+    if (snap_active()) { in_check = 0; return; }    /* keep snapshot windows deterministic */
+#endif
+    if (cpu.iflag) {
+        /* Keyboard: one scancode per interrupt, like the 8042. */
+        if (!kbd_irq_pending && kbd_head != kbd_tail && !(pic_mask & 0x02)) {
+            kbd_data = kbd_queue[kbd_head];
+            kbd_head = (kbd_head + 1) % sizeof kbd_queue;
+            kbd_irq_pending = 1;
+        }
+        if (kbd_irq_pending) {
+            kbd_irq_pending = 0;
+            in_check = 0;
+            raise_interrupt(0x09);
+            in_check = 1;
+        }
+        int ticks = 0;
+        while (t >= pit.next_tick_ns && ticks < 4) {
+            pit.next_tick_ns += pit_period_ns();
+            ticks++;
+            if (!(pic_mask & 0x01)) {
+                in_check = 0;
+                raise_interrupt(0x08);
+                in_check = 1;
+            }
+        }
+        if (t >= pit.next_tick_ns) pit.next_tick_ns = t + pit_period_ns();   /* drop backlog */
+    }
+    in_check = 0;
+}

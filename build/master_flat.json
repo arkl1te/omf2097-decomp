@@ -1,0 +1,27 @@
+{
+  "load_base": 61440,
+  "entry": 443836,
+  "initial_esp": 629752,
+  "objects": [
+    {
+      "index": 1,
+      "vsize": 406394,
+      "base": 65536,
+      "flags": 8261,
+      "page_index": 1,
+      "page_count": 100
+    },
+    {
+      "index": 2,
+      "vsize": 105464,
+      "base": 524288,
+      "flags": 8259,
+      "page_index": 101,
+      "page_count": 3
+    }
+  ],
+  "fixups_by_source_type": {
+    "0x7": 11401
+  },
+  "entry_stub": 61440
+}

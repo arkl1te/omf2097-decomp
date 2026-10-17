@@ -1,0 +1,477 @@
+/* Host side: load MASTER.DAT, set up the DOS/4GW start state, SDL3 + OpenGL presentation and input. */
+#include <SDL3/SDL.h>
+#include <dirent.h>
+#include <epoxy/gl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include "omf_ico.h"
+
+#include "runtime.h"
+
+extern const uint64_t guest_code_hash;
+
+static int headless;
+static SDL_Window *window;
+static SDL_GLContext glctx;
+static GLuint tex, prog, vao;
+static uint8_t frame_rgba[640 * 480 * 4];
+static uint64_t start_ns;
+static const char *dump_dir;
+static int dump_every = 35, frame_no;
+
+void logmsg(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    fprintf(stderr, "[%7.3f] ", (now_ns() - start_ns) / 1e9);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+}
+
+void fatal(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    fprintf(stderr, "FATAL: ");
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+    if (!headless) {
+        char msg[1024];
+        va_start(ap, fmt);
+        vsnprintf(msg, sizeof msg, fmt, ap);
+        va_end(ap);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "One Must Fall 2097", msg, window);
+    }
+    if (!mem) exit(70);
+    fprintf(stderr, "  EAX=%08x EBX=%08x ECX=%08x EDX=%08x ESI=%08x EDI=%08x EBP=%08x ESP=%08x\n",
+            EAX, EBX, ECX, EDX, ESI, EDI, EBP, ESP);
+    fprintf(stderr, "  stack:");
+    for (int i = 0; i < 12; i++) fprintf(stderr, " %08x", RD32(ESP + 4 * i));
+    fputc('\n', stderr);
+    exit(70);
+}
+
+/* ---- LE loader (same algorithm as tools/le_flatten.py) ------------------------- */
+static uint32_t u32(const uint8_t *d, size_t off) { return d[off] | d[off + 1] << 8 | d[off + 2] << 16 | (uint32_t)d[off + 3] << 24; }
+static uint16_t u16(const uint8_t *d, size_t off) { return (uint16_t)(d[off] | d[off + 1] << 8); }
+
+static void load_le(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) fatal("cannot open %s", path);
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *d = malloc((size_t)n);
+    if (fread(d, 1, (size_t)n, f) != (size_t)n) fatal("short read on %s", path);
+    fclose(f);
+    uint32_t le = u32(d, 0x3C);
+    if (d[le] != 'L' || d[le + 1] != 'E') fatal("%s is not an LE executable", path);
+#define H(off) u32(d, le + (off))
+    uint32_t num_pages = H(0x14), page_size = H(0x28), last_page = H(0x2C);
+    uint32_t objtab = le + H(0x40), nobj = H(0x44), pagemap = le + H(0x48);
+    uint32_t fixpage = le + H(0x68), fixrec = le + H(0x6C), data_pages = H(0x80);
+    uint32_t obase[8], page_lin[1024] = {0};
+    for (uint32_t i = 0; i < nobj && i < 8; i++) {
+        uint32_t o = objtab + 24 * i;
+        uint32_t vsize = u32(d, o), base = u32(d, o + 4), pidx = u32(d, o + 12), np = u32(d, o + 16);
+        obase[i] = base;
+        for (uint32_t k = 0; k < np; k++) {
+            uint32_t logical = pidx + k, lin = base + k * page_size;
+            page_lin[logical] = lin;
+            const uint8_t *e = d + pagemap + 4 * (logical - 1);
+            uint32_t phys = (uint32_t)e[0] << 16 | e[1] << 8 | e[2];
+            uint32_t size = phys == num_pages ? last_page : page_size;
+            if (lin + size > base + vsize) size = base + vsize - lin;
+            memcpy(mem + lin, d + data_pages + (phys - 1) * page_size, size);
+        }
+    }
+    for (uint32_t logical = 1; logical <= num_pages; logical++) {
+        uint32_t p = fixrec + u32(d, fixpage + 4 * (logical - 1)), end = fixrec + u32(d, fixpage + 4 * logical);
+        while (p < end) {
+            uint8_t src = d[p], flg = d[p + 1];
+            p += 2;
+            int count = 1;
+            int16_t one = 0;
+            if (src & 0x10) count = d[p++];
+            else { one = (int16_t)u16(d, p); p += 2; }
+            uint32_t tobj;
+            if (flg & 0x40) { tobj = u16(d, p); p += 2; } else tobj = d[p++];
+            uint32_t toff = 0;
+            if ((src & 0x0F) != 0x02) {
+                if (flg & 0x10) { toff = u32(d, p); p += 4; } else { toff = u16(d, p); p += 2; }
+            }
+            if (flg & 0x04) {
+                if (flg & 0x20) { toff += u32(d, p); p += 4; } else { toff += u16(d, p); p += 2; }
+            }
+            uint32_t target = obase[tobj - 1] + toff;
+            for (int i = 0; i < count; i++) {
+                int16_t so = (src & 0x10) ? (int16_t)u16(d, p + 2 * i) : one;
+                uint32_t lin = page_lin[logical] + (uint32_t)(int32_t)so;
+                if ((src & 0x0F) == 0x07) WR32(lin, target);
+                else if ((src & 0x0F) != 0x02) fatal("unsupported LE fixup type %x", src & 0x0F);
+            }
+            if (src & 0x10) p += 2 * count;
+        }
+    }
+    uint32_t code_lo = obase[0], code_hi = obase[0] + u32(d, objtab);
+#undef H
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t a = code_lo; a < code_hi; a++) { h ^= mem[a]; h *= 1099511628211ull; }
+    if (h != guest_code_hash)
+        fatal("%s does not match the version this build was recompiled from (code hash %016llx)", path,
+              (unsigned long long)h);
+    free(d);
+}
+
+/* ---- video ------------------------------------------------------------------- */
+static const char *vs_src =
+    "#version 330 core\n"
+    "out vec2 uv;\n"
+    "void main() {\n"
+    "  vec2 p = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));\n"
+    "  uv = vec2(p.x, 1.0 - p.y);\n"
+    "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+static const char *fs_src =
+    "#version 330 core\n"
+    "in vec2 uv;\n"
+    "out vec4 color;\n"
+    "uniform sampler2D frame;\n"
+    "uniform vec2 scale;\n"
+    "void main() { color = texture(frame, uv * scale); }\n";
+
+static GLuint compile(GLenum type, const char *src) {
+    GLuint s = glCreateShader(type);
+    glShaderSource(s, 1, &src, NULL);
+    glCompileShader(s);
+    GLint ok;
+    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char buf[1024];
+        glGetShaderInfoLog(s, sizeof buf, NULL, buf);
+        fatal("shader: %s", buf);
+    }
+    return s;
+}
+
+/* Decode the embedded OMF.ICO (palettized BMP payload + AND mask) and use it as the window icon. */
+static void set_window_icon(void) {
+    const unsigned char *ico = OMF_ICO;
+    if (OMF_ICO_len < 22 || ico[2] != 1 || ico[4] == 0) return;
+    const unsigned char *bmp = ico + (ico[18] | ico[19] << 8 | ico[20] << 16 | (unsigned)ico[21] << 24);
+    int hsize = bmp[0] | bmp[1] << 8;
+    int w = bmp[4] | bmp[5] << 8, h = (bmp[8] | bmp[9] << 8) / 2, bpp = bmp[14];
+    if (bpp != 1 && bpp != 4 && bpp != 8) return;
+    const unsigned char *pal = bmp + hsize;
+    const unsigned char *xor_ = pal + 4 * (1 << bpp);
+    const unsigned char *and_ = xor_ + ((w * bpp + 31) / 32) * 4 * h;
+    int xstride = ((w * bpp + 31) / 32) * 4, astride = ((w + 31) / 32) * 4;
+    if (and_ + astride * h > ico + OMF_ICO_len) return;
+    SDL_Surface *surf = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+    if (!surf) return;
+    for (int y = 0; y < h; y++) {
+        const unsigned char *xr = xor_ + (h - 1 - y) * xstride, *ar = and_ + (h - 1 - y) * astride;
+        unsigned char *out = (unsigned char *)surf->pixels + y * surf->pitch;
+        for (int x = 0; x < w; x++) {
+            int bit = x * bpp, idx = (xr[bit / 8] >> (8 - bpp - bit % 8)) & ((1 << bpp) - 1);
+            const unsigned char *c = pal + 4 * idx;
+            out[4 * x + 0] = c[2];
+            out[4 * x + 1] = c[1];
+            out[4 * x + 2] = c[0];
+            out[4 * x + 3] = (ar[x / 8] >> (7 - x % 8)) & 1 ? 0 : 255;
+        }
+    }
+    SDL_SetWindowIcon(window, surf);
+    SDL_DestroySurface(surf);
+}
+
+static void video_init(void) {
+    if (headless) return;
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) fatal("SDL_Init: %s", SDL_GetError());
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    window = SDL_CreateWindow("One Must Fall 2097", 1280, 960, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+    if (!window) fatal("SDL_CreateWindow: %s", SDL_GetError());
+    set_window_icon();
+    glctx = SDL_GL_CreateContext(window);
+    if (!glctx) fatal("SDL_GL_CreateContext: %s", SDL_GetError());
+    SDL_GL_SetSwapInterval(0);
+    prog = glCreateProgram();
+    glAttachShader(prog, compile(GL_VERTEX_SHADER, vs_src));
+    glAttachShader(prog, compile(GL_FRAGMENT_SHADER, fs_src));
+    glLinkProgram(prog);
+    glGenVertexArrays(1, &vao);
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 640, 480, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+}
+
+static void dump_frame(int w, int h) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/frame_%05d.ppm", dump_dir, frame_no);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int i = 0; i < w * h; i++) fwrite(frame_rgba + 4 * i, 1, 3, f);
+    fclose(f);
+}
+
+void host_present(void) {
+    int w, h;
+    frame_no++;
+    if (headless) {
+        if (dump_dir && frame_no % dump_every == 0) {
+            vga_render(frame_rgba, &w, &h);
+            dump_frame(w, h);
+        }
+        return;
+    }
+    vga_render(frame_rgba, &w, &h);
+    if (dump_dir && frame_no % dump_every == 0) dump_frame(w, h);
+    int ww, wh;
+    SDL_GetWindowSizeInPixels(window, &ww, &wh);
+    /* 320x200 has non-square pixels: show it at 4:3. */
+    int vw = ww, vh = ww * 3 / 4;
+    if (vh > wh) { vh = wh; vw = wh * 4 / 3; }
+    glViewport(0, 0, ww, wh);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glViewport((ww - vw) / 2, (wh - vh) / 2, vw, vh);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, frame_rgba);
+    glUseProgram(prog);
+    glUniform1i(glGetUniformLocation(prog, "frame"), 0);
+    glUniform2f(glGetUniformLocation(prog, "scale"), w / 640.0f, h / 480.0f);
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    SDL_GL_SwapWindow(window);
+}
+
+/* ---- input ------------------------------------------------------------------- */
+/* SDL scancode -> PC/XT set 1 scancode; values >= 0x100 need an E0 prefix. */
+static int set1(SDL_Scancode s) {
+    if (s >= SDL_SCANCODE_A && s <= SDL_SCANCODE_Z) {
+        static const uint8_t letters[26] = {0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32,
+                                            0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C};
+        return letters[s - SDL_SCANCODE_A];
+    }
+    if (s >= SDL_SCANCODE_1 && s <= SDL_SCANCODE_0) return 0x02 + (s - SDL_SCANCODE_1);
+    if (s >= SDL_SCANCODE_F1 && s <= SDL_SCANCODE_F10) return 0x3B + (s - SDL_SCANCODE_F1);
+    switch (s) {
+    case SDL_SCANCODE_RETURN: return 0x1C;
+    case SDL_SCANCODE_ESCAPE: return 0x01;
+    case SDL_SCANCODE_BACKSPACE: return 0x0E;
+    case SDL_SCANCODE_TAB: return 0x0F;
+    case SDL_SCANCODE_SPACE: return 0x39;
+    case SDL_SCANCODE_MINUS: return 0x0C;
+    case SDL_SCANCODE_EQUALS: return 0x0D;
+    case SDL_SCANCODE_LEFTBRACKET: return 0x1A;
+    case SDL_SCANCODE_RIGHTBRACKET: return 0x1B;
+    case SDL_SCANCODE_BACKSLASH: return 0x2B;
+    case SDL_SCANCODE_SEMICOLON: return 0x27;
+    case SDL_SCANCODE_APOSTROPHE: return 0x28;
+    case SDL_SCANCODE_GRAVE: return 0x29;
+    case SDL_SCANCODE_COMMA: return 0x33;
+    case SDL_SCANCODE_PERIOD: return 0x34;
+    case SDL_SCANCODE_SLASH: return 0x35;
+    case SDL_SCANCODE_CAPSLOCK: return 0x3A;
+    case SDL_SCANCODE_F11: return 0x57;
+    case SDL_SCANCODE_F12: return 0x58;
+    case SDL_SCANCODE_LCTRL: return 0x1D;
+    case SDL_SCANCODE_RCTRL: return 0x11D;
+    case SDL_SCANCODE_LSHIFT: return 0x2A;
+    case SDL_SCANCODE_RSHIFT: return 0x36;
+    case SDL_SCANCODE_LALT: return 0x38;
+    case SDL_SCANCODE_RALT: return 0x138;
+    case SDL_SCANCODE_UP: return 0x148;
+    case SDL_SCANCODE_DOWN: return 0x150;
+    case SDL_SCANCODE_LEFT: return 0x14B;
+    case SDL_SCANCODE_RIGHT: return 0x14D;
+    case SDL_SCANCODE_INSERT: return 0x152;
+    case SDL_SCANCODE_DELETE: return 0x153;
+    case SDL_SCANCODE_HOME: return 0x147;
+    case SDL_SCANCODE_END: return 0x14F;
+    case SDL_SCANCODE_PAGEUP: return 0x149;
+    case SDL_SCANCODE_PAGEDOWN: return 0x151;
+    case SDL_SCANCODE_KP_ENTER: return 0x11C;
+    case SDL_SCANCODE_KP_8: return 0x48;
+    case SDL_SCANCODE_KP_2: return 0x50;
+    case SDL_SCANCODE_KP_4: return 0x4B;
+    case SDL_SCANCODE_KP_6: return 0x4D;
+    case SDL_SCANCODE_KP_7: return 0x47;
+    case SDL_SCANCODE_KP_9: return 0x49;
+    case SDL_SCANCODE_KP_1: return 0x4F;
+    case SDL_SCANCODE_KP_3: return 0x51;
+    case SDL_SCANCODE_KP_5: return 0x4C;
+    case SDL_SCANCODE_KP_0: return 0x52;
+    case SDL_SCANCODE_KP_PERIOD: return 0x53;
+    case SDL_SCANCODE_KP_PLUS: return 0x4E;
+    case SDL_SCANCODE_KP_MINUS: return 0x4A;
+    case SDL_SCANCODE_KP_MULTIPLY: return 0x37;
+    default: return 0;
+    }
+}
+
+static void key_event(int code, int down) {
+    if (!code) return;
+    if (code & 0x100) kbd_push_scancode(0xE0);
+    kbd_push_scancode((uint8_t)((code & 0x7F) | (down ? 0 : 0x80)));
+}
+
+/* Scripted input for headless runs: OMF_KEYS="ms:key,ms:key,..." (key is a set-1 scancode in hex,
+   or a name: ENTER ESC SPACE UP DOWN LEFT RIGHT). Each entry is a press and release. */
+static struct { uint64_t at; int code; int down; } script[256];
+static int script_n, script_i;
+
+static int key_by_name(const char *n) {
+    struct { const char *name; int code; } names[] = {
+        {"ENTER", 0x1C}, {"ESC", 0x01}, {"SPACE", 0x39}, {"UP", 0x148}, {"DOWN", 0x150},
+        {"LEFT", 0x14B}, {"RIGHT", 0x14D}, {"Y", 0x15}, {"N", 0x31}, {"F1", 0x3B}, {"F10", 0x44},
+    };
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcasecmp(n, names[i].name)) return names[i].code;
+    return (int)strtol(n, NULL, 16);
+}
+
+static void parse_script(const char *s) {
+    char buf[4096];
+    snprintf(buf, sizeof buf, "%s", s);
+    char *save, *tok = strtok_r(buf, ",", &save);
+    while (tok && script_n < 254) {
+        char *colon = strchr(tok, ':');
+        if (colon) {
+            *colon = 0;
+            uint64_t at = strtoull(tok, NULL, 10) * 1000000ull;
+            int code = key_by_name(colon + 1);
+            script[script_n++] = (typeof(script[0])){at, code, 1};
+            script[script_n++] = (typeof(script[0])){at + 80000000ull, code, 0};
+        }
+        tok = strtok_r(NULL, ",", &save);
+    }
+}
+
+void host_pump(void) {
+    uint64_t t = now_ns() - start_ns;
+    while (script_i < script_n && script[script_i].at <= t) {
+        logmsg("script key %03x %s", script[script_i].code, script[script_i].down ? "down" : "up");
+        key_event(script[script_i].code, script[script_i].down);
+        script_i++;
+    }
+    static uint64_t run_limit = (uint64_t)-1;
+    static int init;
+    if (!init) {
+        init = 1;
+        const char *r = getenv("OMF_RUN_MS");
+        if (r) run_limit = strtoull(r, NULL, 10) * 1000000ull;
+    }
+    if (t > run_limit) { logmsg("run time limit reached"); exit(0); }
+    if (headless) return;
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_EVENT_QUIT) quit_requested = 1;
+        else if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat)
+            key_event(set1(e.key.scancode), e.type == SDL_EVENT_KEY_DOWN);
+        else if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat)
+            key_event(set1(e.key.scancode), 1);
+    }
+}
+
+void host_idle_wait(void) { SDL_DelayNS(500000); }
+
+/* ---- main ---------------------------------------------------------------------- */
+static int find_file(const char *dir, const char *name, char *out, size_t n) {
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int ok = 0;
+    while ((e = readdir(d)))
+        if (!strcasecmp(e->d_name, name)) { snprintf(out, n, "%s/%s", dir, e->d_name); ok = 1; break; }
+    closedir(d);
+    return ok;
+}
+
+int main(int argc, char **argv) {
+    start_ns = now_ns();
+    const char *dir = getenv("OMF_DIR");
+    char cmdline[256] = "";
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--dir") && i + 1 < argc) dir = argv[++i];
+        else { strncat(cmdline, " ", sizeof cmdline - strlen(cmdline) - 1);
+               strncat(cmdline, argv[i], sizeof cmdline - strlen(cmdline) - 1); }
+    }
+    dump_dir = getenv("OMF_DUMP_DIR");
+    if (getenv("OMF_DUMP_EVERY")) dump_every = atoi(getenv("OMF_DUMP_EVERY"));
+    if (getenv("OMF_KEYS")) parse_script(getenv("OMF_KEYS"));
+    log_dos = getenv("OMF_LOG_DOS") != NULL;
+    /* FILE0001.EXE normally passes the address of its MASI parameter block. */
+    snprintf(cmdline + strlen(cmdline), sizeof cmdline - strlen(cmdline), " MASI %u", MASI_BLOCK);
+
+    headless = getenv("OMF_HEADLESS") != NULL;
+    char master[1400];
+    char found_dir[1200];
+    if (dir) {
+        if (!find_file(dir, "MASTER.DAT", master, sizeof master))
+            fatal("MASTER.DAT not found in %s", dir);
+    } else {
+        /* No folder given (e.g. started from a file manager): look in the usual places. */
+        char exe_dir[1024] = ".";
+        char *exe = realpath("/proc/self/exe", NULL);
+        if (exe) {
+            snprintf(exe_dir, sizeof exe_dir, "%s", exe);
+            char *slash = strrchr(exe_dir, '/');
+            if (slash) *slash = 0;
+            free(exe);
+        }
+        const char *rel[] = {"", "/../C/OMF", "/C/OMF", "/OMF"};
+        int ok = find_file(".", "MASTER.DAT", master, sizeof master);
+        if (ok) snprintf(found_dir, sizeof found_dir, ".");
+        for (size_t i = 0; !ok && i < sizeof rel / sizeof rel[0]; i++) {
+            snprintf(found_dir, sizeof found_dir, "%s%s", exe_dir, rel[i]);
+            ok = find_file(found_dir, "MASTER.DAT", master, sizeof master);
+        }
+        if (!ok)
+            fatal("Could not find the game files (MASTER.DAT).\n\nLooked in the current folder, %s and %s/../C/OMF.\n"
+                  "Start it with --dir <game folder> or set OMF_DIR.", exe_dir, exe_dir);
+        dir = found_dir;
+    }
+    char *abs = realpath(master, NULL);
+    if (!abs) fatal("cannot resolve %s", master);
+    snprintf(master, sizeof master, "%s", abs);
+    free(abs);
+    if (chdir(dir)) fatal("cannot enter %s", dir);
+
+    mem = mmap(NULL, (1ull << 32) + 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (mem == MAP_FAILED) fatal("cannot reserve guest address space");
+    load_le(master);
+    dos_init(".", cmdline);
+    io_init();
+    masi_init();
+    fpu_init();
+    video_init();
+
+    seg_load(SEG_CS, SEL_CODE);
+    seg_load(SEG_DS, SEL_DATA);
+    seg_load(SEG_SS, SEL_DATA);
+    seg_load(SEG_ES, SEL_PSP);
+    seg_load(SEG_FS, 0);
+    seg_load(SEG_GS, 0);
+    ESP = guest_initial_esp;
+    cpu.iflag = 1;
+    logmsg("starting guest at 0x%x", guest_entry);
+    PUSH32(0xFFFFFFF0u);
+    jump_indirect(guest_entry);
+    logmsg("guest returned to host (ret=0x%x)", cpu.ret);
+    return 0;
+}

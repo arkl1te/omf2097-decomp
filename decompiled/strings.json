@@ -1,0 +1,2873 @@
+[
+ {
+  "address": "0x6b54f",
+  "value": "0123456789abcdefghijklmnopqrstuvwxyz",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 37
+  }
+ },
+ {
+  "address": "0x6c338",
+  "value": "0123456789abcdefghijklmnopqrstuvwxyz",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 37
+  }
+ },
+ {
+  "address": "0x80009",
+  "value": "x-3Q5-x-2L5-x-2M900",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 20
+  }
+ },
+ {
+  "address": "0x8001d",
+  "value": "hQ10-x-3Q5-x-2L5-x-2M900",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 25
+  }
+ },
+ {
+  "address": "0x80036",
+  "value": "hQ10-x-3Q5-x-2L5-x-2M900",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 25
+  }
+ },
+ {
+  "address": "0x8004f",
+  "value": "hQ10-x-3Q5-x-2L5-x-2M900",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 25
+  }
+ },
+ {
+  "address": "0x80068",
+  "value": "l20s4sp13zzN3-zzM100",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 21
+  }
+ },
+ {
+  "address": "0x8007d",
+  "value": "l40s4sp13zzN3-zzM100",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 21
+  }
+ },
+ {
+  "address": "0x8009f",
+  "value": "20ox-20L1-ox-20L2-x-20zzs4l25sp13M1-zzM2",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 41
+  }
+ },
+ {
+  "address": "0x800c8",
+  "value": "zzO7-bj2zzO2",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x800d5",
+  "value": "ghd3O1000",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x800df",
+  "value": "hQ1-hQ7-x-3Q5-x-2L5-x-2M900",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 28
+  }
+ },
+ {
+  "address": "0x80105",
+  "value": "20ox-20L1-ox-20L2-x-20s4l25sp13M1-M2",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 37
+  }
+ },
+ {
+  "address": "0x8012a",
+  "value": "A1-s01l50B2-C2-L5-M400",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 23
+  }
+ },
+ {
+  "address": "0x80141",
+  "value": "A1-s01l50B2-C2-L5-M400",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 23
+  }
+ },
+ {
+  "address": "0x8015b",
+  "value": "-M5000",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x80163",
+  "value": "L2-M5-L2",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x8016f",
+  "value": "20ox-20L1-ox-20L2-x-20zzM1-zzM2",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 32
+  }
+ },
+ {
+  "address": "0x80198",
+  "value": "afover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x801a3",
+  "value": "afover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x801ae",
+  "value": "afover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x801b9",
+  "value": "afover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x801cd",
+  "value": "aobject.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x801dc",
+  "value": "backdrop.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x801ec",
+  "value": "backover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x801f9",
+  "value": "backover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80208",
+  "value": "buttons.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80214",
+  "value": "buttons.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80221",
+  "value": "buttons.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80230",
+  "value": "TOO MANY PACKETS WAITING\n %i packets waiting.",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 46
+  }
+ },
+ {
+  "address": "0x8025e",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80269",
+  "value": "00000",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80274",
+  "value": "LAST.REC",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x8027d",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80285",
+  "value": "ERROR OPENING PLAY FILE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 24
+  }
+ },
+ {
+  "address": "0x8029d",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x802a5",
+  "value": "ERROR OPENING RECORD FILE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 26
+  }
+ },
+ {
+  "address": "0x802bf",
+  "value": "ERROR IN RECORD FILE.  Packet type %i for player %i waiting\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 61
+  }
+ },
+ {
+  "address": "0x802fc",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80304",
+  "value": "ERROR in process_multiple_packets\npackets processed succesfully %i\nTimes routine run %i\nPacket type %i\nLast length %i\nCurrent length %i",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 136
+  }
+ },
+ {
+  "address": "0x8038c",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80394",
+  "value": "Setting input... frame :%i.  Player %i   Input %i\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 51
+  }
+ },
+ {
+  "address": "0x803c7",
+  "value": "Check misc set fail:  this machine %i, other %i",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 48
+  }
+ },
+ {
+  "address": "0x803f7",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x803ff",
+  "value": "Main counter is wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 24
+  }
+ },
+ {
+  "address": "0x80417",
+  "value": "Player 1 x coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 30
+  }
+ },
+ {
+  "address": "0x80435",
+  "value": "Player 1 y coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 30
+  }
+ },
+ {
+  "address": "0x80453",
+  "value": "Player 1 xi coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 31
+  }
+ },
+ {
+  "address": "0x80472",
+  "value": "Player 1 yi coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 31
+  }
+ },
+ {
+  "address": "0x80491",
+  "value": "Player 1 count wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 23
+  }
+ },
+ {
+  "address": "0x804a8",
+  "value": "Player 2 x coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 30
+  }
+ },
+ {
+  "address": "0x804c6",
+  "value": "Player 2 y coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 30
+  }
+ },
+ {
+  "address": "0x804e4",
+  "value": "Player 2 xi coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 31
+  }
+ },
+ {
+  "address": "0x80503",
+  "value": "Player 2 yi coordinate wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 31
+  }
+ },
+ {
+  "address": "0x80522",
+  "value": "Player 2 count wrong!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 23
+  }
+ },
+ {
+  "address": "0x80539",
+  "value": "Main counter is %i and should be %i!\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 38
+  }
+ },
+ {
+  "address": "0x8055f",
+  "value": "This machine reports:\nPlayer 1 (%7.2f,%7.2f) speed (%7.2f,%7.2f)\nPlayer 2 (%7.2f,%7.2f) speed (%7.2f,%7.2f)\nPlayer 1 current move: %i, Count %i\nPlayer 2 current move: %i, Count %i\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 181
+  }
+ },
+ {
+  "address": "0x80614",
+  "value": "Other machine reports:\nPlayer 1 (%7.2f,%7.2f) speed (%7.2f,%7.2f)\nPlayer 2 (%7.2f,%7.2f) speed (%7.2f,%7.2f)\nPlayer 1 current move: %i, Count %i\nPlayer 2 current move: %i, Count %i\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 182
+  }
+ },
+ {
+  "address": "0x806ca",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x806d2",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x806db",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x806e4",
+  "value": "Net number %i, Opponents net number %i, players %i",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 51
+  }
+ },
+ {
+  "address": "0x80717",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x8071f",
+  "value": "com.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80727",
+  "value": "%s: %s\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x8072f",
+  "value": "%s: %s\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80737",
+  "value": "%s %s\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x80746",
+  "value": "Ran out of memory!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 19
+  }
+ },
+ {
+  "address": "0x80759",
+  "value": "NETWORK ERROR : %s\nPackets sent over network: %i\nLogical packets sent: %i\nNetwork mode :%i\nPremature packets killed: %i\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 121
+  }
+ },
+ {
+  "address": "0x807da",
+  "value": "Set name to %s",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 15
+  }
+ },
+ {
+  "address": "0x807e9",
+  "value": "Set opponents name to %s",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 25
+  }
+ },
+ {
+  "address": "0x80804",
+  "value": "credits.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80810",
+  "value": "credits.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x8081b",
+  "value": "credits.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80828",
+  "value": "end.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80830",
+  "value": "end.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x80837",
+  "value": "end.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x8083e",
+  "value": "end1.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80846",
+  "value": "end1.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x8084e",
+  "value": "end2.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80856",
+  "value": "end2.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x8085e",
+  "value": "credits.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80869",
+  "value": "credits.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80874",
+  "value": "last.rec",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x8087d",
+  "value": "LAST.REC",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80888",
+  "value": "fight.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80892",
+  "value": "fight.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x8089c",
+  "value": "fight.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x808a6",
+  "value": "C:%i  SHORT TERM FPS:%i  LONG TERM FPS:%i\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 43
+  }
+ },
+ {
+  "address": "0x808d1",
+  "value": "fight.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x808dc",
+  "value": "step.txt",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x808e5",
+  "value": "step.txt",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x808f5",
+  "value": "COLOR",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x808fb",
+  "value": "SHADOWS ON",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80906",
+  "value": "SHADOWS OFF",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80912",
+  "value": "COLOR:DEFAULT",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 14
+  }
+ },
+ {
+  "address": "0x80920",
+  "value": "COLOR:BLUE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x8092b",
+  "value": "COLOR:GREEN",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80937",
+  "value": "COLOR:RED",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80941",
+  "value": "COLOR:PURPLE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x8094e",
+  "value": "COLOR:ORANGE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x8095b",
+  "value": "COLOR:YELLOW",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80968",
+  "value": "COLOR:WHITE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80974",
+  "value": "COLOR:GREY",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x8097f",
+  "value": "CENTER OFF",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x8098a",
+  "value": "CENTER ON",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80994",
+  "value": "CENTER",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x8099b",
+  "value": "VMOVE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x809a1",
+  "value": "SPACING",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x809a9",
+  "value": "MARGIN",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x809b0",
+  "value": "WIDTH",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x809c1",
+  "value": "graphchr.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x809ce",
+  "value": "graphchr.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x809db",
+  "value": "gtxtover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x809e8",
+  "value": "charsmal.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x809f5",
+  "value": "Charsmal.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80a02",
+  "value": "gtxtover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80a14",
+  "value": "intro.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80a1e",
+  "value": "intro.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80a28",
+  "value": "setup.ini",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80a35",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80a43",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80a4c",
+  "value": "main.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80a55",
+  "value": "fightr10.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80a61",
+  "value": "setup.cfg",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80a6b",
+  "value": "ADVANCED",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80a74",
+  "value": "IGNORE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x80a7b",
+  "value": "PATH=",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80a89",
+  "value": "SAVE_REC",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80aa3",
+  "value": "TOURN",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80aa9",
+  "value": "ONE_PLAYER",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80ab4",
+  "value": "TWO_PLAYER",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80ac5",
+  "value": "MAKENEW",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80acd",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80ad7",
+  "value": "IRQ_OFF",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80adf",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80ae8",
+  "value": "SOUNDCRD.INF",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80af5",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80afe",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b07",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b10",
+  "value": "altpals.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80b1c",
+  "value": "altpals.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80b28",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b31",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b3b",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b45",
+  "value": "intro.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b4e",
+  "value": "main.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b58",
+  "value": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 23
+  }
+ },
+ {
+  "address": "0x80b6f",
+  "value": "setup.cfg",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80b7e",
+  "value": "end.psm",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80b86",
+  "value": "menu.psm",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80b8f",
+  "value": "arena0.psm",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80b9a",
+  "value": "arena1.psm",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80ba5",
+  "value": "arena2.psm",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80bb0",
+  "value": "arena3.psm",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80bbb",
+  "value": "arena4.psm",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80bc6",
+  "value": "fightr0.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80bd1",
+  "value": "fightr1.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80bdc",
+  "value": "fightr2.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80be7",
+  "value": "fightr3.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80bf2",
+  "value": "fightr4.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80bfd",
+  "value": "fightr5.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80c08",
+  "value": "fightr6.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80c13",
+  "value": "fightr7.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80c1e",
+  "value": "fightr8.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80c29",
+  "value": "fightr9.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80c34",
+  "value": "fightr10.af",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80c40",
+  "value": "arena0.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80c4a",
+  "value": "arena1.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80c54",
+  "value": "arena2.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80c5e",
+  "value": "arena3.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80c68",
+  "value": "arena4.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80c74",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80c80",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80c98",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80ca4",
+  "value": "mechlab.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80cb8",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80cc4",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80cd0",
+  "value": "players.pic",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80cdc",
+  "value": "players.pic",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80ce8",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80cf9",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d05",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d11",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d1d",
+  "value": "PHOTOS.DAT",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80d28",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d34",
+  "value": "PHOTOS.DAT",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80d3f",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d50",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d61",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d6d",
+  "value": "*.trn",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80d73",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d7f",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80d97",
+  "value": "mechlab.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80da5",
+  "value": "melee.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80daf",
+  "value": "melee.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80db9",
+  "value": "melee.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80dc8",
+  "value": "scores.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80dd3",
+  "value": "scores.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80dde",
+  "value": "miscover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80deb",
+  "value": "miscover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80df8",
+  "value": "miscover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80e07",
+  "value": "miscover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80e14",
+  "value": "miscover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80e21",
+  "value": "order.exe /V path=%s",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 21
+  }
+ },
+ {
+  "address": "0x80e36",
+  "value": "order.exe /V",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80e44",
+  "value": "mouse.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80e4f",
+  "value": "mouse.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80e5f",
+  "value": "KEYBOARD1",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80e69",
+  "value": "KEYBOARD2",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80e73",
+  "value": "JOYSTICK A",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80e7e",
+  "value": "JOYSTICK B",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80e89",
+  "value": "COMPUTER",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80e92",
+  "value": "MOUSE",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80e98",
+  "value": "KEYBOARD_LEFT",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 14
+  }
+ },
+ {
+  "address": "0x80ea6",
+  "value": "KEYBOARD_RIGHT",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 15
+  }
+ },
+ {
+  "address": "0x80eb5",
+  "value": "NETWORK",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80ec0",
+  "value": "newsroom.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80ecd",
+  "value": "newsroom.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80ed9",
+  "value": "newsroom.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x80ee6",
+  "value": "newsroom.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80ef4",
+  "value": "object.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80f00",
+  "value": "objover.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80f0c",
+  "value": "RAN OUT OF MEMORY!!!!!!!!!!!!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 30
+  }
+ },
+ {
+  "address": "0x80f2c",
+  "value": "random.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80f37",
+  "value": "random.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80f42",
+  "value": "ERROR random.dat not found\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 28
+  }
+ },
+ {
+  "address": "0x80f62",
+  "value": "scores.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x80f6d",
+  "value": "main.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80f7c",
+  "value": "setup.cfg",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80f8a",
+  "value": "setup.cfg",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80f94",
+  "value": "setup.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x80f9e",
+  "value": "main.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x80fa8",
+  "value": "shop.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x80fb1",
+  "value": "vs.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80fba",
+  "value": "%2.1f",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80fc0",
+  "value": "%2.1f",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80fd6",
+  "value": "%2.1f",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80fdc",
+  "value": "%2.1f",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x80ff0",
+  "value": "strings.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x80ffc",
+  "value": "strings.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x81008",
+  "value": "ERROR READING FILE\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 20
+  }
+ },
+ {
+  "address": "0x8101c",
+  "value": "strings.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x81028",
+  "value": "ERROR READING FILE\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 20
+  }
+ },
+ {
+  "address": "0x8103c",
+  "value": "strings.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x81048",
+  "value": "ERROR OPPENING FILE %s",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 23
+  }
+ },
+ {
+  "address": "0x8105f",
+  "value": "strings.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x8106b",
+  "value": "strings.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x81077",
+  "value": "english.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x81083",
+  "value": "german.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x8108e",
+  "value": "french.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x81099",
+  "value": "spanish.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x810a5",
+  "value": "mexican.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x810b1",
+  "value": "italian.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x810bd",
+  "value": "polish.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x810c8",
+  "value": "russian.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x810d4",
+  "value": "undef.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x810de",
+  "value": "undef.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 10
+  }
+ },
+ {
+  "address": "0x810e8",
+  "value": "tend.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x810f1",
+  "value": "tend.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x810fc",
+  "value": "vs.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 7
+  }
+ },
+ {
+  "address": "0x81103",
+  "value": "vs.bk",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x81109",
+  "value": "%s %s %s",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x81114",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x81121",
+  "value": "sounds.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x8112c",
+  "value": "MAINSONG",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 9
+  }
+ },
+ {
+  "address": "0x81135",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x81142",
+  "value": "ERROR",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x81148",
+  "value": "SOUNDCRD.INF",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x81155",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x81162",
+  "value": "MASINOSNDCRD",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x8116f",
+  "value": "SOUNDCRD.INF",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x8117c",
+  "value": "MASIULTRASND",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x81189",
+  "value": "sounds.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x81194",
+  "value": "sounds.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x8119f",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x811ac",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x811b9",
+  "value": "Sound driver not initialized...",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 32
+  }
+ },
+ {
+  "address": "0x811d9",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x811e6",
+  "value": "sounds.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x811f1",
+  "value": "sounds.dat",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x811fc",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x81209",
+  "value": "masicall.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x81224",
+  "value": "memory.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 11
+  }
+ },
+ {
+  "address": "0x81230",
+  "value": "scramble.cpp",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 16
+  }
+ },
+ {
+  "address": "0x81240",
+  "value": "Epic Challenge Arena, Copyright 1995 Epic MegaGames, Inc., all rights reserved. Modifying this program or using it in any way other than as outlined in the included LICENSE.DOC file requires a signed agreement.",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 211
+  }
+ },
+ {
+  "address": "0x81314",
+  "value": "undefined constructor or destructor called!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 44
+  }
+ },
+ {
+  "address": "0x81344",
+  "value": "COMSPEC",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x81354",
+  "value": "COMMAND.COM",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 12
+  }
+ },
+ {
+  "address": "0x81364",
+  "value": "COMMAND",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x8138d",
+  "value": "acosh",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x8139c",
+  "value": "log10",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x813a2",
+  "value": "atanh",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x813a8",
+  "value": "atan2",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x813b3",
+  "value": "dpowi",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x813d2",
+  "value": "cotan",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x813ea",
+  "value": "COMSPEC",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x813f6",
+  "value": "COMMAND",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 8
+  }
+ },
+ {
+  "address": "0x81400",
+  "value": "Domain error",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 13
+  }
+ },
+ {
+  "address": "0x8140d",
+  "value": "Argument singularity",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 21
+  }
+ },
+ {
+  "address": "0x81422",
+  "value": "Overflow range error",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 21
+  }
+ },
+ {
+  "address": "0x81437",
+  "value": "Underflow range error",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 22
+  }
+ },
+ {
+  "address": "0x8144d",
+  "value": "Total loss of significance",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 27
+  }
+ },
+ {
+  "address": "0x81468",
+  "value": "Partial loss of significance",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 29
+  }
+ },
+ {
+  "address": "0x8148c",
+  "value": "Floating-point support not loaded\r\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 36
+  }
+ },
+ {
+  "address": "0x814b0",
+  "value": "stack data has been corrupted!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 31
+  }
+ },
+ {
+  "address": "0x814cf",
+  "value": "violation of function exception specification!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 47
+  }
+ },
+ {
+  "address": "0x814fe",
+  "value": "throw during destructor while unwinding stack to catch exception!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 66
+  }
+ },
+ {
+  "address": "0x81540",
+  "value": "throw while \"terminate\" function active!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 41
+  }
+ },
+ {
+  "address": "0x81569",
+  "value": "throw during construction of exception!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 40
+  }
+ },
+ {
+  "address": "0x81591",
+  "value": "throw during destructor for handled exception!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 47
+  }
+ },
+ {
+  "address": "0x815c0",
+  "value": "re-throw when no exception handler active!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 43
+  }
+ },
+ {
+  "address": "0x815eb",
+  "value": "no handler active to catch thrown object!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 45
+  }
+ },
+ {
+  "address": "0x81618",
+  "value": "Not enough memory to allocate file structures\r\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 48
+  }
+ },
+ {
+  "address": "0x81648",
+  "value": "no memory left to handle thrown exception!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 44
+  }
+ },
+ {
+  "address": "0x81684",
+  "value": "return from \"terminate\" function!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 34
+  }
+ },
+ {
+  "address": "0x816a8",
+  "value": "return from \"unexpected\" function!",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 36
+  }
+ },
+ {
+  "address": "0x81924",
+  "value": "=@[V6",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 6
+  }
+ },
+ {
+  "address": "0x825ea",
+  "value": "Stack Overflow!\r\n",
+  "string": {
+   "encoding": "US-ASCII",
+   "termination": "present_or_not_required",
+   "byte_length": 18
+  }
+ }
+]
