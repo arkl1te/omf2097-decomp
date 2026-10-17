@@ -21,7 +21,7 @@ int log_dos;
 
 static char game_dir[1024];
 static uint32_t dta_addr = PSP_BASE + 0x80;
-static void note_write(uint32_t a, uint32_t n);
+
 static uint32_t heap_next = HEAP_BASE;
 static uint32_t dosmem_next = DOSMEM_BASE;
 static int exit_code_last;
@@ -172,6 +172,7 @@ uint32_t heap_alloc(uint32_t size) {
     if (a + size > HEAP_END || a + size < a) return 0;
     heap_next = a + size;
     memset(mem + a, 0, size);
+    note_write(a, size);
     return a;
 }
 
@@ -480,7 +481,11 @@ static void int31(void) {
     case 0x0300: case 0x0301: case 0x0302: {
         /* Simulate real-mode interrupt: ES:EDI -> DPMI real-mode call structure. */
         uint32_t rm = SEGBASE_ES + EDI;
-        if (AX == 0x0300 && BL == MASI_VECTOR) { masi_call(RD8(MASI_BLOCK + 1)); break; }
+        if (AX == 0x0300 && BL == MASI_VECTOR) {
+            masi_hle_call(RD8(MASI_BLOCK + 1));
+            note_write(MASI_BLOCK, 0x200);
+            break;
+        }
         logmsg("dpmi %04x int=%02x  rmEAX=%08x EBX=%08x ECX=%08x EDX=%08x ES=%04x", AX, BL, RD32(rm + 0x1C),
                RD32(rm + 0x10), RD32(rm + 0x18), RD32(rm + 0x14), RD16(rm + 0x22));
         SET_CF();
@@ -491,6 +496,7 @@ static void int31(void) {
         uint32_t a = SEGBASE_ES + EDI;
         uint32_t free_bytes = HEAP_END - heap_next;
         WR32(a, free_bytes);
+        note_write(a, 0x30);
         for (int i = 4; i < 0x30; i += 4) WR32(a + i, free_bytes / 4096);
         break;
     }
@@ -574,17 +580,23 @@ int host_vector_target(uint32_t t) {
 
 /* Software interrupt from guest code: the guest may have hooked the vector. */
 /* Memory a service wrote, so a snapshot replay can reproduce it. */
-static uint32_t int_wr_addr, int_wr_len;
-static void note_write(uint32_t a, uint32_t n) { int_wr_addr = a; int_wr_len = n; }
+static uint32_t int_wr[16][2];
+static unsigned int_wr_n;
+void note_write(uint32_t a, uint32_t n) {
+    if (n && int_wr_n < 16) { int_wr[int_wr_n][0] = a; int_wr[int_wr_n][1] = n; int_wr_n++; }
+}
 
 void cpu_int(int n, uint32_t next) {
     (void)next;
     uint32_t h = pm_vec[n];
     if (h >= HOST_VEC_BASE && h < HOST_VEC_BASE + 256 * 16) {
-        int_wr_len = 0;
+        int_wr_n = 0;
+#ifdef OMF_TRACE
+        uint32_t pre[8] = {EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI};
+#endif
         default_handler(n);
 #ifdef OMF_TRACE
-        if (snap_active()) snap_int_end(n, int_wr_addr, int_wr_len);
+        if (snap_active()) snap_int_end(n, int_wr, int_wr_n, pre);
 #endif
         return;
     }

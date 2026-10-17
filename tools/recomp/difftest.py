@@ -4,13 +4,19 @@
 Replays snap_<addr>_before.bin (written by an OMF_TRACE build with OMF_SNAP=addr) in Unicorn
 until the function returns, then compares registers, flags and memory with snap_<addr>_after.bin.
 
-Usage: difftest.py snap_XXXXXX_before.bin [snap_XXXXXX_after.bin]
+Usage: difftest.py snap_XXXXXX_before.bin [snap_XXXXXX_after.bin] [--abi] [--ret-bits N]
+
+--abi compares only what a Watcom caller can observe: the callee-saved registers (everything but
+EAX), the low --ret-bits of EAX (default 32, 0 for void), and memory; flags are ignored. Used
+for hand-written replacements of guest functions. Memory below the final stack pointer (dead
+stack) is never compared.
 """
 import struct
 import sys
 
-from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_HOOK_INTR, UC_HOOK_CODE
+from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_HOOK_INTR, UC_HOOK_CODE, UC_HOOK_INSN
 from unicorn import x86_const as R
+from unicorn.x86_const import UC_X86_INS_IN, UC_X86_INS_OUT
 
 REGS = ['eax', 'ecx', 'edx', 'ebx', 'esp', 'ebp', 'esi', 'edi']
 UREG = [R.UC_X86_REG_EAX, R.UC_X86_REG_ECX, R.UC_X86_REG_EDX, R.UC_X86_REG_EBX,
@@ -35,6 +41,14 @@ def load(path):
 
 
 def main():
+    argv = sys.argv[1:]
+    abi = '--abi' in argv
+    ret_bits = 32
+    if '--ret-bits' in argv:
+        ret_bits = int(argv[argv.index('--ret-bits') + 1])
+        del argv[argv.index('--ret-bits'):argv.index('--ret-bits') + 2]
+    argv = [a for a in argv if a != '--abi']
+    sys.argv = [sys.argv[0]] + argv
     before = load(sys.argv[1])
     after_path = sys.argv[2] if len(sys.argv) > 2 else sys.argv[1].replace('_before', '_after')
     after = load(after_path)
@@ -68,78 +82,115 @@ def main():
     for r, v in zip(UREG, before['regs']):
         uc.reg_write(r, v)
     uc.reg_write(R.UC_X86_REG_EFLAGS, before['eflags'] & ~0x200)
-    for reg, sel in zip([R.UC_X86_REG_ES, None, R.UC_X86_REG_SS, R.UC_X86_REG_DS, R.UC_X86_REG_FS, R.UC_X86_REG_GS],
-                        before['sels']):
-        if reg is not None and sel >> 3:
-            uc.reg_write(reg, sel)
+    for reg, sel in zip([R.UC_X86_REG_ES, R.UC_X86_REG_CS, R.UC_X86_REG_SS, R.UC_X86_REG_DS, R.UC_X86_REG_FS,
+                         R.UC_X86_REG_GS], before['sels']):
+        if sel >> 3:
+            try:
+                uc.reg_write(reg, sel)
+            except UcError:
+                print(f'note: could not load selector {sel:#x} into the reference CPU')
 
-    # Results of the DOS/BIOS/DPMI services the recompiled run executed, in order.
-    ints = []
+    # Results of the DOS/BIOS/DPMI services and the port reads the recompiled run executed, in order.
+    events = []
     try:
         d = open(sys.argv[1].replace('_before', '_ints'), 'rb').read()
         off = 0
         while off < len(d):
+            tag = struct.unpack_from('<I', d, off)[0]
+            if tag == 0x4f4950:
+                _, port, size, value = struct.unpack_from('<4I', d, off)
+                events.append(('in', port, size, value))
+                off += 16
+                continue
             rec = struct.unpack_from('<16I', d, off)
-            wr_addr = struct.unpack_from('<I', d, off + 64)[0]
-            off += 68
-            ints.append((rec, wr_addr, d[off:off + rec[15]]))
-            off += rec[15]
+            pre = struct.unpack_from('<8I', d, off + 64)
+            off += 96
+            writes = []
+            for _ in range(rec[15]):
+                wa, wl = struct.unpack_from('<II', d, off)
+                writes.append((wa, d[off + 8:off + 8 + wl]))
+                off += 8 + wl
+            events.append(('int', rec, writes, pre))
     except FileNotFoundError:
         pass
     stop = {}
 
+    def diverged(what):
+        stop['int'] = (what, uc.reg_read(R.UC_X86_REG_EIP))
+        print(f'event sequence diverged at {uc.reg_read(R.UC_X86_REG_EIP):#x}: reference {what}, '
+              f'recorded {events[0][:2] if events else "nothing"}')
+        uc.emu_stop()
+
+    def on_in(uc, port, size, _):
+        if not events or events[0][0] != 'in' or events[0][1] != port:
+            diverged(f'in {port:#x}')
+            return 0
+        return events.pop(0)[3]
+
+    def on_out(uc, port, size, value, _):
+        pass
+
     def on_intr(uc, intno, _):
-        if not ints:
-            stop['int'] = (intno, uc.reg_read(R.UC_X86_REG_EIP))
-            uc.emu_stop()
+        if not events or events[0][0] != 'int' or events[0][1][1] != intno:
+            diverged(f'int {intno:#x}')
             return
-        rec, wr_addr, wr = ints.pop(0)
-        if rec[1] != intno:
-            stop['int'] = (intno, uc.reg_read(R.UC_X86_REG_EIP))
-            print(f'interrupt sequence diverged: reference int {intno:#x}, recorded int {rec[1]:#x}')
-            uc.emu_stop()
-            return
-        for r, v in zip([R.UC_X86_REG_EAX, R.UC_X86_REG_ECX, R.UC_X86_REG_EDX, R.UC_X86_REG_EBX,
-                         R.UC_X86_REG_ESP, R.UC_X86_REG_EBP, R.UC_X86_REG_ESI, R.UC_X86_REG_EDI], rec[2:10]):
-            uc.reg_write(r, v)
-        uc.reg_write(R.UC_X86_REG_EFLAGS, rec[10] & ~0x200)
+        _, rec, writes, pre = events.pop(0)
+        # Apply only what the service changed: the caller's other registers may legitimately differ.
+        for r, v, p in zip([R.UC_X86_REG_EAX, R.UC_X86_REG_ECX, R.UC_X86_REG_EDX, R.UC_X86_REG_EBX,
+                            R.UC_X86_REG_ESP, R.UC_X86_REG_EBP, R.UC_X86_REG_ESI, R.UC_X86_REG_EDI], rec[2:10], pre):
+            if v != p:
+                uc.reg_write(r, v)
+        fl = uc.reg_read(R.UC_X86_REG_EFLAGS)
+        uc.reg_write(R.UC_X86_REG_EFLAGS, (fl & ~0x8C1) | (rec[10] & 0x8C1))     # CF ZF SF OF from the service
         for reg, sel in zip([R.UC_X86_REG_ES, R.UC_X86_REG_DS, R.UC_X86_REG_FS, R.UC_X86_REG_GS], rec[11:15]):
             uc.reg_write(reg, sel)
-        if wr:
-            uc.mem_write(wr_addr, wr)
+        for wa, wb in writes:
+            uc.mem_write(wa, wb)
 
+    # Stop at the return address only once the call has really returned (it can be reached
+    # earlier from a deeper frame, e.g. when the function recurses through the same call site).
+    def on_ra(uc, address, size, _):
+        if uc.reg_read(R.UC_X86_REG_ESP) > before['regs'][4]:
+            stop['returned'] = True
+            uc.emu_stop()
+
+    uc.hook_add(UC_HOOK_INSN, on_in, None, 1, 0, UC_X86_INS_IN)
+    uc.hook_add(UC_HOOK_INSN, on_out, None, 1, 0, UC_X86_INS_OUT)
+    uc.hook_add(UC_HOOK_CODE, on_ra, None, before['ra'], before['ra'])
     uc.hook_add(UC_HOOK_INTR, on_intr)
     try:
-        uc.emu_start(before['addr'], before['ra'], count=200_000_000)
+        uc.emu_start(before['addr'], 0xFFFFFFFF, count=200_000_000)
     except UcError as e:
         print('unicorn stopped:', e, 'at', hex(uc.reg_read(R.UC_X86_REG_EIP)))
-    if 'int' in stop:
-        print(f"stopped at software interrupt {stop['int'][0]:#x} at {stop['int'][1]:#x}: "
-              f"comparison only meaningful for code before it")
     eip = uc.reg_read(R.UC_X86_REG_EIP)
-    if eip != before['ra']:
-        print(f'warning: reference stopped at {eip:#x}, not at return address {before["ra"]:#x}')
+    if not stop.get('returned'):
+        print(f'warning: reference stopped at {eip:#x} without returning to {before["ra"]:#x}')
 
     bad = 0
     for name, r, ours in zip(REGS, UREG, after['regs']):
         ref = uc.reg_read(r)
+        if abi and name == 'eax':
+            mask = (1 << ret_bits) - 1
+            ref, ours = ref & mask, ours & mask
         if ref != ours:
             print(f'  {name}: reference {ref:08x}  recompiled {ours:08x}')
             bad += 1
     ref_fl = uc.reg_read(R.UC_X86_REG_EFLAGS)
-    for name, bit in FLAGS.items():
+    for name, bit in ({} if abi else FLAGS).items():
         a, b = (ref_fl >> bit) & 1, (after['eflags'] >> bit) & 1
         if a != b:
             print(f'  flag {name}: reference {a}  recompiled {b}')
     for (start, data), (s2, data2) in zip(before['regions'], after['regions']):
         ref = uc.mem_read(start, len(data2)) if data2 else b''
-        diffs = [i for i in range(min(len(ref), len(data2))) if ref[i] != data2[i]]
+        stack_lo, stack_hi = after['regs'][4] - 0x10000, after['regs'][4]      # dead stack
+        diffs = [i for i in range(min(len(ref), len(data2)))
+                 if ref[i] != data2[i] and not stack_lo <= start + i < stack_hi]
         if diffs:
             bad += 1
             print(f'  memory region {start:#x}: {len(diffs)} differing bytes')
             for i in diffs[:24]:
                 print(f'    {start + i:08x}: reference {ref[i]:02x}  recompiled {data2[i]:02x}')
-    print('MATCH' if not bad else 'MISMATCH')
+    print('INCOMPLETE' if not stop.get('returned') else 'MATCH' if not bad else 'MISMATCH')
 
 
 if __name__ == '__main__':

@@ -457,7 +457,7 @@ int main(int argc, char **argv) {
     load_le(master);
     dos_init(".", cmdline);
     io_init();
-    masi_init();
+    masi_hle_init();
     fpu_init();
     video_init();
 

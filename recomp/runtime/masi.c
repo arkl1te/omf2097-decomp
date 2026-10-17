@@ -105,7 +105,7 @@ static void SDLCALL mix(void *ud, SDL_AudioStream *st, int additional, int total
     }
 }
 
-void masi_init(void) {
+void masi_hle_init(void) {
     memset(mem + B, 0, 0x200);
     WR8(B, MASI_VECTOR);
     log_masi = getenv("OMF_LOG_MASI") != NULL;
@@ -172,6 +172,7 @@ static void load_sample(void) {
     /* Keep a guest-visible copy too: the game reads it back when it manages samples itself. */
     uint32_t key = heap_alloc(len ? len : 1);
     memcpy(mem + key, file + offset, len);
+    note_write(key, len);
     struct sample *s = &samples[nsamples++];
     s->key = key;
     s->len = len;
@@ -211,7 +212,7 @@ static void play_sample(void) {
                          (int8_t)RD8(desc + D_PAN), RD16(desc + D_RATE), ch);
 }
 
-void masi_call(uint8_t fn) {
+void masi_hle_call(uint8_t fn) {
     if (lock) SDL_LockMutex(lock);
     uint16_t a1 = RD16(B + 2), a2 = RD16(B + 4);
     switch (fn) {

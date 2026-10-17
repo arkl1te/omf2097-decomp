@@ -42,12 +42,13 @@ int host_vector_target(uint32_t t);
 void dos_init(const char *game_dir, const char *cmdline);
 void raise_interrupt(int vec);
 uint32_t heap_top(void);
+void note_write(uint32_t addr, uint32_t len);   /* service wrote guest memory (for snapshot replay) */
 void host_path(const char *dos, char *out, size_t n);   /* DOS name -> file in the game folder */
 uint32_t heap_alloc(uint32_t size);                       /* guest memory from the DPMI heap */
 
 /* sound (masi.c) */
-void masi_init(void);
-void masi_call(uint8_t fn);
+void masi_hle_init(void);
+void masi_hle_call(uint8_t fn);
 
 /* devices (io.c) */
 void io_init(void);

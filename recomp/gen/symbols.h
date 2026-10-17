@@ -1,0 +1,29 @@
+/* Generated from tools/recomp/symbols.txt - do not edit. Guest addresses of named globals. */
+#pragma once
+#define g_voice_channel 0x82558u   /* 12 bytes */
+#define g_music_max_volume 0x82564u   /* 32 bytes */
+#define g_music_slot 0x82584u   /* 1 bytes */
+#define g_old_timer_vector 0x83764u   /* 6 bytes */
+#define g_music_playing 0x86aa0u   /* 4 bytes */
+#define g_music_loaded 0x86aa4u   /* 4 bytes */
+#define g_message_buffer 0x86aa8u   /* 256 bytes */
+#define g_timer_ticks 0x87268u   /* 2 bytes */
+#define g_argc 0x8b940u   /* 4 bytes */
+#define g_argv 0x8b944u   /* 4 bytes */
+#define g_options 0x8e5e2u   /* 1 bytes */
+#define g_options2 0x8e5e4u   /* 1 bytes */
+#define g_data_path 0x90638u   /* 128 bytes */
+#define g_samples_in_game 0x91474u   /* 1 bytes */
+#define g_voice_start_tick 0x91598u   /* 12 bytes */
+#define g_voice_end_tick 0x915a4u   /* 12 bytes */
+#define g_voice_priority 0x915b0u   /* 12 bytes */
+#define g_last_volume 0x9163cu   /* 4 bytes */
+#define g_last_pan 0x91640u   /* 4 bytes */
+#define g_music_handles 0x91644u   /* 352 bytes */
+#define g_no_sound_card 0x91e1cu   /* 1 bytes */
+#define g_sound_ready 0x91e1du   /* 1 bytes */
+#define g_masi_regs 0x91e54u   /* 28 bytes */
+#define g_masi_sregs 0x91e70u   /* 12 bytes */
+#define g_masi_rmcall 0x91e7cu   /* 50 bytes */
+#define g_masi_block 0x91eb0u   /* 4 bytes */
+#define g_masi_present 0x91eb4u   /* 4 bytes */

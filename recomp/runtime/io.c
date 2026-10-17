@@ -111,12 +111,14 @@ static const uint8_t mode13_crtc[25] = {
 void vga_set_mode(int mode) {
     vga.mode = mode;
     WR8(BDA_BASE + 0x49, (uint8_t)mode);
+    note_write(BDA_BASE + 0x49, 1);
     logmsg("video mode %02x", mode);
     if (mode == 0x13) {
         memcpy(vga.crtc, mode13_crtc, sizeof mode13_crtc);
         vga.seq[2] = 0x0F; vga.seq[4] = 0x0E;
         vga.attr[0x10] = 0x41; vga.attr[0x13] = 0;
         memset(mem + VGA_BASE, 0, 0x10000);
+        note_write(VGA_BASE, 0x10000);
         /* default palette: just a grey ramp is enough before the game uploads its own */
         for (int i = 0; i < 256; i++) vga.dac[i][0] = vga.dac[i][1] = vga.dac[i][2] = (uint8_t)(i >> 2);
     }
@@ -206,7 +208,7 @@ static void warn_port(const char *dir, uint16_t port, uint32_t v) {
     logmsg("unhandled port %s 0x%04x (value 0x%x)", dir, port, v);
 }
 
-uint8_t io_in8(uint16_t port) {
+static uint8_t in8(uint16_t port) {
     switch (port) {
     case 0x20: return 0;
     case 0x21: return pic_mask;
@@ -254,8 +256,23 @@ uint8_t io_in8(uint16_t port) {
     return 0xFF;
 }
 
-uint16_t io_in16(uint16_t port) { return (uint16_t)(io_in8(port) | io_in8(port + 1) << 8); }
-uint32_t io_in32(uint16_t port) { return io_in16(port) | (uint32_t)io_in16(port + 2) << 16; }
+/* Port reads are logged inside snapshot windows so difftest.py can replay them. */
+#ifdef OMF_TRACE
+#define LOG_IN(p, n, v) do { if (snap_active()) snap_port_read(p, n, v); } while (0)
+#else
+#define LOG_IN(p, n, v) ((void)0)
+#endif
+uint8_t io_in8(uint16_t port) { uint8_t v = in8(port); LOG_IN(port, 1, v); return v; }
+uint16_t io_in16(uint16_t port) {
+    uint16_t v = (uint16_t)(in8(port) | in8(port + 1) << 8);
+    LOG_IN(port, 2, v);
+    return v;
+}
+uint32_t io_in32(uint16_t port) {
+    uint32_t v = in8(port) | (uint32_t)in8(port + 1) << 8 | (uint32_t)in8(port + 2) << 16 | (uint32_t)in8(port + 3) << 24;
+    LOG_IN(port, 4, v);
+    return v;
+}
 
 void io_out8(uint16_t port, uint8_t v) {
     switch (port) {

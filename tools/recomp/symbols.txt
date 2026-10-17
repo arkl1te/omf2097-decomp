@@ -1,0 +1,127 @@
+# Names for guest functions and globals, used by translate.py. Grows as the code is understood.
+#
+#   func ADDR NAME [hook] [# comment]   a guest function. `hook`: the runtime (runtime/hooks.c or
+#                                       src/*.c) defines NAME; the generated body is guest_NAME.
+#   data ADDR SIZE NAME [# comment]     a global variable of SIZE bytes in the data object.
+#
+# Names are C identifiers. Library functions get a w_ prefix (Watcom C runtime) so they never
+# clash with the host's C library.
+
+# ---- Watcom C runtime --------------------------------------------------------
+func 0x6c5bc w_cstart            # program entry (cstrt386): DOS extender detection, PSP, environment
+func 0x6eb12 w_cmain             # runs initialisers, builds argv, calls main
+func 0x6f165 w_init_argv         # splits the command line into argc/argv
+func 0x6f222 w_split_args        # counts (and with a buffer, stores) command-line arguments
+func 0x6c253 w_malloc
+func 0x6e37c w_nmalloc           # near-heap allocator core
+func 0x6bf16 w_free
+func 0x6ba1c w_operator_new
+func 0x6ba10 w_operator_delete
+func 0x6b900 w_memset            # (dest=EAX, value=EDX, count=EBX)
+func 0x6b920 w_strcmp
+func 0x6cbd7 w_strncmp           # (a=EAX, b=EDX, n=EBX)
+func 0x6cf4f w_stricmp
+func 0x6cb80 w_atoi
+func 0x6ba67 w_sopen             # open(name, mode, ...) - arguments on the stack
+func 0x6be9a w_close
+func 0x6bcb5 w_lseek             # (fd=EAX, offset=EDX, whence=EBX)
+func 0x6bd39 w_read              # (fd=EAX, buffer=EDX, count=EBX)
+func 0x6bd09 w_sprintf           # arguments on the stack
+func 0x6cfdc w_sscanf            # arguments on the stack
+func 0x6cf36 w_int386x           # int386x(intno=EAX, in=EDX, out=EBX, sregs=ECX)
+# The 256 "int N; ret" stubs int386x calls into (0x6fa4a + 3*N) are named w_int_NN automatically.
+
+data 0x8b940 4 g_argc
+data 0x8b944 4 g_argv
+
+# ---- strings.cpp ---------------------------------------------------------------
+func 0x654e4 lang_string         # text of message EAX from the language file (ENGLISH.DAT)
+func 0x65404 str_upper
+func 0x65448 str_remove_char     # remove every DL from the string at EAX
+func 0x654a0 str_has_prefix      # nonzero if the string at EAX starts with the string at EDX
+
+# ---- main.cpp ------------------------------------------------------------------------
+func 0x38df4 game_main                # parses ADVANCED, IGNORE, PATH=, MASI, TOURN, ... and runs the game
+func 0x383c8 read_setup_ini      # reads LANG="n" from SETUP.INI
+func 0x39524 fatal_error         # prints the message at EAX, restores text mode, exits
+func 0x38228 timer_interrupt     # IRQ0 handler: counts ticks, chains to the BIOS at 18.2 Hz
+
+data 0x8e5e2 1 g_options         # bit 0: music on, bit 1: sound effects on
+data 0x87268 2 g_timer_ticks     # incremented by the timer interrupt
+data 0x83764 6 g_old_timer_vector
+data 0x86aa8 256 g_message_buffer  # sprintf target for error messages
+data 0x90638 128 g_data_path     # from PATH= on the command line
+
+# ---- timing ---------------------------------------------------------------------------
+func 0x55b60 get_ticks
+func 0x57370 ticks_since_last_frame hook   # runtime sleeps when it returns 0 (hooks.c)
+
+# ---- masicall.cpp: sound (MASI driver interface) ----------------------------------------
+func 0x67f30 voice_start replace uint32_t(gptr descriptor) # play the sample descriptor at EAX; returns the MASI channel
+func 0x67f54 voice_set_rate replace void(uint32_t voice, uint32_t rate) # (voice=EAX, rate in Hz=EDX)
+func 0x67f78 sound_update            # per-frame: positional pan/volume slides of the 3 effect voices
+func 0x688c8 voice_set_pan replace void(uint32_t voice, int32_t pan) # (voice=EAX, pan -100..100 = EDX)
+func 0x68940 voice_stop replace void(uint32_t voice)     # (voice=EAX)
+func 0x68984 voice_set_volume replace void(uint32_t voice, uint32_t volume) # (voice=EAX, volume=EDX)
+func 0x689b8 voice_is_playing replace uint32_t(uint32_t voice) # (voice=EAX)
+func 0x689f4 music_load              # (slot=EAX, ...) loads a PSM through MASI
+func 0x68b50 sample_load_masi replace uint32_t(uint32_t file_offset, gptr descriptor)
+func 0x68b78 sample_free_masi replace void(gptr descriptor)
+func 0x68b90 music_unload replace void(uint32_t slot)    # (slot=AL)
+func 0x68c30 music_play              # (slot=EAX)
+func 0x68d84 music_stop replace void(uint32_t slot)      # (slot=AL)
+func 0x68dfc music_set_volume replace void(uint32_t volume)
+func 0x68e34 sfx_set_volume replace void(uint32_t volume)
+func 0x68ee4 sound_card_is_none      # SOUNDCRD.INF says MASINOSNDCRD
+func 0x68fc0 sound_card_is_ultrasound
+func 0x69020 sample_reserve_buffers
+func 0x690ac sound_init              # reads SOUNDS.DAT offsets, starts the MASI driver
+func 0x6922c sound_shutdown
+func 0x69688 sample_alloc_descriptor
+func 0x69788 sample_load             # (sample=EAX) loads one SOUNDS.DAT entry
+func 0x69914 sound_play              # (sample=EAX, volume=EDX, priority=ECX, pitch=[esp+4]) picks a voice and plays
+
+func 0x69d90 masi_call replace void(uint32_t function)   # (function=EAX): DPMI 0300h into the MASI driver
+func 0x69e00 masi_init replace void(void)                # MASI 01h
+func 0x69e08 masi_detect replace uint32_t(void)          # MASI 02h
+func 0x69e34 masi_fn03 replace void(void)
+func 0x69e40 masi_status replace uint32_t(void)          # MASI 04h, -1 = driver not initialised
+func 0x69e5c masi_fn05 replace void(void)
+func 0x69e68 masi_load_music replace uint32_t(gptr name, gptr handle, uint32_t flags) # MASI 06h
+func 0x69ecc masi_free_music replace void(gptr handle)   # MASI 07h
+func 0x69f00 masi_load_sample replace uint32_t(gptr name, gptr descriptor, uint32_t file_offset) # MASI 08h
+func 0x69f8c masi_free_sample replace void(gptr descriptor) # MASI 09h
+func 0x69fc0 masi_samples_in_game replace uint16_t(void) # MASI 0Ah: 1 = the game keeps sample data itself
+func 0x6a034 masi_fn0e replace void(uint32_t a, uint32_t b)
+func 0x6a050 masi_play_music replace int8_t(gptr handle, gptr params) # MASI 0Fh
+func 0x6a0a4 masi_stop_music replace void(void)          # MASI 10h
+func 0x6a0d8 masi_play_sample replace uint16_t(gptr descriptor) # MASI 13h
+func 0x6a134 masi_stop_channel replace void(uint32_t channel) # MASI 14h
+func 0x6a150 masi_set_channel_volume replace void(uint32_t channel, uint32_t volume) # MASI 15h
+func 0x6a170 masi_set_channel_pan replace void(uint32_t channel, uint32_t pan) # MASI 16h
+func 0x6a1b0 masi_set_channel_rate replace void(uint32_t channel, uint32_t rate) # MASI 18h
+func 0x6a1d0 masi_set_music_volume replace void(uint32_t volume) # MASI 1Bh
+func 0x6a1ec masi_set_sfx_volume replace void(uint32_t volume) # MASI 1Ch
+func 0x6a268 find_argument replace int32_t(gptr name)    # index of the argv entry equal to EAX (case-insensitive), or 0
+func 0x6a2b4 masi_parse_cmdline replace void(void)       # reads "MASI <address>" into g_masi_block
+
+data 0x91eb0 4 g_masi_block          # linear address of the MASI parameter block
+data 0x91e7c 50 g_masi_rmcall        # DPMI real-mode call structure for masi_call
+data 0x91e1c 1 g_no_sound_card
+data 0x91e1d 1 g_sound_ready
+data 0x91474 1 g_samples_in_game
+data 0x82558 12 g_voice_channel      # MASI channel of each of the 3 effect voices, -1 = idle
+data 0x86aa0 4 g_music_playing       # bit per music slot
+data 0x86aa4 4 g_music_loaded        # bit per music slot
+data 0x91640 4 g_last_pan
+data 0x9163c 4 g_last_volume
+data 0x91eb4 4 g_masi_present        # 1 when "MASI <address>" was on the command line
+data 0x91e54 28 g_masi_regs          # int386x register block (eax, ebx, ecx, edx, esi, edi, cflag)
+data 0x91e70 12 g_masi_sregs         # int386x segment registers (es, cs, ss, ds, fs, gs)
+data 0x91598 12 g_voice_start_tick   # tick each effect voice started
+data 0x915a4 12 g_voice_end_tick     # tick each effect voice finishes
+data 0x915b0 12 g_voice_priority
+data 0x91644 352 g_music_handles     # 8 x 44-byte MASI music handles, one per slot
+data 0x82564 32 g_music_max_volume   # per slot
+data 0x82584 1 g_music_slot          # slot of the current song
+data 0x8e5e4 1 g_options2            # bit 0: swap stereo

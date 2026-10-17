@@ -59,7 +59,25 @@ int ret_mismatch(uint32_t expected) {
 #ifdef OMF_TRACE
 void snap_check_enter(uint32_t addr);
 /* OMF_TRACE_FN="0x39524,0x654e4": log entry to these functions; OMF_TRACE_FN=all logs everything. */
+/* OMF_COVERAGE=file: write "address calls" for every guest function entered, at exit. */
+static uint32_t cov_count[0x80000];
+static const char *cov_path;
+static void cov_dump(void) {
+    FILE *f = fopen(cov_path, "w");
+    if (!f) return;
+    for (uint32_t a = 0; a < 0x80000; a++)
+        if (cov_count[a]) fprintf(f, "%06x %u\n", a + 0x10000, cov_count[a]);
+    fclose(f);
+}
+
 void fn_enter(uint32_t addr) {
+    static int cov_init;
+    if (!cov_init) {
+        cov_init = 1;
+        cov_path = getenv("OMF_COVERAGE");
+        if (cov_path) atexit(cov_dump);
+    }
+    if (cov_path && addr >= 0x10000 && addr < 0x90000) cov_count[addr - 0x10000]++;
     static uint32_t list[64];
     static int n = -1, all;
     if (n < 0) {
@@ -84,13 +102,23 @@ void fn_enter(uint32_t addr) {
 static FILE *intlog;
 int snap_active(void);
 void snap_int_begin(void) {}
-void snap_int_end(int n, uint32_t wr_addr, uint32_t wr_len) {
+/* Record: tag, int, registers after, eflags, es/ds/fs/gs, number of written ranges, registers before. */
+void snap_int_end(int n, uint32_t (*wr)[2], unsigned nwr, const uint32_t *pre_regs) {
     if (!intlog) return;
     uint32_t rec[16] = {0x544e49, (uint32_t)n, EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI, get_eflags(),
-                        cpu.es, cpu.ds, cpu.fs, cpu.gs, wr_len};
+                        cpu.es, cpu.ds, cpu.fs, cpu.gs, nwr};
     fwrite(rec, 4, 16, intlog);
-    fwrite(&wr_addr, 4, 1, intlog);
-    if (wr_len) fwrite(mem + wr_addr, 1, wr_len, intlog);
+    fwrite(pre_regs, 4, 8, intlog);
+    for (unsigned i = 0; i < nwr; i++) {
+        fwrite(wr[i], 4, 2, intlog);
+        fwrite(mem + wr[i][0], 1, wr[i][1], intlog);
+    }
+}
+
+void snap_port_read(uint16_t port, int size, uint32_t value) {
+    if (!intlog) return;
+    uint32_t rec[4] = {0x4f4950, port, (uint32_t)size, value};
+    fwrite(rec, 4, 4, intlog);
 }
 
 /* OMF_SNAP="addr[:nth]": dump machine state at entry to and return from the nth call of addr,

@@ -77,6 +77,27 @@ typedef double __attribute__((may_alias, aligned(1))) f64a;
 #define RDF64(a) (*(f64a *)(mem + (uint32_t)(a)))
 #define WRF32(a, v) (*(f32a *)(mem + (uint32_t)(a)) = (float)(v))
 #define WRF64(a, v) (*(f64a *)(mem + (uint32_t)(a)) = (double)(v))
+
+/* Guest memory as lvalues, by segment: M = data (DS), S = stack and other flat accesses with
+   no segment base, ES/FS/GS = explicit overrides. Used by the generated code. */
+#define SEGMEM(T, base, a) (*(T *)(mem + (uint32_t)((base) + (uint32_t)(a))))
+#define M8(a) SEGMEM(uint8_t, SEGBASE_DS, a)
+#define M16(a) SEGMEM(u16a, SEGBASE_DS, a)
+#define M32(a) SEGMEM(u32a, SEGBASE_DS, a)
+#define M64(a) SEGMEM(u64a, SEGBASE_DS, a)
+#define S8(a) SEGMEM(uint8_t, 0, a)
+#define S16(a) SEGMEM(u16a, 0, a)
+#define S32(a) SEGMEM(u32a, 0, a)
+#define S64(a) SEGMEM(u64a, 0, a)
+#define ES8(a) SEGMEM(uint8_t, SEGBASE_ES, a)
+#define ES16(a) SEGMEM(u16a, SEGBASE_ES, a)
+#define ES32(a) SEGMEM(u32a, SEGBASE_ES, a)
+#define FS8(a) SEGMEM(uint8_t, SEGBASE_FS, a)
+#define FS16(a) SEGMEM(u16a, SEGBASE_FS, a)
+#define FS32(a) SEGMEM(u32a, SEGBASE_FS, a)
+#define GS8(a) SEGMEM(uint8_t, SEGBASE_GS, a)
+#define GS16(a) SEGMEM(u16a, SEGBASE_GS, a)
+#define GS32(a) SEGMEM(u32a, SEGBASE_GS, a)
 double RDF80(uint32_t a);
 void WRF80(uint32_t a, double v);
 
@@ -105,11 +126,15 @@ int ret_mismatch(uint32_t expected);
 #ifdef OMF_TRACE
 void fn_returned(void);
 int snap_active(void);
-void snap_int_end(int n, uint32_t wr_addr, uint32_t wr_len);
+void snap_int_end(int n, uint32_t (*wr)[2], unsigned nwr, const uint32_t *pre_regs);
+void snap_port_read(uint16_t port, int size, uint32_t value);
 #define FN_RETURNED() fn_returned()
 #else
 #define FN_RETURNED() ((void)0)
 #endif
+/* Guest `ret` / `ret n`: the popped address tells the caller where execution continues. */
+#define RET() do { cpu.ret = POP32(); return; } while (0)
+#define RET_N(n) do { cpu.ret = POP32(); ESP += (n); return; } while (0)
 #define CALL(fn, ra) do { PUSH32(ra); shadow_stack[shadow_sp++] = (ra); fn(); shadow_sp--; FN_RETURNED(); \
                           if (cpu.ret != (uint32_t)(ra) && !ret_mismatch(ra)) return; } while (0)
 #define CALL_INDIRECT(t, ra) do { uint32_t _t = (t); PUSH32(ra); shadow_stack[shadow_sp++] = (ra); \
