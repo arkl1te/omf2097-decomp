@@ -55,5 +55,121 @@ void scores_enter(gptr pilot) {
     memset(mem + entry, 0, 0x18);
     U32(entry) = (uint32_t)score;
     U16(entry + 0x14) = (uint16_t)((U8(pilot + 0x1B) & 0x3F) | (U8(pilot + 0x98) & 0x3F) << 6);
-    call_guest(scores_show, (uint32_t)pos, 0, 0, 0);
+    scores_show(pos);
+}
+
+/* Draw the current list over the screen, with its title in g_message_buffer: "SCOREBOARD - ONE
+   ROUND" or "- BEST OF 3" and so on. */
+void scores_draw(void) {
+    enum { FIRST_ROBOT = 0x20, FIRST_PILOT = 0x15, TOP = 0x1E, COLOR = 0xEF };
+    ICOUNT(120);
+    gptr title = g_message_buffer, font = U32(g_font);
+    int32_t page = I16(g_scores_page + 2);
+    gstrcpy(title, lang_string(0xC3));
+    gptr end = title + (uint32_t)strlen(gstr(title));
+    gstrcpy(end, 0x80F60 /* " " */);
+    end++;
+    if (page) call_guest_cdecl(w_sprintf, 4, end, lang_string(0x126), page + 1, page * 2 + 1);
+    else gstrcpy(end, lang_string(0xEB));
+    uint32_t length = (uint32_t)strlen(gstr(title)) - 1;    /* without the 'a' that ends menu entries */
+    U8(title + length) = 0;
+    font_draw_text8(font, title, 0xA0 - 4 * (int32_t)length, 2, 0xFF, 0xFF);
+
+    for (int32_t i = 0; i < 20; i++) {
+        gptr entry = SCORE_ENTRY(page, i);
+        ICOUNT(10);
+        if (!U32(entry)) continue;
+        ICOUNT(72);
+        int32_t y = TOP + 8 * i;
+        uint32_t who = U16(entry + 0x14);
+        font_draw_text(font, entry + 4, 0x14, y, COLOR, 0xFF);
+        font_draw_text(font, lang_string((int32_t)(who & 0x3F) + FIRST_ROBOT), 0x80, y, COLOR, 0xFF);
+        font_draw_text(font, lang_string((int32_t)(who >> 6 & 0x3F) + FIRST_PILOT), 0xB6, y, COLOR, 0xFF);
+        number_format(title, I32(entry));
+        font_draw_text(font, title, 0x12E - 6 * (int32_t)strlen(gstr(title)), y, COLOR, 0xFF);
+    }
+}
+
+/* Draw the next frame of the high score screen. */
+void scores_frame_draw(void) {
+    ICOUNT(36);
+    U8(g_screen_busy) |= 1;
+    uint32_t step = (uint16_t)call_guest(ticks_since_last_frame, g_screen, 10, 0, 0);
+    scene_draw(step, step);
+    font_draw_text(U32(g_font), lang_string(0xC5), 0x14, 0x14, 0xFD, 0xFF);
+    scores_draw();
+    U8(g_screen_busy) &= 0xFE;
+}
+
+/* Show the high scores until Enter, Space or Escape; the arrow keys turn the pages and Alt+R clears
+   all lists. With `entry` 0..19 a name is typed into that entry of the current page first. */
+void scores_show(int32_t entry_arg) {
+    enum { PAGES = 4, SC_R = 19, SC_ALT = 56 };
+    int16_t entry = (int16_t)entry_arg;
+    gptr font = U32(g_font), typing = g_scores_page;        /* byte: a name is being typed */
+    ICOUNT(140);
+    U8(font) = 0xE0;
+    U8(font + 1) = 0xEC;
+    U16(g_scores_page + 2) = (U16(g_options2) >> 1) & 3;
+    palette_fade_out(g_screen);
+    U8(typing) = 0;
+    backdrop_replace(0x95, 0x80F62 /* "scores.cpp" */);
+    if (entry == -1) scores_clear_blank();
+    else U8(typing) = 1;
+    gmemcpy(g_palette_faded, g_robot_palette, PALETTE_SIZE);
+    backdrop_load(0x80F6D /* "main.bk" */);
+    memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);
+    scores_frame_draw();
+    scores_frame_draw();
+    palette_compute_brightness(g_screen, 30, 0, 0xE0);
+    gmemcpy(g_robot_palette, g_palette_faded, PALETTE_SIZE);
+    screen_present_all();
+    palette_fade_in(g_screen);
+    call_guest(ticks_since_last_frame, g_screen, 0, 0, 0);
+
+    int32_t wait = 5;                                       /* frames before a key can end it */
+    bool redraw = true, done = false;
+    while (!done) {
+        ICOUNT(45);
+        int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFF);
+        if (!U8(typing)) {
+            int32_t page = I16(g_scores_page + 2);
+            if (key == KEY_DOWN || key == KEY_PAGE_DOWN || key == KEY_RIGHT) {
+                U16(g_scores_page + 2) = (uint16_t)(page + 1 > PAGES - 1 ? PAGES - 1 : page + 1);
+                redraw = true;
+            }
+            if (key == KEY_UP || key == KEY_PAGE_UP || key == KEY_LEFT) {
+                U16(g_scores_page + 2) = (uint16_t)(page < 1 ? 0 : page - 1);
+                redraw = true;
+            }
+        }
+        if (U8(g_key_down + SC_R) && U8(g_key_down + SC_ALT)) {
+            ICOUNT(8);
+            memset(mem + g_scores, 0, 4 * 0x1E0);
+            scores_frame_draw();
+            redraw = true;
+            key = 0;
+        }
+        if (U8(typing)) {
+            ICOUNT(26);
+            PUSH32(0x1E5D0 /* scores_frame_draw, to draw what is behind */);
+            PUSH32(0xFF);
+            PUSH32(0xED);
+            PUSH32(15);                                     /* letters */
+            call_guest(text_input, font, SCORE_ENTRY(I16(g_scores_page + 2), entry) + 4, 0x14, (uint32_t)(0x1E + 8 * entry));
+            scores_clear_blank();
+            scores_sort(20);
+            scores_frame_draw();
+            redraw = true;
+            U8(typing) = 0;
+        } else if (!wait) {
+            scores_frame_draw();
+            if (key == KEY_ENTER || key == ' ' || key == KEY_ESCAPE) done = true;
+        }
+        frame_present();
+        anim_table_new_frame(U32(g_anim_table));
+        if (redraw) screen_present_all();
+        redraw = false;
+        if (wait) wait--;
+    }
 }

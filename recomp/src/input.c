@@ -56,11 +56,16 @@ enum {
 static uint32_t ticks(void) { return (uint32_t)get_ticks(); }
 
 /* Watcom's _bios_keybrd: BIOS keyboard service `cmd` (0 = read, 1 = is a key ready). */
-static uint16_t bios_keybrd(uint8_t cmd) {
+uint16_t bios_keybrd(uint8_t cmd) {
     AH = cmd;
     cpu_int(0x16, 0);
     if (cpu.zf && (cmd & 0x0F) == 1) return 0;
     return AX;
+}
+
+/* Forget the keys typed so far. */
+void bios_keys_drop(void) {
+    while (bios_keybrd(1)) ICOUNT(18), bios_keybrd(0);
 }
 
 /* ---- gameport joystick ------------------------------------------------------------------- */
@@ -346,7 +351,7 @@ uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
 void wait_key_release(gptr ctl) {
     ICOUNT(20);
     uint32_t start = ticks();
-    while (bios_keybrd(1)) bios_keybrd(0);
+    bios_keys_drop();
     if (NET_MODE == 1) return;
     int done = 0;
     while (!done) {
@@ -363,7 +368,7 @@ void wait_key_release(gptr ctl) {
         if (bios_keybrd(1)) done = 1;
         IRQ_POLL();
     }
-    while (bios_keybrd(1)) bios_keybrd(0);
+    bios_keys_drop();
     U8(ctl + CTL_FLAGS_KEEP) &= 0xFC;
 }
 
@@ -451,4 +456,44 @@ uint16_t menu_read_players(gptr har1, gptr har2) {
     if (har1) call_guest(f_052f50, har1, 0, 0, 0);
     if (har2) call_guest(f_052f50, har2, 0, 0, 0);
     return key;
+}
+
+/* One step of calibrating a joystick, in the box (x0, y0)-(x1, y1): keep the largest reading of
+   each axis as its range, and show the direction in a grid of 3 x 3 fields. Returns 1 if the
+   direction changed, 0 if not, and -1 when a button or key is pressed. */
+int32_t joystick_calibrate(gptr joy, int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_arg) {
+    ICOUNT(110);
+    int32_t x0 = (int16_t)x0_arg, y0 = (int16_t)y0_arg;
+    int32_t width = ((int16_t)x1_arg - x0) / 4, height = ((int16_t)y1_arg - y0) / 4;
+    gptr m = stack_alloc(MENU_SIZE);
+    menu_items_reset(m);
+    U16(m) = 4;
+    for (int32_t i = 0; i < 9; i++) {
+        ICOUNT(52);
+        int32_t x = x0 + i % 3 * width + width / 2, y = y0 + i / 3 * height + height / 2;
+        menu_item_add(m, i + 1, (int16_t)x, (int16_t)y, (int16_t)(x + width - 2), (int16_t)(y + height - 2), 1,
+                      0x80E05 /* a block */);
+    }
+    U16(m) = 5;
+    menu_select(m, 5);
+    joystick_read(U32(g_controls));
+    delay_ticks(20);
+    if (U32(joy + JOY_X) > U32(joy + JOY_CENTER)) U32(joy + JOY_CENTER) = U32(joy + JOY_X);
+    if (U32(joy + JOY_Y) > U32(joy + JOY_CENTER + 4)) U32(joy + JOY_CENTER + 4) = U32(joy + JOY_Y);
+    joystick_direction(joy);
+    static const uint8_t field[16] = {5, 2, 3, 6, 9, 8, 7, 4, 1, 5, 5, 5, 5, 5, 5, 5};    /* clockwise from up */
+    uint32_t direction = U8(joy + JOY_STATE) >> 4;
+    menu_select(m, field[direction]);
+    menu_draw(m);
+    int32_t result = 0;
+    if ((U8(joy + JOY_STATE) & 3) || bios_keybrd(1)) {
+        result = -1;
+    } else if ((uint32_t)(int32_t)I16(g_joy_direction) != direction) {
+        palette_pulse(g_screen, 0);
+        U16(g_joy_direction) = (uint16_t)direction;
+        result = 1;
+    }
+    menu_items_free(m);
+    stack_free(MENU_SIZE);
+    return result;
 }

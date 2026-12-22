@@ -506,8 +506,8 @@ L_05e0cc:
   RET_N(4);                                                     // 05e0d2
 }
 
-/* f_05e0d8 @ 0x05e0d8 */
-void f_05e0d8(void) {
+/* sprite_draw_with2_abi @ 0x05e0d8 */
+void guest_sprite_draw_with2(void) {
   FN_ENTER(0x5e0d8u);
   ICOUNT(6);
   PUSH32(ESI);                                                  // 05e0d8

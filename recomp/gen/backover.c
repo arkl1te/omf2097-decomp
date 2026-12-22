@@ -563,10 +563,10 @@ L_0275df:
   if ((int32_t)EAX >= 0) goto L_027601;                         // 0275e8
   ICOUNT(5);
   EAX = 0;                                                      // 0275ea
-  M16(0x8e49c) = AX;                                            // 0275ec
+  M16(g_clip) = AX;                                             // 0275ec
   EAX = S32(ESP + 4);                                           // 0275f2
   EAX += 0x140;                                                 // 0275f6
-  M16(0x8e4a0) = AX;                                            // 0275fb
+  M16(g_clip + 4) = AX;                                         // 0275fb
 L_027601:
   ICOUNT(4);
   EAX = S32(ESP + 2);                                           // 027601
@@ -575,15 +575,15 @@ L_027601:
   ICOUNT(4);
   EAX = S32(ESP + 4);                                           // 02760c
   EDX = 0x140;                                                  // 027610
-  M16(0x8e49c) = AX;                                            // 027615
-  M16(0x8e4a0) = DX;                                            // 02761b
+  M16(g_clip) = AX;                                             // 027615
+  M16(g_clip + 4) = DX;                                         // 02761b
 L_027622:
   ICOUNT(4);
   EAX = M32(0x82eaa);                                           // 027622
   EAX = (int32_t)EAX >> 16;                                     // 027627
   if ((int32_t)EAX <= 0) goto L_027664;                         // 02762c
   ICOUNT(14);
-  DX = M16(0x8e49c);                                            // 02762e
+  DX = M16(g_clip);                                             // 02762e
   S16(ESP + 0x1c) = DX;                                         // 027635
   EDX = S32(ESP + 2);                                           // 02763a
   EDX = (int32_t)EDX >> 16;                                     // 02763e
@@ -591,7 +591,7 @@ L_027622:
   EDX = (EAX & 0x80000000u) ? 0xFFFFFFFFu : 0;                  // 027643
   EAX ^= EDX;                                                   // 027644
   EAX -= EDX;                                                   // 027646
-  DX = M16(0x8e49c);                                            // 027648
+  DX = M16(g_clip);                                             // 027648
   EDX += EAX;                                                   // 02764f
   EBX = S32(ESP + 0x1c);                                        // 027651
   S16(ESP + 0x18) = DX;                                         // 027655
@@ -610,9 +610,9 @@ L_027664:
   EDX = (EAX & 0x80000000u) ? 0xFFFFFFFFu : 0;                  // 027679
   EAX ^= EDX;                                                   // 02767a
   EAX -= EDX;                                                   // 02767c
-  DX = M16(0x8e4a0);                                            // 02767e
+  DX = M16(g_clip + 4);                                         // 02767e
   EDX -= EAX;                                                   // 027685
-  AX = M16(0x8e4a0);                                            // 027687
+  AX = M16(g_clip + 4);                                         // 027687
   S16(ESP + 0x1c) = DX;                                         // 02768d
   S16(ESP + 0x18) = AX;                                         // 027692
   if ((int16_t)AX >= (int16_t)DX) goto L_0276a1;                // 02769a
@@ -742,14 +742,14 @@ L_0277b5:
   if ((int32_t)EAX >= 0) goto L_0277ca;                         // 0277bf
   ICOUNT(2);
   EBX = 0;                                                      // 0277c1
-  M16(0x8e49c) = BX;                                            // 0277c3
+  M16(g_clip) = BX;                                             // 0277c3
 L_0277ca:
   ICOUNT(4);
-  EAX = M32(0x8e49e);                                           // 0277ca
+  EAX = M32(g_clip + 2);                                        // 0277ca
   EAX = (int32_t)EAX >> 16;                                     // 0277cf
   if ((int32_t)EAX < 320) goto L_0277e2;                        // 0277d7
   ICOUNT(1);
-  M16(0x8e4a0) = 0x140;                                         // 0277d9
+  M16(g_clip + 4) = 0x140;                                      // 0277d9
 L_0277e2:
   ICOUNT(4);
   EAX = S32(ESP + 4);                                           // 0277e2
@@ -1299,8 +1299,8 @@ L_028180:
   RET();                                                        // 0281af
 }
 
-/* f_0281b0 @ 0x0281b0 */
-void f_0281b0(void) {
+/* screen_load @ 0x0281b0: (screen=EAX, name=EDX): loads a .BK file */
+void screen_load(void) {
   FN_ENTER(0x281b0u);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 0281b0
@@ -1906,7 +1906,7 @@ L_0289fa:
   ICOUNT(10);
   EAX = g_screen;                                               // 0289fa
   CALL(palette_find_nearest_abi, 0x28a04);                      // 0289ff
-  M8(0x847bf) = AL;                                             // 028a04
+  M8(g_help_color) = AL;                                        // 028a04
   EBX = 0xff;                                                   // 028a09
   EAX = g_key_down;                                             // 028a0e
   EDX = 0;                                                      // 028a13

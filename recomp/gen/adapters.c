@@ -135,6 +135,13 @@ void har_checksum_abi(void) {
   RET();
 }
 
+void arena_start_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_arena_start);
+  FN_ENTER(0x1b070u);
+  arena_start((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
 void har_init_move_values_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_init_move_values);
   FN_ENTER(0x1dd60u);
@@ -181,6 +188,34 @@ void fight_frame_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_fight_frame_draw);
   FN_ENTER(0x1e5c8u);
   fight_frame_draw();
+  RET();
+}
+
+void scores_frame_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_scores_frame_draw);
+  FN_ENTER(0x1e5d0u);
+  scores_frame_draw();
+  RET();
+}
+
+void vs_frame_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_vs_frame_draw);
+  FN_ENTER(0x1e5e8u);
+  vs_frame_draw();
+  RET();
+}
+
+void menu_screen_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_menu_screen_draw);
+  FN_ENTER(0x1e5f0u);
+  menu_screen_draw();
+  RET();
+}
+
+void menu_background_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_menu_background_draw);
+  FN_ENTER(0x1e5f8u);
+  menu_background_draw();
   RET();
 }
 
@@ -730,10 +765,38 @@ void net_wait_reply_abi(void) {
   RET();
 }
 
+void credits_frame_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_credits_frame);
+  FN_ENTER(0x2f1c0u);
+  credits_frame((uint32_t)EAX);
+  RET();
+}
+
+void credits_play_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_credits_play);
+  FN_ENTER(0x2f220u);
+  credits_play();
+  RET();
+}
+
+void ending_frame_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_ending_frame_draw);
+  FN_ENTER(0x2f4e0u);
+  ending_frame_draw();
+  RET();
+}
+
 void str_first_line_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_str_first_line);
   FN_ENTER(0x2f558u);
   EAX = (uint32_t)str_first_line((gptr)EAX);
+  RET();
+}
+
+void ending_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_ending_show);
+  FN_ENTER(0x2f588u);
+  ending_show();
   RET();
 }
 
@@ -898,6 +961,27 @@ void text_draw_shaded_abi(void) {
   RET_N(8);
 }
 
+void help_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_help_show);
+  FN_ENTER(0x37b80u);
+  help_show((uint32_t)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void intro_frame_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_intro_frame);
+  FN_ENTER(0x37e60u);
+  intro_frame((uint32_t)EAX);
+  RET();
+}
+
+void intro_play_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_intro_play);
+  FN_ENTER(0x37ec0u);
+  intro_play();
+  RET();
+}
+
 void keyboard_interrupt_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_keyboard_interrupt);
   FN_ENTER(0x38170u);
@@ -986,6 +1070,20 @@ void robot_number_parts_abi(void) {
   RET();
 }
 
+void robot_make_template_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_robot_make_template);
+  FN_ENTER(0x3b400u);
+  robot_make_template((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void opponent_load_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_opponent_load);
+  FN_ENTER(0x3b644u);
+  EAX = (uint32_t)opponent_load((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
 void robot_set_from_template_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_robot_set_from_template);
   FN_ENTER(0x3b834u);
@@ -997,6 +1095,13 @@ void mechlab_draw_disabled_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_mechlab_draw_disabled);
   FN_ENTER(0x3ba50u);
   mechlab_draw_disabled((int32_t)EAX, (int32_t)EDX);
+  RET();
+}
+
+void mechlab_start_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_mechlab_start);
+  FN_ENTER(0x3bac0u);
+  mechlab_start();
   RET();
 }
 
@@ -1063,6 +1168,13 @@ void mechlab_update_enabled_abi(void) {
   RET();
 }
 
+void pilot_make_offers_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_make_offers);
+  FN_ENTER(0x3d4fcu);
+  pilot_make_offers((gptr)EAX);
+  RET();
+}
+
 void pilot_drop_unaffordable_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_pilot_drop_unaffordable);
   FN_ENTER(0x3d5e4u);
@@ -1091,6 +1203,13 @@ void mechlab_draw_panel_abi(void) {
   RET();
 }
 
+void mechlab_ask_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_mechlab_ask);
+  FN_ENTER(0x41be8u);
+  EAX = (uint32_t)mechlab_ask();
+  RET();
+}
+
 void gauge_draw_small_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_gauge_draw_small);
   FN_ENTER(0x43c70u);
@@ -1112,10 +1231,31 @@ void pilot_filename_abi(void) {
   RET();
 }
 
+void pilot_load_named_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_load_named);
+  FN_ENTER(0x44930u);
+  EAX = (uint32_t)pilot_load_named((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
 void pilot_load_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_pilot_load);
   FN_ENTER(0x44bd8u);
   EAX = (uint32_t)pilot_load((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void pilot_restore_parts_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_restore_parts);
+  FN_ENTER(0x44e48u);
+  pilot_restore_parts((gptr)EAX);
+  RET();
+}
+
+void pilot_save_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_save);
+  FN_ENTER(0x450bcu);
+  pilot_save((gptr)EAX);
   RET();
 }
 
@@ -1182,10 +1322,24 @@ void part_slot_write_abi(void) {
   RET();
 }
 
+void pilot_card_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_card_draw);
+  FN_ENTER(0x482dcu);
+  pilot_card_draw((gptr)EAX, (int32_t)EDX, (uint32_t)EBX);
+  RET();
+}
+
 void robot_load_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_robot_load);
   FN_ENTER(0x49160u);
   robot_load((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void robot_save_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_robot_save);
+  FN_ENTER(0x491c8u);
+  robot_save((gptr)EAX, (uint32_t)EDX);
   RET();
 }
 
@@ -1249,6 +1403,13 @@ void melee_reset_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_melee_reset);
   FN_ENTER(0x4a5e8u);
   melee_reset();
+  RET();
+}
+
+void vs_continue_box_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_vs_continue_box);
+  FN_ENTER(0x4b3dcu);
+  EAX = (uint32_t)vs_continue_box();
   RET();
 }
 
@@ -1385,6 +1546,13 @@ void blend_table_build_abi(void) {
   RET();
 }
 
+void round_lamps_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_round_lamps_show);
+  FN_ENTER(0x55ee4u);
+  round_lamps_show();
+  RET();
+}
+
 void anim_init_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_anim_init);
   FN_ENTER(0x56050u);
@@ -1497,6 +1665,13 @@ void palette_build_luminance_abi(void) {
   RET();
 }
 
+void joystick_calibrate_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_joystick_calibrate);
+  FN_ENTER(0x56e54u);
+  EAX = (uint32_t)joystick_calibrate((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4));
+  RET_N(4);
+}
+
 void palette_compute_brightness_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_palette_compute_brightness);
   FN_ENTER(0x570e4u);
@@ -1546,10 +1721,24 @@ void robot_clear_abi(void) {
   RET();
 }
 
+void game_create_globals_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_game_create_globals);
+  FN_ENTER(0x57688u);
+  game_create_globals();
+  RET();
+}
+
 void game_free_globals_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_game_free_globals);
   FN_ENTER(0x577b0u);
   game_free_globals();
+  RET();
+}
+
+void run_order_program_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_run_order_program);
+  FN_ENTER(0x57884u);
+  run_order_program();
   RET();
 }
 
@@ -1833,6 +2022,13 @@ void colors_blend_reversed_abi(void) {
   RET();
 }
 
+void sprite_draw_with2_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sprite_draw_with2);
+  FN_ENTER(0x5e0d8u);
+  sprite_draw_with2((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (uint32_t)ECX, (uint32_t)S32(ESP + 4));
+  RET_N(4);
+}
+
 void sprite_recolor_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_sprite_recolor);
   FN_ENTER(0x5e0e8u);
@@ -2057,10 +2253,24 @@ void scores_clear_blank_abi(void) {
   RET();
 }
 
+void scores_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_scores_draw);
+  FN_ENTER(0x5fa7cu);
+  scores_draw();
+  RET();
+}
+
 void scores_sort_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_scores_sort);
   FN_ENTER(0x5fcf8u);
   EAX = (uint32_t)scores_sort((int32_t)EAX);
+  RET();
+}
+
+void scores_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_scores_show);
+  FN_ENTER(0x5fdc4u);
+  scores_show((int32_t)EAX);
   RET();
 }
 
@@ -2085,10 +2295,87 @@ void scores_name_upper_abi(void) {
   RET();
 }
 
+void help_bar_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_help_bar_draw);
+  FN_ENTER(0x603b0u);
+  help_bar_draw();
+  RET();
+}
+
+void help_bar_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_help_bar_show);
+  FN_ENTER(0x605c4u);
+  help_bar_show((int32_t)EAX);
+  RET();
+}
+
+void keys_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_keys_menu);
+  FN_ENTER(0x606e8u);
+  keys_menu((int32_t)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (gptr)S32(ESP + 4));
+  RET_N(4);
+}
+
+void video_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_video_menu);
+  FN_ENTER(0x608fcu);
+  video_menu();
+  RET();
+}
+
+void gameplay_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_gameplay_menu);
+  FN_ENTER(0x60e14u);
+  gameplay_menu();
+  RET();
+}
+
+void joystick_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_joystick_menu);
+  FN_ENTER(0x62598u);
+  joystick_menu((int32_t)EAX);
+  RET();
+}
+
+void input_device_setup_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_input_device_setup);
+  FN_ENTER(0x627e0u);
+  input_device_setup((int32_t)EAX);
+  RET();
+}
+
+void input_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_input_menu);
+  FN_ENTER(0x62904u);
+  input_menu((int32_t)EAX);
+  RET();
+}
+
+void config_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_config_menu);
+  FN_ENTER(0x62c24u);
+  config_menu((uint32_t)EAX);
+  RET();
+}
+
+void fight_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_fight_menu);
+  FN_ENTER(0x63314u);
+  fight_menu((uint32_t)EAX);
+  RET();
+}
+
 void sound_card_is_none_or_ultrasound_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_sound_card_is_none_or_ultrasound);
   FN_ENTER(0x63874u);
   AX = (uint16_t)sound_card_is_none_or_ultrasound();
+  RET();
+}
+
+void inputs_check_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_inputs_check);
+  FN_ENTER(0x63884u);
+  inputs_check();
   RET();
 }
 
@@ -2621,6 +2908,13 @@ void mem_free_slot_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_mem_free_slot);
   FN_ENTER(0x6a390u);
   mem_free_slot((gptr)EAX);
+  RET();
+}
+
+void str_scramble_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_str_scramble);
+  FN_ENTER(0x6a3b0u);
+  str_scramble((gptr)EAX, (uint32_t)EDX);
   RET();
 }
 

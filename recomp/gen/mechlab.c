@@ -484,7 +484,7 @@ L_039b71:
   CALL(w_memset, 0x39baa);                                      // 039ba5
   EDX = ESP;                                                    // 039baa
   EAX = ECX;                                                    // 039bac
-  CALL(f_03b400, 0x39bb3);                                      // 039bae
+  CALL(robot_make_template_abi, 0x39bb3);                       // 039bae
   EAX = S32(ESP + 0x1b4);                                       // 039bb3
   M32(ECX + 0x2c) += EAX;                                       // 039bba
   EAX = S32(ESP + 0x1c4);                                       // 039bbd
@@ -2027,7 +2027,7 @@ L_03ada5:
   ICOUNT(3);
   EDX = 0x90be0;                                                // 03ada5
   EAX = EBX;                                                    // 03adaa
-  CALL(f_03b400, 0x3adb1);                                      // 03adac
+  CALL(robot_make_template_abi, 0x3adb1);                       // 03adac
 L_03adb1:
   ICOUNT(8);
   { uint32_t a = ESP, b = 0x348; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 03adb1
@@ -2549,8 +2549,8 @@ L_03b3d6:
   { IRQ_POLL_AT(0x3b3fbu); goto L_03b3b4; }                     // 03b3fb
 }
 
-/* f_03b400 @ 0x03b400 */
-void f_03b400(void) {
+/* robot_make_template_abi @ 0x03b400 */
+void guest_robot_make_template(void) {
   FN_ENTER(0x3b400u);
   ICOUNT(21);
   PUSH32(EBX);                                                  // 03b400
@@ -2751,8 +2751,8 @@ L_03b63e:
   RET();                                                        // 03b643
 }
 
-/* f_03b644 @ 0x03b644 */
-void f_03b644(void) {
+/* opponent_load_abi @ 0x03b644 */
+void guest_opponent_load(void) {
   FN_ENTER(0x3b644u);
   ICOUNT(19);
   PUSH32(EBX);                                                  // 03b644
@@ -3131,7 +3131,7 @@ L_03ba75:
   EAX += EBX;                                                   // 03baab
   EDX = 0;                                                      // 03baad
   EBX = 0;                                                      // 03baaf
-  CALL(f_05e0d8, 0x3bab6);                                      // 03bab1
+  CALL(sprite_draw_with2_abi, 0x3bab6);                         // 03bab1
   { IRQ_POLL_AT(0x3bab6u); goto L_03ba6f; }                     // 03bab6
 L_03bab8:
   ICOUNT(6);
@@ -3143,8 +3143,8 @@ L_03bab8:
   RET();                                                        // 03babf
 }
 
-/* f_03bac0 @ 0x03bac0 */
-void f_03bac0(void) {
+/* mechlab_start_abi @ 0x03bac0 */
+void guest_mechlab_start(void) {
   FN_ENTER(0x3bac0u);
   goto L_03bac0;
 L_03adb9:
@@ -3220,7 +3220,7 @@ L_03bb51:
   M32(EAX + 0x48) = 0x1e;                                       // 03bb5a
   EAX = 0;                                                      // 03bb61
   ECX = 0xff;                                                   // 03bb63
-  CALL(f_01b070, 0x3bb6d);                                      // 03bb68
+  CALL(arena_start_abi, 0x3bb6d);                               // 03bb68
   EAX = M32(g_controls);                                        // 03bb6d
   EBX = 0;                                                      // 03bb72
   EDX = 0;                                                      // 03bb74
@@ -3229,10 +3229,10 @@ L_03bb51:
   CALL(palette_set_brightness_abi, 0x3bb87);                    // 03bb82
   EDX = 0x80ca4;                                                // 03bb87 "mechlab.bk"
   EAX = M32(g_buttons);                                         // 03bb8c
-  CALL(f_0281b0, 0x3bb96);                                      // 03bb91
+  CALL(screen_load, 0x3bb96);                                   // 03bb91
   EDX = M32(g_anim_table);                                      // 03bb96
   EAX = M32(g_buttons);                                         // 03bb9c
-  CALL(f_021930, 0x3bba6);                                      // 03bba1
+  CALL(screen_collect_drawings, 0x3bba6);                       // 03bba1
   EAX = M32(g_anim_table);                                      // 03bba6
   EDX = 0;                                                      // 03bbab
   CALL(draw_list_draw_abi, 0x3bbb2);                            // 03bbad
@@ -5135,7 +5135,7 @@ L_03d178:
   EDX = 1;                                                      // 03d18e
   EAX = g_mechlab_enabled;                                      // 03d193
   CALL(w_memset, 0x3d19d);                                      // 03d198
-  if (M8(0x90ad4) == 0) goto L_03d1c8;                          // 03d1a4
+  if (M8(g_pilot_missing) == 0) goto L_03d1c8;                  // 03d1a4
   ICOUNT(8);
   AL = 0;                                                       // 03d1a6
   M8(g_mechlab_enabled + 1) = AL;                               // 03d1a8
@@ -5413,8 +5413,8 @@ L_03d4f2:
   RET();                                                        // 03d4f8
 }
 
-/* f_03d4fc @ 0x03d4fc */
-void f_03d4fc(void) {
+/* pilot_make_offers_abi @ 0x03d4fc */
+void guest_pilot_make_offers(void) {
   FN_ENTER(0x3d4fcu);
   ICOUNT(23);
   PUSH32(EBX);                                                  // 03d4fc
@@ -5720,7 +5720,7 @@ L_03d87f:
   EDI = POP32();                                                // 03d89e
   EDX = M32(g_anim_table);                                      // 03d89f
   EAX = M32(g_buttons);                                         // 03d8a5
-  CALL(f_021930, 0x3d8af);                                      // 03d8aa
+  CALL(screen_collect_drawings, 0x3d8af);                       // 03d8aa
   goto L_03ee70;                                                // 03d8af
 L_03d8b4:
   ICOUNT(7);
@@ -5728,7 +5728,7 @@ L_03d8b4:
   CALL(anim_table_new_frame_abi, 0x3d8be);                      // 03d8b9
   EDX = M32(g_anim_table);                                      // 03d8be
   EAX = M32(g_buttons);                                         // 03d8c4
-  CALL(f_021930, 0x3d8ce);                                      // 03d8c9
+  CALL(screen_collect_drawings, 0x3d8ce);                       // 03d8c9
   if (M16(0x90ae8) == 0) goto L_03d8f0;                         // 03d8d6
   ICOUNT(5);
   EDX = 0x3c0f0;                                                // 03d8d8 &mechlab_draw_labels_abi
@@ -7602,10 +7602,10 @@ L_03f25f:
   EAX = M32(g_pilot1);                                          // 03f264
   EDX = 0;                                                      // 03f269
   CALL(w_memset, 0x3f270);                                      // 03f26b
-  EDX = 0x8e5f0;                                                // 03f270
+  EDX = g_last_pilot;                                           // 03f270
   EAX = M32(g_pilot1);                                          // 03f275
   ESI = 0x64;                                                   // 03f27a
-  CALL(f_044930, 0x3f284);                                      // 03f27f
+  CALL(pilot_load_named_abi, 0x3f284);                          // 03f27f
   EAX = g_screen;                                               // 03f284
   EBX = 0;                                                      // 03f289
   CALL(palette_fade_out_abi, 0x3f290);                          // 03f28b
@@ -7656,7 +7656,7 @@ L_03f2f1:
   EAX = 3;                                                      // 03f2fe
   CALL(net_send_event_abi, 0x3f308);                            // 03f303
   M16(0x90aec) = 1;                                             // 03f308
-  CALL(f_03bac0, 0x3f316);                                      // 03f311
+  CALL(mechlab_start_abi, 0x3f316);                             // 03f311
   PUSH32(0);                                                    // 03f316
   PUSH32(3);                                                    // 03f318
   PUSH32(8);                                                    // 03f31a
@@ -7684,7 +7684,7 @@ L_03f35a:
   M16(0x90aec) = 8;                                             // 03f36b
 L_03f374:
   ICOUNT(2);
-  if (M8(0x90ad4) == 0) goto L_03f386;                          // 03f37b
+  if (M8(g_pilot_missing) == 0) goto L_03f386;                  // 03f37b
   ICOUNT(1);
   M16(0x90aec) = 6;                                             // 03f37d
 L_03f386:
@@ -7774,7 +7774,7 @@ L_03f4b3:
   ECX &= 0xffff;                                                // 03f4be
   if (ECX != 1) goto L_03f4da;                                  // 03f4c7
   ICOUNT(4);
-  CALL(f_0450bc, 0x3f4ce);                                      // 03f4c9
+  CALL(pilot_save_abi, 0x3f4ce);                                // 03f4c9
   CALL(f_065820, 0x3f4d3);                                      // 03f4ce
   EDI = 0;                                                      // 03f4d3
   { IRQ_POLL_AT(0x3f4d5u); goto L_03f25f; }                     // 03f4d5
@@ -7803,7 +7803,7 @@ L_03f513:
   ICOUNT(6);
   EDX = 4;                                                      // 03f51d
   EAX = 0x1e610;                                                // 03f522 &mechlab_draw
-  CALL(f_037b80, 0x3f52c);                                      // 03f527
+  CALL(help_show_abi, 0x3f52c);                                 // 03f527
   CALL(mechlab_draw, 0x3f531);                                  // 03f52c
   EAX = g_screen;                                               // 03f531
   CALL(screen_present_all_abi, 0x3f53b);                        // 03f536
@@ -8405,7 +8405,7 @@ L_03fcd8:
   PUSH32(g_message_buffer);                                     // 03fd4f
   CALL(w_sprintf, 0x3fd59);                                     // 03fd54
   ESP += 0xc;                                                   // 03fd59
-  CALL(f_041be8, 0x3fd61);                                      // 03fd5c
+  CALL(mechlab_ask_abi, 0x3fd61);                               // 03fd5c
   EAX = (int16_t)AX;                                            // 03fd61
   if (EAX != 1) goto L_03fdbf;                                  // 03fd65
   ICOUNT(23);
@@ -8462,7 +8462,7 @@ L_03fdc4:
   PUSH32(g_message_buffer);                                     // 03fe21
   CALL(w_sprintf, 0x3fe2b);                                     // 03fe26
   ESP += 0xc;                                                   // 03fe2b
-  CALL(f_041be8, 0x3fe33);                                      // 03fe2e
+  CALL(mechlab_ask_abi, 0x3fe33);                               // 03fe2e
   EAX = (int16_t)AX;                                            // 03fe33
   if (EAX != 1) goto L_03fe8d;                                  // 03fe37
   ICOUNT(24);
@@ -8520,7 +8520,7 @@ L_03fe92:
   PUSH32(g_message_buffer);                                     // 03fef2
   CALL(w_sprintf, 0x3fefc);                                     // 03fef7
   ESP += 0xc;                                                   // 03fefc
-  CALL(f_041be8, 0x3ff04);                                      // 03feff
+  CALL(mechlab_ask_abi, 0x3ff04);                               // 03feff
   EAX = (int16_t)AX;                                            // 03ff04
   if (EAX != 1) goto L_03ff5e;                                  // 03ff08
   ICOUNT(24);
@@ -8617,7 +8617,7 @@ L_040026:
   EAX = M32(g_pilot1);                                          // 04005a
   M16(0x90aec) = DX;                                            // 04005f
   M16(0x9073c) = CX;                                            // 040066
-  CALL(f_0450bc, 0x40072);                                      // 04006d
+  CALL(pilot_save_abi, 0x40072);                                // 04006d
   { IRQ_POLL_AT(0x40072u); goto L_03f35a; }                     // 040072
 L_040077:
   ICOUNT(2);
@@ -8635,7 +8635,7 @@ L_040077:
   EAX = M32(g_pilot1);                                          // 0400a9
   M16(0x90aec) = DX;                                            // 0400ae
   BH = 0;                                                       // 0400b5
-  CALL(f_0450bc, 0x400bc);                                      // 0400b7
+  CALL(pilot_save_abi, 0x400bc);                                // 0400b7
   M16(0x9073c) = BX;                                            // 0400bc
   { IRQ_POLL_AT(0x400c3u); goto L_03f35a; }                     // 0400c3
 L_0400c8:
@@ -8650,7 +8650,7 @@ L_0400c8:
   CALL(f_046708, 0x400e8);                                      // 0400e3
   EAX = M32(g_pilot1);                                          // 0400e8
   EDI = 0;                                                      // 0400ed
-  CALL(f_0450bc, 0x400f4);                                      // 0400ef
+  CALL(pilot_save_abi, 0x400f4);                                // 0400ef
   CALL(mechlab_draw_panel_abi, 0x400f9);                        // 0400f4
   M16(0x9073c) = DI;                                            // 0400f9
 L_040100:
@@ -8677,7 +8677,7 @@ L_040100:
   if (ECX == 0) goto L_040157;                                  // 04014b
   ICOUNT(2);
   EAX = M32(g_pilot1);                                          // 04014d
-  CALL(f_0450bc, 0x40157);                                      // 040152
+  CALL(pilot_save_abi, 0x40157);                                // 040152
 L_040157:
   ICOUNT(3);
   CALL(f_0473a0, 0x4015c);                                      // 040157
@@ -8782,7 +8782,7 @@ L_04028f:
   CALL(w_sprintf, 0x402ae);                                     // 0402a9
   ESP += 0xc;                                                   // 0402ae
   M8(0x90ac0) = CH;                                             // 0402b1
-  CALL(f_041be8, 0x402bc);                                      // 0402b7
+  CALL(mechlab_ask_abi, 0x402bc);                               // 0402b7
   EAX = (int16_t)AX;                                            // 0402bc
   if (EAX == 1) goto L_0402c9;                                  // 0402c0
   ICOUNT(2);
@@ -8864,7 +8864,7 @@ L_04035e:
   EAX = M32(g_pilot1);                                          // 040388
   if (M32(EAX + 0x110) == 0) goto L_04039b;                     // 040394
   ICOUNT(1);
-  CALL(f_0450bc, 0x4039b);                                      // 040396
+  CALL(pilot_save_abi, 0x4039b);                                // 040396
 L_04039b:
   ICOUNT(3);
   CALL(f_0473a0, 0x403a0);                                      // 04039b
@@ -8919,7 +8919,7 @@ L_040426:
   if (EAX == 0xffffffffu) goto L_04045c;                        // 040453
   ICOUNT(2);
   AL = 0;                                                       // 040455
-  M8(0x90ad4) = AL;                                             // 040457
+  M8(g_pilot_missing) = AL;                                     // 040457
 L_04045c:
   ICOUNT(5);
   CALL(mechlab_draw_panel_abi, 0x40461);                        // 04045c
@@ -9076,7 +9076,7 @@ L_0405e1:
   PUSH32(0x10);                                                 // 040648
   EDX = ESP + 0x468;                                            // 04064a
   EAX = M32(g_font);                                            // 040651
-  CALL(f_036eb8, 0x4065b);                                      // 040656
+  CALL(text_input, 0x4065b);                                    // 040656
   EAX = (int16_t)AX;                                            // 04065b
   if (EAX == 0xe0) goto L_040dbf;                               // 040661
   ICOUNT(2);
@@ -9161,8 +9161,8 @@ L_04071f:
   CALL(mechlab_present_abi, 0x40752);                           // 04074d
   EBX = 0;                                                      // 040752
   EAX = ESP;                                                    // 040754
-  BL = M8(0x90ad4);                                             // 040756
-  CALL(f_044930, 0x40761);                                      // 04075c
+  BL = M8(g_pilot_missing);                                     // 040756
+  CALL(pilot_load_named_abi, 0x40761);                          // 04075c
   EDX = S32(ESP + 0x110);                                       // 040761
   if (EDX == 0) goto L_04077e;                                  // 04076a
   ICOUNT(2);
@@ -9209,13 +9209,13 @@ L_0407d2:
   EAX = ESP + 4;                                                // 0407d2
   PUSH32(EAX);                                                  // 0407d6
   EAX = 0xde;                                                   // 0407d7
-  M8(0x90ad4) = BL;                                             // 0407dc
+  M8(g_pilot_missing) = BL;                                     // 0407dc
   CALL(lang_string_abi, 0x407e7);                               // 0407e2
   PUSH32(EAX);                                                  // 0407e7
   PUSH32(g_message_buffer);                                     // 0407e8
   CALL(w_sprintf, 0x407f2);                                     // 0407ed
   ESP += 0xc;                                                   // 0407f2
-  CALL(f_041be8, 0x407fa);                                      // 0407f5
+  CALL(mechlab_ask_abi, 0x407fa);                               // 0407f5
   EAX = (int16_t)AX;                                            // 0407fa
   if (EAX == 1) goto L_04080a;                                  // 0407fe
   ICOUNT(2);
@@ -9552,10 +9552,10 @@ L_040c1e:
   M32(EAX + 0x28) = 0;                                          // 040c5e
 L_040c65:
   ICOUNT(2);
-  if (M8(0x90ad4) != 0) goto L_040c78;                          // 040c6c
+  if (M8(g_pilot_missing) != 0) goto L_040c78;                  // 040c6c
   ICOUNT(2);
   EAX = M32(g_pilot1);                                          // 040c6e
-  CALL(f_0450bc, 0x40c78);                                      // 040c73
+  CALL(pilot_save_abi, 0x40c78);                                // 040c73
 L_040c78:
   ICOUNT(4);
   ECX = M32(g_pilot1);                                          // 040c78
@@ -9807,7 +9807,7 @@ L_040f72:
   EAX = S32(EBP + 0x110);                                       // 040f78
   EAX += EDX;                                                   // 040f7e
   EDX = M32(g_pilot2);                                          // 040f80
-  CALL(f_03b644, 0x40f8b);                                      // 040f86
+  CALL(opponent_load_abi, 0x40f8b);                             // 040f86
   EAX = M32(g_pilot2);                                          // 040f8b
   EAX += 0x114;                                                 // 040f90
   EDI = 5;                                                      // 040f95
@@ -9826,7 +9826,7 @@ L_040fa8:
   EDX += EAX;                                                   // 040fc6
   EAX = M32(g_pilot2);                                          // 040fc8
   CALL(pilot_load_abi, 0x40fd2);                                // 040fcd
-  AX = M16(0x8e5c0);                                            // 040fd2
+  AX = M16(g_player2_input_kept);                               // 040fd2
   M16(g_player2_input) = AX;                                    // 040fd8
 L_040fde:
   ICOUNT(3);
@@ -9854,7 +9854,7 @@ L_041021:
   EBX = 0xffffffffu;                                            // 041021
   EAX = M32(g_pilot1);                                          // 041026
   ESI = g_palette_faded + 192;                                  // 04102b
-  CALL(f_0450bc, 0x41035);                                      // 041030
+  CALL(pilot_save_abi, 0x41035);                                // 041030
   ECX = 0;                                                      // 041035
   EDX = 0;                                                      // 041037
   EAX = 0;                                                      // 041039
@@ -9877,7 +9877,7 @@ L_041021:
   EAX = 1;                                                      // 041077
   M8(0x84963) = CL;                                             // 04107c
   CALL(f_066180, 0x41087);                                      // 041082
-  if (M8(0x8494c) != 0) goto L_04109a;                          // 04108e
+  if (M8(g_fight_left) != 0) goto L_04109a;                     // 04108e
   ICOUNT(2);
   EAX = 2;                                                      // 041090
   CALL(f_030c08, 0x4109a);                                      // 041095
@@ -9886,10 +9886,10 @@ L_04109a:
   EAX = g_screen;                                               // 04109a
   CALL(palette_fade_out_abi, 0x410a4);                          // 04109f
   EAX = M32(g_pilot1);                                          // 0410a4
-  CALL(f_044e48, 0x410ae);                                      // 0410a9
+  CALL(pilot_restore_parts_abi, 0x410ae);                       // 0410a9
   AL = 0;                                                       // 0410ae
   M8(g_mechlab_busy + 1) = AL;                                  // 0410b0
-  CALL(f_03bac0, 0x410ba);                                      // 0410b5
+  CALL(mechlab_start_abi, 0x410ba);                             // 0410b5
   AH = 0;                                                       // 0410ba
   M8(0x90d90) = AH;                                             // 0410bc
   CALL(mechlab_draw, 0x410c7);                                  // 0410c2
@@ -9969,7 +9969,7 @@ L_041137:
   EBP += EAX;                                                   // 0411e0
   EDX = M32(g_pilot2);                                          // 0411e2
   EAX = EBP;                                                    // 0411e8
-  CALL(f_03b644, 0x411ef);                                      // 0411ea
+  CALL(opponent_load_abi, 0x411ef);                             // 0411ea
   EAX = M32(g_pilot2);                                          // 0411ef
   M16(EAX + 0xf6) = 0;                                          // 0411f4
   M32(EAX + 0x110) = 0;                                         // 0411fd
@@ -10006,7 +10006,7 @@ L_041261:
   ESI = g_palette_faded + 192;                                  // 04126b
   EAX = M32(g_pilot1);                                          // 041270
   M16(g_player2_input) = DI;                                    // 041275
-  CALL(f_0450bc, 0x41281);                                      // 04127c
+  CALL(pilot_save_abi, 0x41281);                                // 04127c
   EAX = M32(g_pilot2);                                          // 041281
   ECX = 0;                                                      // 041286
   EAX += 0x114;                                                 // 041288
@@ -10026,7 +10026,7 @@ L_041261:
   EDI = POP32();                                                // 0412b4
   EAX = 1;                                                      // 0412b5
   CALL(f_066180, 0x412bf);                                      // 0412ba
-  if (M8(0x8494c) != 0) goto L_041a0c;                          // 0412c6
+  if (M8(g_fight_left) != 0) goto L_041a0c;                     // 0412c6
   ICOUNT(20);
   ECX = M32(g_pilot2);                                          // 0412cc
   EAX = M32(ECX + 0x24);                                        // 0412d2
@@ -10040,7 +10040,7 @@ L_041261:
   EAX = 2;                                                      // 0412f4
   CALL(f_030c08, 0x412fe);                                      // 0412f9
   EAX = S32(ESP + 0x474);                                       // 0412fe
-  CALL(f_044e48, 0x4130a);                                      // 041305
+  CALL(pilot_restore_parts_abi, 0x4130a);                       // 041305
   EAX = S32(ESP + 0x474);                                       // 04130a
   AX = M16(EAX + 0x1a);                                         // 041311
   EDI &= 0xff;                                                  // 041315
@@ -10057,7 +10057,7 @@ L_041338:
   CALL(pilot_update_prices_abi, 0x41344);                       // 04133f
   EAX = S32(ESP + 0x474);                                       // 041344
   ECX = S32(ESP + 0x474);                                       // 04134b
-  CALL(f_0450bc, 0x41357);                                      // 041352
+  CALL(pilot_save_abi, 0x41357);                                // 041352
   ESI = M32(ECX + 0x110);                                       // 041357
   if (ESI == 0) goto L_041372;                                  // 04135f
   ICOUNT(2);
@@ -10114,8 +10114,8 @@ L_0413d7:
 L_0413ed:
   ICOUNT(4);
   EAX = S32(ESP + 0x474);                                       // 0413ed
-  CALL(f_03d4fc, 0x413f9);                                      // 0413f4
-  if (M8(0x8494c) != 0) goto L_041412;                          // 041400
+  CALL(pilot_make_offers_abi, 0x413f9);                         // 0413f4
+  if (M8(g_fight_left) != 0) goto L_041412;                     // 041400
   ICOUNT(3);
   EDX = M32(g_pilot2);                                          // 041402
   EAX = M32(g_pilot1);                                          // 041408
@@ -10123,7 +10123,7 @@ L_0413ed:
 L_041412:
   ICOUNT(11);
   EAX = S32(ESP + 0x474);                                       // 041412
-  CALL(f_044e48, 0x4141e);                                      // 041419
+  CALL(pilot_restore_parts_abi, 0x4141e);                       // 041419
   EAX = S32(ESP + 0x4a2);                                       // 04141e
   EAX = (int32_t)EAX >> 16;                                     // 041425
   EAX = (uint32_t)EAX * 0x44;                                   // 041428
@@ -10285,13 +10285,13 @@ L_041655:
   ICOUNT(2);
   if (M8(0x84986) == 0) goto L_041663;                          // 04165c
   ICOUNT(1);
-  CALL(run_order_program, 0x41663);                             // 04165e
+  CALL(run_order_program_abi, 0x41663);                         // 04165e
 L_041663:
   ICOUNT(8);
   CALL(f_063bc8, 0x41668);                                      // 041663
   EAX = S32(ESP + 0x474);                                       // 041668
   EBX = S32(ESP + 0x474);                                       // 04166f
-  CALL(f_0450bc, 0x4167b);                                      // 041676
+  CALL(pilot_save_abi, 0x4167b);                                // 041676
   EAX = S32(ESP + 0x474);                                       // 04167b
   BX = M16(EBX + 0xf8);                                         // 041682
   if ((int16_t)BX < (int16_t)M16(EAX + 0xf6)) goto L_0416ac;    // 041690
@@ -10317,7 +10317,7 @@ L_0416ac:
   EDX = M32(g_pilot2);                                          // 0416cc
   EAX = EBP;                                                    // 0416d2
   ESI = S32(ESP + 0x4a0);                                       // 0416d4
-  CALL(f_03b644, 0x416e0);                                      // 0416db
+  CALL(opponent_load_abi, 0x416e0);                             // 0416db
   if (SI == 0) { IRQ_POLL_AT(0x416e3u); goto L_041697; }        // 0416e3
   ICOUNT(3);
   EAX = M32(g_pilot2);                                          // 0416e5
@@ -10508,7 +10508,7 @@ L_0419b2:
   EDX = M32(g_pilot1);                                          // 0419be
   EAX = M32(g_pilot2);                                          // 0419c4
   CALL(f_058f30, 0x419ce);                                      // 0419c9
-  PUSH32(0x1e5e8);                                              // 0419ce &f_01e5e8
+  PUSH32(0x1e5e8);                                              // 0419ce &vs_frame_draw_abi
   PUSH32(1);                                                    // 0419d3
   ECX = 0x82;                                                   // 0419d5
   PUSH32(1);                                                    // 0419da
@@ -10529,7 +10529,7 @@ L_041a0c:
   EAX = g_screen;                                               // 041a0c
   CALL(palette_fade_out_abi, 0x41a16);                          // 041a11
   DH = 0;                                                       // 041a16
-  CALL(f_03bac0, 0x41a1d);                                      // 041a18
+  CALL(mechlab_start_abi, 0x41a1d);                             // 041a18
   M8(0x90d90) = DH;                                             // 041a1d
   CALL(mechlab_draw, 0x41a28);                                  // 041a23
   EAX = M32(g_pilot1);                                          // 041a28
@@ -10579,7 +10579,7 @@ L_041ac8:
   EAX = 0;                                                      // 041ad1
   CALL(photo_draw_abi, 0x41ad8);                                // 041ad3
   EAX = M32(g_pilot1);                                          // 041ad8
-  CALL(f_0450bc, 0x41ae2);                                      // 041add
+  CALL(pilot_save_abi, 0x41ae2);                                // 041add
   EBX = M32(g_pilot1);                                          // 041ae2
   EDI = M32(EBX + 0x110);                                       // 041ae8
   if (EDI == 0) goto L_041b03;                                  // 041af0
@@ -10683,8 +10683,8 @@ L_041bc7:
   RET();                                                        // 041be7
 }
 
-/* f_041be8 @ 0x041be8 */
-void f_041be8(void) {
+/* mechlab_ask_abi @ 0x041be8 */
+void guest_mechlab_ask(void) {
   FN_ENTER(0x41be8u);
   ICOUNT(33);
   PUSH32(EBX);                                                  // 041be8
@@ -11239,7 +11239,7 @@ L_04232b:
   ESP += 0x10;                                                  // 04235c
 L_04235f:
   ICOUNT(4);
-  CALL(f_041be8, 0x42364);                                      // 04235f
+  CALL(mechlab_ask_abi, 0x42364);                               // 04235f
   EAX = (int16_t)AX;                                            // 042364
   if (EAX != 1) goto L_042456;                                  // 042368
   ICOUNT(3);
@@ -12016,7 +12016,7 @@ L_042cbf:
   ESP += 0x14;                                                  // 042d43
   CALL(mechlab_panel_fade_out_abi, 0x42d4b);                    // 042d46
   M8(0x90ac0) = 1;                                              // 042d4b
-  CALL(f_041be8, 0x42d57);                                      // 042d52
+  CALL(mechlab_ask_abi, 0x42d57);                               // 042d52
   EAX = (int16_t)AX;                                            // 042d57
   if (EAX != 1) goto L_042dd3;                                  // 042d5b
   ICOUNT(2);
@@ -12107,7 +12107,7 @@ L_042de4:
   ESP += 0x14;                                                  // 042e66
   CALL(mechlab_panel_fade_out_abi, 0x42e6e);                    // 042e69
   M8(0x90ac0) = 1;                                              // 042e6e
-  CALL(f_041be8, 0x42e7a);                                      // 042e75
+  CALL(mechlab_ask_abi, 0x42e7a);                               // 042e75
   EAX = (int16_t)AX;                                            // 042e7a
   if (EAX != 1) goto L_042eef;                                  // 042e7e
   ICOUNT(2);
@@ -12194,7 +12194,7 @@ L_042f00:
   PUSH32(g_message_buffer);                                     // 042f75
   CALL(w_sprintf, 0x42f7f);                                     // 042f7a
   ESP += 0x14;                                                  // 042f7f
-  CALL(f_041be8, 0x42f87);                                      // 042f82
+  CALL(mechlab_ask_abi, 0x42f87);                               // 042f82
   EAX = (int16_t)AX;                                            // 042f87
   if (EAX != 1) goto L_042ffc;                                  // 042f8b
   ICOUNT(2);
@@ -12282,7 +12282,7 @@ L_04300d:
   PUSH32(g_message_buffer);                                     // 04308a
   CALL(w_sprintf, 0x43094);                                     // 04308f
   ESP += 0x14;                                                  // 043094
-  CALL(f_041be8, 0x4309c);                                      // 043097
+  CALL(mechlab_ask_abi, 0x4309c);                               // 043097
   EAX = (int16_t)AX;                                            // 04309c
   if (EAX != 1) goto L_043109;                                  // 0430a0
   ICOUNT(2);
@@ -12358,7 +12358,7 @@ L_04311a:
   PUSH32(g_message_buffer);                                     // 043182
   CALL(w_sprintf, 0x4318c);                                     // 043187
   ESP += 0x10;                                                  // 04318c
-  CALL(f_041be8, 0x43194);                                      // 04318f
+  CALL(mechlab_ask_abi, 0x43194);                               // 04318f
   EAX = (int16_t)AX;                                            // 043194
   if (EAX != 1) goto L_043201;                                  // 043198
   ICOUNT(2);
@@ -12434,7 +12434,7 @@ L_043212:
   PUSH32(g_message_buffer);                                     // 043279
   CALL(w_sprintf, 0x43283);                                     // 04327e
   ESP += 0x10;                                                  // 043283
-  CALL(f_041be8, 0x4328b);                                      // 043286
+  CALL(mechlab_ask_abi, 0x4328b);                               // 043286
   EAX = (int16_t)AX;                                            // 04328b
   if (EAX != 1) goto L_043307;                                  // 04328f
   ICOUNT(2);
@@ -13583,8 +13583,8 @@ L_04491e:
   RET();                                                        // 04492c
 }
 
-/* f_044930 @ 0x044930 */
-void f_044930(void) {
+/* pilot_load_named_abi @ 0x044930 */
+void guest_pilot_load_named(void) {
   FN_ENTER(0x44930u);
   ICOUNT(10);
   PUSH32(EBX);                                                  // 044930
@@ -13646,13 +13646,13 @@ L_044987:
   ICOUNT(4);
   DL = 1;                                                       // 0449a5
   EAX = 0xffffffffu;                                            // 0449a7
-  M8(0x90ad4) = DL;                                             // 0449ac
+  M8(g_pilot_missing) = DL;                                     // 0449ac
   goto L_044bcf;                                                // 0449b2
 L_0449b7:
   ICOUNT(5);
   AH = 0;                                                       // 0449b7
   EDX = S32(EBP + 0x110);                                       // 0449b9
-  M8(0x90ad4) = AH;                                             // 0449bf
+  M8(g_pilot_missing) = AH;                                     // 0449bf
   if (EDX == 0) goto L_0449d0;                                  // 0449c7
   ICOUNT(2);
   EAX = EDX;                                                    // 0449c9
@@ -14075,8 +14075,8 @@ L_044e3d:
   RET();                                                        // 044e45
 }
 
-/* f_044e48 @ 0x044e48 */
-void f_044e48(void) {
+/* pilot_restore_parts_abi @ 0x044e48 */
+void guest_pilot_restore_parts(void) {
   FN_ENTER(0x44e48u);
   ICOUNT(14);
   PUSH32(EBX);                                                  // 044e48
@@ -14313,8 +14313,8 @@ L_0450aa:
   RET();                                                        // 0450bb
 }
 
-/* f_0450bc @ 0x0450bc */
-void f_0450bc(void) {
+/* pilot_save_abi @ 0x0450bc */
+void guest_pilot_save(void) {
   FN_ENTER(0x450bcu);
   ICOUNT(10);
   PUSH32(EBX);                                                  // 0450bc
@@ -14374,7 +14374,7 @@ L_045132:
   ICOUNT(4);
   EDI = POP32();                                                // 045132
   ESI = S32(ESP + 0x20);                                        // 045133
-  EDI = 0x8e5f0;                                                // 045137
+  EDI = g_last_pilot;                                           // 045137
   PUSH32(EDI);                                                  // 04513c
 L_04513d:
   ICOUNT(4);
@@ -14406,7 +14406,7 @@ L_045155:
   CALL(w_lseek, 0x45187);                                       // 045182
   if (ECX != 0xffffffffu) goto L_0451dd;                        // 04518a
   ICOUNT(2);
-  if (M8(0x90ad4) != 0) goto L_0451dd;                          // 045193
+  if (M8(g_pilot_missing) != 0) goto L_0451dd;                  // 045193
   ICOUNT(9);
   EDI = S32(ESP + 0x20);                                        // 045195
   ECX = 0;                                                      // 045199
@@ -14437,7 +14437,7 @@ L_0451dd:
   EDX = 0x1ac;                                                  // 0451e1
   EAX = EBP;                                                    // 0451e6
   EBX = 0x1ac;                                                  // 0451e8
-  CALL(f_06a3b0, 0x451f2);                                      // 0451ed
+  CALL(str_scramble_abi, 0x451f2);                              // 0451ed
   ESI = (int32_t)ESI >> 16;                                     // 0451f2
   EDX = EBP;                                                    // 0451f5
   EAX = ESI;                                                    // 0451f7
@@ -14463,7 +14463,7 @@ L_045211:
   EDX += EAX;                                                   // 045230
   EDX <<= 2;                                                    // 045232
   EAX = S32(EBP + 0x110);                                       // 045235
-  CALL(f_06a3b0, 0x45240);                                      // 04523b
+  CALL(str_scramble_abi, 0x45240);                              // 04523b
   EBX = S32(EBP + 0xf4);                                        // 045240
   EBX = (int32_t)EBX >> 16;                                     // 045246
   EAX = EBX;                                                    // 045249
@@ -16283,7 +16283,7 @@ L_04675d:
   if (EAX == 0xffffffffu) goto L_046850;                        // 046767
   ICOUNT(3);
   BL = 0;                                                       // 04676d
-  M8(0x90ad4) = BL;                                             // 04676f
+  M8(g_pilot_missing) = BL;                                     // 04676f
   goto L_046850;                                                // 046775
 L_04677a:
   ICOUNT(3);
@@ -16340,7 +16340,7 @@ L_0467fd:
 L_046810:
   ICOUNT(8);
   M8(0x90ac0) = 1;                                              // 046810
-  CALL(f_041be8, 0x4681c);                                      // 046817
+  CALL(mechlab_ask_abi, 0x4681c);                               // 046817
   EAX = (int16_t)AX;                                            // 04681c
   AL = (EAX != 1);                                              // 046820
   AH = 0;                                                       // 046823
@@ -17293,8 +17293,8 @@ L_0482d3:
   RET();                                                        // 0482da
 }
 
-/* f_0482dc @ 0x0482dc */
-void f_0482dc(void) {
+/* pilot_card_draw_abi @ 0x0482dc */
+void guest_pilot_card_draw(void) {
   FN_ENTER(0x482dcu);
   ICOUNT(12);
   PUSH32(ECX);                                                  // 0482dc
@@ -17315,15 +17315,15 @@ L_0482fe:
   EAX = (uint32_t)EDI * 0x3e;                                   // 0482fe
   EDX = EAX;                                                    // 048301
   EDX += 6;                                                     // 048303
-  M16(0x8e49c) = DX;                                            // 048306
+  M16(g_clip) = DX;                                             // 048306
   EDX = EAX;                                                    // 04830d
   EDX += 0x42;                                                  // 04830f
-  M16(0x8e4a0) = DX;                                            // 048312
-  M16(0x8e49e) = 4;                                             // 048319
+  M16(g_clip + 4) = DX;                                         // 048312
+  M16(g_clip + 2) = 4;                                          // 048319
   EDX = 0;                                                      // 048322
   ECX = 0x3b;                                                   // 048324
   DL = BL;                                                      // 048329
-  M16(0x8e4a2) = CX;                                            // 04832b
+  M16(g_clip + 6) = CX;                                         // 04832b
   if (EDX != 1) goto L_048350;                                  // 048335
   ICOUNT(6);
   EDX = (int16_t)AX;                                            // 048337
@@ -17403,10 +17403,10 @@ L_04840a:
   EDI = 0x140;                                                  // 04840f
   ESI = 0;                                                      // 048414
   EDX = 0xc8;                                                   // 048416
-  M16(0x8e49c) = SI;                                            // 04841b
-  M16(0x8e4a0) = DI;                                            // 048422
-  M16(0x8e49e) = SI;                                            // 048429
-  M16(0x8e4a2) = DX;                                            // 048430
+  M16(g_clip) = SI;                                             // 04841b
+  M16(g_clip + 4) = DI;                                         // 048422
+  M16(g_clip + 2) = SI;                                         // 048429
+  M16(g_clip + 6) = DX;                                         // 048430
   { uint32_t a = ESP, b = 4; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 048437
   EDI = POP32();                                                // 04843a
   ESI = POP32();                                                // 04843b
@@ -17519,10 +17519,10 @@ L_048524:
   EBX = 2;                                                      // 04856a
   EAX = ESP;                                                    // 04856f
   M8(EDX + 0x1a) = 0;                                           // 048571
-  CALL(f_03b400, 0x4857a);                                      // 048575
+  CALL(robot_make_template_abi, 0x4857a);                       // 048575
   EAX = ESP;                                                    // 04857a
   EDX = (int16_t)DI;                                            // 04857c
-  CALL(f_0482dc, 0x48584);                                      // 04857f
+  CALL(pilot_card_draw_abi, 0x48584);                           // 04857f
   EAX = M32(g_pilot2);                                          // 048584
   EDX = S32(ESP + 0x48);                                        // 048589
   CALL(robot_free_abi, 0x48592);                                // 04858d
@@ -17543,7 +17543,7 @@ L_0485a2:
   ESI += EAX;                                                   // 0485b6
   EDX = (int16_t)DI;                                            // 0485b8
   EAX = ESI;                                                    // 0485bb
-  CALL(f_0482dc, 0x485c2);                                      // 0485bd
+  CALL(pilot_card_draw_abi, 0x485c2);                           // 0485bd
   if (CX != S16(ESP + 0x48)) goto L_0485d2;                     // 0485c7
   ICOUNT(3);
   EDX = EBP;                                                    // 0485c9
@@ -17571,10 +17571,10 @@ L_0485d4:
   EDX = EAX;                                                    // 048603
   EAX = ESP;                                                    // 048605
   EBX = 1;                                                      // 048607
-  CALL(f_03b400, 0x48611);                                      // 04860c
+  CALL(robot_make_template_abi, 0x48611);                       // 04860c
   EAX = ESP;                                                    // 048611
   EDX = (int16_t)DI;                                            // 048613
-  CALL(f_0482dc, 0x4861b);                                      // 048616
+  CALL(pilot_card_draw_abi, 0x4861b);                           // 048616
   EBX = 1;                                                      // 04861b
   ESI = S32(ESP + 0x48);                                        // 048620
   S16(ESP + 0x44) = BX;                                         // 048624
@@ -18111,8 +18111,8 @@ L_04919d:
   RET();                                                        // 0491c5
 }
 
-/* f_0491c8 @ 0x0491c8 */
-void f_0491c8(void) {
+/* robot_save_abi @ 0x0491c8 */
+void guest_robot_save(void) {
   FN_ENTER(0x491c8u);
   ICOUNT(16);
   PUSH32(EBX);                                                  // 0491c8
@@ -18122,7 +18122,7 @@ void f_0491c8(void) {
   ECX = EDX;                                                    // 0491cd
   EDX = 0x1ac;                                                  // 0491cf
   EBX = 0x1ac;                                                  // 0491d4
-  CALL(f_06a3b0, 0x491de);                                      // 0491d9
+  CALL(str_scramble_abi, 0x491de);                              // 0491d9
   EDX = ESI;                                                    // 0491de
   EAX = ECX;                                                    // 0491e0
   CALL(w_write, 0x491e7);                                       // 0491e2

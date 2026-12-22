@@ -56,3 +56,5 @@ static inline void stack_free(uint32_t size) { ESP += (size + 3) & ~3u; }
 /* Call the interrupt handler whose far pointer (offset, selector) is at `far_vector`, as
    `pushfd; call far [far_vector]` does: used by handlers that chain to the previous one. */
 void chain_interrupt(gptr far_vector);
+
+#include "shared.h"

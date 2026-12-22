@@ -209,10 +209,10 @@ L_063cd4:
   CALL(w_memset, 0x63ce8);                                      // 063ce3
   EDX = 0x80fb1;                                                // 063ce8 "vs.bk"
   EAX = M32(g_buttons);                                         // 063ced
-  CALL(f_0281b0, 0x63cf7);                                      // 063cf2
+  CALL(screen_load, 0x63cf7);                                   // 063cf2
   EDX = M32(g_anim_table);                                      // 063cf7
   EAX = M32(g_buttons);                                         // 063cfd
-  CALL(f_021930, 0x63d07);                                      // 063d02
+  CALL(screen_collect_drawings, 0x63d07);                       // 063d02
   EAX = M32(g_anim_table);                                      // 063d07
   EDX = 0;                                                      // 063d0c
   CALL(draw_list_draw_abi, 0x63d13);                            // 063d0e
@@ -594,7 +594,7 @@ L_0641f4:
   EAX += ECX;                                                   // 064245
   ECX = EBP;                                                    // 064247
   EDI++;                                                        // 064249
-  CALL(f_05e0d8, 0x6424f);                                      // 06424a
+  CALL(sprite_draw_with2_abi, 0x6424f);                         // 06424a
 L_06424f:
   ICOUNT(14);
   EAX = M32(g_pilot1);                                          // 06424f
@@ -1553,7 +1553,7 @@ L_064f28:
   EDX = 8;                                                      // 064f3c
   CALL(screen_present_all_abi, 0x64f46);                        // 064f41
   EAX = 0x1e5d8;                                                // 064f46 &f_01e5d8
-  CALL(f_037b80, 0x64f50);                                      // 064f4b
+  CALL(help_show_abi, 0x64f50);                                 // 064f4b
   CALL(f_01e5d8, 0x64f55);                                      // 064f50
   EAX = M32(g_anim_table);                                      // 064f55
   CALL(anim_table_new_frame_abi, 0x64f5f);                      // 064f5a
@@ -1568,10 +1568,10 @@ L_064f6e:
   AH = 2;                                                       // 064f78
   DL = M8(0x8494b);                                             // 064f7a
   S32(ESP + 0x34) = EDI;                                        // 064f80
-  M8(0x8494c) = AH;                                             // 064f84
+  M8(g_fight_left) = AH;                                        // 064f84
   if (DL == 0) goto L_064f95;                                   // 064f8c
   ICOUNT(1);
-  M8(0x8494c) = 1;                                              // 064f8e
+  M8(g_fight_left) = 1;                                         // 064f8e
 L_064f95:
   ICOUNT(4);
   EAX = M32(g_controls);                                        // 064f95

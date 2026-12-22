@@ -2048,7 +2048,7 @@ L_0312f6:
   EDI = 0;                                                      // 031305
   EBX = (int32_t)EBX >> 16;                                     // 031307
   M16(0x84960) = DI;                                            // 03130a
-  CALL(f_01b070, 0x31316);                                      // 031311
+  CALL(arena_start_abi, 0x31316);                               // 031311
   if (M8(0x8494b) == 0) goto L_031328;                          // 03131d
   ICOUNT(2);
   EAX = M32(g_player1);                                         // 03131f
@@ -2658,7 +2658,7 @@ L_031a77:
   M32(EAX + 0xa4) = 0;                                          // 031af2
   AH = 0;                                                       // 031afc
   EDX = EBX;                                                    // 031afe
-  M8(0x8494c) = AH;                                             // 031b00
+  M8(g_fight_left) = AH;                                        // 031b00
   EAX = ECX;                                                    // 031b06
   M32(0x8e4c0) = EDI;                                           // 031b08
   CALL(f_027348, 0x31b13);                                      // 031b0e
@@ -2775,7 +2775,7 @@ L_031a77:
   EAX = M32(g_buttons);                                         // 031d31
   BH = 1;                                                       // 031d36
   CALL(arena_objects_disable_all_abi, 0x31d3d);                 // 031d38
-  CALL(f_055ee4, 0x31d42);                                      // 031d3d
+  CALL(round_lamps_show_abi, 0x31d42);                          // 031d3d
   DL = 0;                                                       // 031d42
   M8(0x8b8fa) = BH;                                             // 031d44
   M8(0x8b8fb) = BH;                                             // 031d4a
@@ -3060,7 +3060,7 @@ L_03213c:
   EDX = 9;                                                      // 032161
   M8(g_replay_flags) = AH;                                      // 032166
   EAX = 0x1e5c8;                                                // 03216c &fight_frame_draw_abi
-  CALL(f_037b80, 0x32176);                                      // 032171
+  CALL(help_show_abi, 0x32176);                                 // 032171
   CALL(fight_frame_show_abi, 0x3217b);                          // 032176
   EAX = 0x1f4;                                                  // 03217b
   CALL(delay_ticks_abi, 0x32185);                               // 032180
@@ -3078,7 +3078,7 @@ L_03218c:
   M8(0x8494b) = BL;                                             // 0321a8
   BH = 1;                                                       // 0321ae
   S32(ESP + 0x60) = ECX;                                        // 0321b0
-  M8(0x8494c) = BH;                                             // 0321b4
+  M8(g_fight_left) = BH;                                        // 0321b4
 L_0321ba:
   ICOUNT(3);
   EAX = (int16_t)DI;                                            // 0321ba
@@ -3102,10 +3102,10 @@ L_0321ba:
   CH = 1;                                                       // 032213
   EAX = 0x1e5c8;                                                // 032215 &fight_frame_draw_abi
   M8(0x905ed) = CH;                                             // 03221a
-  CALL(f_063314, 0x32225);                                      // 032220
+  CALL(fight_menu_abi, 0x32225);                                // 032220
   CALL(net_wait_reply_abi, 0x3222a);                            // 032225
   EAX = 0;                                                      // 03222a
-  AL = M8(0x8494c);                                             // 03222c
+  AL = M8(g_fight_left);                                        // 03222c
   if (EAX != 1) goto L_032240;                                  // 032234
   ICOUNT(2);
   S32(ESP + 0x60) = 1;                                          // 032236
@@ -3414,7 +3414,7 @@ L_032668:
   M8(g_net_sync + 42) = BH;                                     // 03268b
 L_032691:
   ICOUNT(1);
-  CALL(f_055ee4, 0x32696);                                      // 032691
+  CALL(round_lamps_show_abi, 0x32696);                          // 032691
 L_032696:
   ICOUNT(2);
   if (M32(0x8e4c0) != 1) goto L_0326a7;                         // 03269d
@@ -4098,7 +4098,7 @@ L_032f91:
   { IRQ_POLL_AT(0x32fadu); goto L_030dcf; }                     // 032fad
 L_032fb2:
   ICOUNT(2);
-  if (M8(0x8494c) != 0) goto L_0330a8;                          // 032fb9
+  if (M8(g_fight_left) != 0) goto L_0330a8;                     // 032fb9
   ICOUNT(8);
   AX = M16(g_options2);                                         // 032fbf
   EAX <<= 13;                                                   // 032fc5

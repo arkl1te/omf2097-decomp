@@ -328,17 +328,17 @@ void f_05b8c8(void) {
   EDX = M32(g_shared_next);                                     // 05b8f6
   EDX = (int32_t)EDX >> 16;                                     // 05b8fc
   M32(0x90f04) = EDX;                                           // 05b8ff
-  EDX = M32(0x8e49e);                                           // 05b905
+  EDX = M32(g_clip + 2);                                        // 05b905
   EDX = (int32_t)EDX >> 16;                                     // 05b90b
   M32(0x90efc) = EDX;                                           // 05b90e
-  EDX = M32(0x8e4a0);                                           // 05b914
+  EDX = M32(g_clip + 4);                                        // 05b914
   EDX = (int32_t)EDX >> 16;                                     // 05b91a
   M32(0x90f00) = EDX;                                           // 05b91d
   EDX = M32(0x8e49a);                                           // 05b923
   EDX = (int32_t)EDX >> 16;                                     // 05b929
   ECX = 0x140;                                                  // 05b92c
   M32(0x90ef4) = EDX;                                           // 05b931
-  EDX = M32(0x8e49c);                                           // 05b937
+  EDX = M32(g_clip);                                            // 05b937
   ESI = 0;                                                      // 05b93d
   EDX = (int32_t)EDX >> 16;                                     // 05b93f
   S32(ESP + 0x14) = ECX;                                        // 05b942
@@ -897,11 +897,11 @@ L_05be1b:
   { IRQ_POLL_AT(0x5be2du); goto L_05bdc1; }                     // 05be2d
 L_05be2f:
   ICOUNT(4);
-  EDX = M32(0x8e49c);                                           // 05be2f
+  EDX = M32(g_clip);                                            // 05be2f
   EDX = (int32_t)EDX >> 16;                                     // 05be35
   if ((int32_t)EDI < (int32_t)EDX) goto L_05beed;               // 05be3a
   ICOUNT(4);
-  EDX = M32(0x8e4a0);                                           // 05be40
+  EDX = M32(g_clip + 4);                                        // 05be40
   EDX = (int32_t)EDX >> 16;                                     // 05be46
   if ((int32_t)EDI >= (int32_t)EDX) goto L_05beed;              // 05be4b
   ICOUNT(2);
@@ -932,7 +932,7 @@ L_05be84:
   S32(ESP + 0x34) = EDX;                                        // 05be95
 L_05be99:
   ICOUNT(5);
-  EDX = M32(0x8e49e);                                           // 05be99
+  EDX = M32(g_clip + 2);                                        // 05be99
   EBX = S32(ESP + 0x38);                                        // 05be9f
   EDX = (int32_t)EDX >> 16;                                     // 05bea3
   if ((int32_t)EDX >= (int32_t)EBX) goto L_05beae;              // 05bea8
@@ -986,7 +986,7 @@ L_05bf02:
   EDI = (int32_t)EDI >> 2;                                      // 05bf1f
   EDX -= EDI;                                                   // 05bf22
   EDI = EDX;                                                    // 05bf24
-  EDX = M32(0x8e49c);                                           // 05bf26
+  EDX = M32(g_clip);                                            // 05bf26
   EDX = (int32_t)EDX >> 16;                                     // 05bf2c
   if ((int32_t)EDI < (int32_t)EDX) goto L_05c3e2;               // 05bf31
   ICOUNT(1);
@@ -1001,7 +1001,7 @@ L_05bf39:
   EDI = (int32_t)EDI >> 2;                                      // 05bf4b
   EDX -= EDI;                                                   // 05bf4e
   EDI = EDX;                                                    // 05bf50
-  EDX = M32(0x8e4a0);                                           // 05bf52
+  EDX = M32(g_clip + 4);                                        // 05bf52
   EDX = (int32_t)EDX >> 16;                                     // 05bf58
   if ((int32_t)EDI >= (int32_t)EDX) goto L_05c3e2;              // 05bf5d
 L_05bf63:
@@ -1195,11 +1195,11 @@ L_05c16e:
   { IRQ_POLL_AT(0x5c180u); goto L_05c116; }                     // 05c180
 L_05c182:
   ICOUNT(4);
-  EAX = M32(0x8e49c);                                           // 05c182
+  EAX = M32(g_clip);                                            // 05c182
   EAX = (int32_t)EAX >> 16;                                     // 05c187
   if ((int32_t)ESI < (int32_t)EAX) goto L_05c296;               // 05c18c
   ICOUNT(4);
-  EAX = M32(0x8e4a0);                                           // 05c192
+  EAX = M32(g_clip + 4);                                        // 05c192
   EAX = (int32_t)EAX >> 16;                                     // 05c197
   if ((int32_t)ESI >= (int32_t)EAX) goto L_05c296;              // 05c19c
   ICOUNT(2);
@@ -1225,7 +1225,7 @@ L_05c1c6:
   EAX = ECX;                                                    // 05c1d3
 L_05c1d5:
   ICOUNT(4);
-  ECX = M32(0x8e49e);                                           // 05c1d5
+  ECX = M32(g_clip + 2);                                        // 05c1d5
   ECX = (int32_t)ECX >> 16;                                     // 05c1db
   if ((int32_t)EDX <= (int32_t)ECX) goto L_05c1e4;              // 05c1e0
   ICOUNT(1);
@@ -1318,7 +1318,7 @@ L_05c2ab:
   ESI = 0xbe;                                                   // 05c2c3
   EAX = (int32_t)EAX >> 2;                                      // 05c2c8
   ESI -= EAX;                                                   // 05c2cb
-  EAX = M32(0x8e49c);                                           // 05c2cd
+  EAX = M32(g_clip);                                            // 05c2cd
   EAX = (int32_t)EAX >> 16;                                     // 05c2d2
   if ((int32_t)ESI < (int32_t)EAX) goto L_05c3e2;               // 05c2d7
   ICOUNT(1);
@@ -1333,7 +1333,7 @@ L_05c2df:
   ESI = 0xbe;                                                   // 05c2ee
   EAX = (int32_t)EAX >> 2;                                      // 05c2f3
   ESI -= EAX;                                                   // 05c2f6
-  EAX = M32(0x8e4a0);                                           // 05c2f8
+  EAX = M32(g_clip + 4);                                        // 05c2f8
   EAX = (int32_t)EAX >> 16;                                     // 05c2fd
   if ((int32_t)ESI >= (int32_t)EAX) goto L_05c3e2;              // 05c302
 L_05c308:
@@ -2599,16 +2599,16 @@ void f_05d368(void) {
   EAX = ESP + 0x4b0;                                            // 05d3e7
   EDX = 0;                                                      // 05d3ee
   CALL(w_memset, 0x5d3f5);                                      // 05d3f0
-  AX = M16(0x8e4a0);                                            // 05d3f5
+  AX = M16(g_clip + 4);                                         // 05d3f5
   ECX = 0xffffff9cu;                                            // 05d3fb
   S32(ESP + 0x67c) = EAX;                                       // 05d400
-  AX = M16(0x8e4a2);                                            // 05d407
+  AX = M16(g_clip + 6);                                         // 05d407
   ESI = 0x140;                                                  // 05d40d
   S32(ESP + 0x674) = EAX;                                       // 05d412
-  AX = M16(0x8e49c);                                            // 05d419
+  AX = M16(g_clip);                                             // 05d419
   S16(ESP + 0x680) = CX;                                        // 05d41f
   S32(ESP + 0x654) = EAX;                                       // 05d427
-  AX = M16(0x8e49e);                                            // 05d42e
+  AX = M16(g_clip + 2);                                         // 05d42e
   S32(ESP + 0x688) = ESI;                                       // 05d434
   S32(ESP + 0x658) = EAX;                                       // 05d43b
   AH = S8(ESP + 0x678);                                         // 05d442

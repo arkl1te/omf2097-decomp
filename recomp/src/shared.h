@@ -1,0 +1,57 @@
+/* Helpers and structure fields used by several of the hand-written source files. */
+#pragma once
+
+/* A screen (g_buttons): 50 buttons of 0x1F8 bytes, then 200 arena objects of 0x44 bytes. The fields
+   sit at the end of each button and object. */
+#define BUTTONS 50
+#define BUTTON(list, i) ((list) + (uint32_t)(i) * 0x1F8)
+enum {
+    BTN_SPRITES = 0x198,        /* sprites of the button's animation, 0x10 bytes each */
+    BTN_START_FRAME = 0x354,    /* int16: its last frame, or the one it starts at */
+    BTN_STYLE = 0x368,          /* bit 6: can be started */
+    BTN_FRAME = 0x374,          /* uint16: animation frame of the highlight */
+    BTN_KIND = 0x37A,           /* uint16: 0 = inactive */
+    BTN_GROUP = 0x37C,          /* uint8: 0 = not part of a radio group */
+    BTN_FLAGS = 0x380,          /* bit 0: highlighted or running */
+};
+#define ARENA_OBJECTS 200
+#define ARENA_OBJECT(a, i) ((a) + (uint32_t)(i) * 0x44)
+enum {
+    OBJ_FLAGS = 0x6426,         /* bit 0: active */
+    OBJ_KIND = 0x642A,          /* uint16, kind in bits 6..13 */
+    OBJ_OWNER = 0x6430,
+    OBJ_FRAME = 0x6438,         /* uint16: frame of its script */
+};
+
+/* A menu item (0x18 bytes). */
+enum {
+    ITEM_SAVED = 0x00,          /* gptr: saved background, see saved_rect_create */
+    ITEM_X0 = 0x04,             /* int16 */
+    ITEM_X1 = 0x06,
+    ITEM_Y0 = 0x08,
+    ITEM_Y1 = 0x0A,
+    ITEM_TEXT = 0x0C,           /* gptr */
+    ITEM_STATE = 0x10,          /* uint16: 8 = selected, 9 = not */
+    ITEM_FLAGS = 0x12,          /* uint16: bit 0 selectable, bit 1 tinted, bit 2 redraw, bits 4..7 type */
+    ITEM_HOTKEY = 0x14,         /* byte: position (from 1) of the letter shown highlighted, 0 = none */
+    ITEM_SIZE = 0x18,
+};
+#define MENU_ITEMS 40
+#define MENU_SIZE (4 + 4 * MENU_ITEMS)      /* a menu: the selected index (int16), then the item pointers */
+#define MENU_TEXTS 0x2B                     /* size of an entry of g_menu_strings */
+
+#define SETTINGS_SIZE 0x128                 /* SETUP.CFG: the variables from g_settings_speed on */
+#define PALETTE_SIZE 0x300
+#define FRAME_SIZE 0xFA00                   /* 320 x 200 */
+
+void menu_item_present(gptr item);          /* buttons.c */
+
+uint16_t bios_keybrd(uint8_t cmd);          /* input.c */
+void bios_keys_drop(void);
+
+/* scenes.c */
+void backdrop_replace(uint32_t line, gptr file);
+void backdrop_load(gptr name);
+void scene_draw(uint32_t time, uint32_t step);
+
+void inputs_make_different(void);           /* setup.c */

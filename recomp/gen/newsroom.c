@@ -682,7 +682,7 @@ L_059026:
   ICOUNT(20);
   EDX = 0x80ecd;                                                // 059026 "newsroom.bk"
   EAX = M32(g_buttons);                                         // 05902b
-  CALL(f_0281b0, 0x59035);                                      // 059030
+  CALL(screen_load, 0x59035);                                   // 059030
   EBX = 0;                                                      // 059035
   EAX = M32(g_buttons);                                         // 059037
   EDX = 0;                                                      // 05903c
@@ -692,7 +692,7 @@ L_059026:
   EDX = S32(ESP + 0x300);                                       // 059050
   EAX = 0x4e;                                                   // 059057
   CALL(f_058b4c, 0x59061);                                      // 05905c
-  CALL(f_01e5e8, 0x59066);                                      // 059061
+  CALL(vs_frame_draw_abi, 0x59066);                             // 059061
   EAX = g_screen;                                               // 059066
   EDX = 1;                                                      // 05906b
   CALL(screen_present_all_abi, 0x59075);                        // 059070
@@ -1161,7 +1161,7 @@ L_059638:
   EDX = 0x80ee6;                                                // 059663 "newsroom.bk"
   EAX = M32(g_buttons);                                         // 059668
   ECX = 0x300;                                                  // 05966d
-  CALL(f_0281b0, 0x59677);                                      // 059672
+  CALL(screen_load, 0x59677);                                   // 059672
   PUSH32(EDI);                                                  // 059677
   EAX = ECX;                                                    // 059678
   ECX >>= 2;                                                    // 05967a
@@ -1605,7 +1605,7 @@ L_059c0f:
   EAX = (int32_t)EAX >> 16;                                     // 059c16
   if ((int32_t)EAX >= 3) goto L_059e72;                         // 059c1c
   ICOUNT(3);
-  CALL(f_01e5e8, 0x59c27);                                      // 059c22
+  CALL(vs_frame_draw_abi, 0x59c27);                             // 059c22
   if (M16(0x90ed8) == 0) goto L_059c44;                         // 059c2f
   ICOUNT(4);
   EAX = g_screen;                                               // 059c31
@@ -1668,7 +1668,7 @@ L_059cc2:
   ICOUNT(4);
   CL = 0;                                                       // 059cd9
   M8(0x8494b) = CL;                                             // 059cdb
-  M8(0x8494c) = 1;                                              // 059ce1
+  M8(g_fight_left) = 1;                                         // 059ce1
   goto L_059e81;                                                // 059ce8
 L_059ced:
   ICOUNT(4);
@@ -2595,10 +2595,10 @@ void guest_sprite_draw_with(void) {
   S32(ESP + 0x30) = EAX;                                        // 05a5f3
   EAX = M32(0x8e48c);                                           // 05a5f7
   S32(ESP + 0x14) = EAX;                                        // 05a5fc
-  EAX = M32(0x8e49e);                                           // 05a600
+  EAX = M32(g_clip + 2);                                        // 05a600
   EAX = (int32_t)EAX >> 16;                                     // 05a605
   S32(ESP + 0x28) = EAX;                                        // 05a608
-  EAX = M32(0x8e4a0);                                           // 05a60c
+  EAX = M32(g_clip + 4);                                        // 05a60c
   EAX = (int32_t)EAX >> 16;                                     // 05a611
   S32(ESP + 0x20) = EAX;                                        // 05a614
   EAX = M32(0x8e49a);                                           // 05a618
@@ -2606,7 +2606,7 @@ void guest_sprite_draw_with(void) {
   EAX = (int32_t)EAX >> 16;                                     // 05a622
   EDX = 0;                                                      // 05a625
   S32(ESP + 0x24) = EAX;                                        // 05a627
-  EAX = M32(0x8e49c);                                           // 05a62b
+  EAX = M32(g_clip);                                            // 05a62b
   ECX = 0;                                                      // 05a630
   EAX = (int32_t)EAX >> 16;                                     // 05a632
   S32(ESP + 4) = EDX;                                           // 05a635
@@ -3003,16 +3003,16 @@ void guest_sprite_draw(void) {
   S32(ESP + 0x20) = EAX;                                        // 05aa8c
   if (DX == 0) goto L_05b09c;                                   // 05aa93
   ICOUNT(18);
-  EAX = M32(0x8e49e);                                           // 05aa99
+  EAX = M32(g_clip + 2);                                        // 05aa99
   EAX = (int32_t)EAX >> 16;                                     // 05aa9e
   M32(0x90efc) = EAX;                                           // 05aaa1
-  EAX = M32(0x8e4a0);                                           // 05aaa6
+  EAX = M32(g_clip + 4);                                        // 05aaa6
   EAX = (int32_t)EAX >> 16;                                     // 05aaab
   M32(0x90f00) = EAX;                                           // 05aaae
   EAX = M32(0x8e49a);                                           // 05aab3
   EAX = (int32_t)EAX >> 16;                                     // 05aab8
   M32(0x90ef4) = EAX;                                           // 05aabb
-  EAX = M32(0x8e49c);                                           // 05aac0
+  EAX = M32(g_clip);                                            // 05aac0
   EAX = (int32_t)EAX >> 16;                                     // 05aac5
   M32(0x90ef8) = EAX;                                           // 05aac8
   EAX = M32(g_shared_next);                                     // 05aacd

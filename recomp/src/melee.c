@@ -168,3 +168,55 @@ void melee_pulse_colors(void) {
     palette_tint(g_screen, 0, 0, 0, U16(0x847C4) ? 0 : second, 0xF7, 1, 0);
     palette_tint(g_screen, 0, 0, 0, pulse_level(now, U16(0x90E2C)), 0xF8, 1, 0);
 }
+
+/* ---- before and after a fight ------------------------------------------------------------------ */
+
+/* Draw the next frame of the screen that shows both pilots, with the text of g_message_buffer in a
+   box at the bottom. */
+void vs_frame_draw(void) {
+    ICOUNT(68);
+    U8(g_screen_busy) |= 1;
+    uint32_t step = call_guest(ticks_since_last_frame, g_screen, 10, 0, 0);
+    U16(g_vs_time) += (uint16_t)step;
+    scene_draw(U16(g_vs_time), step);
+    U8(g_screen_busy) &= 0xFE;
+    gptr font = U32(g_font);
+    int32_t height = (int16_t)text_wrapped_height(font, 0xA0, 0xAA, g_message_buffer, 0xCF, 0xFF, 0x20, 9, 9, 0);
+    draw_bevel_box(0x14, 0x83, 0x12C, 0xBA);
+    text_draw_wrapped8(font, 0xA0, (int16_t)(0xA0 - height / 2), g_message_buffer, 0xCF, 0xFF, 0x20, 9, 0);
+}
+
+/* Ask whether to continue after a lost fight. */
+int32_t vs_continue_box(void) {
+    ICOUNT(18);
+    return yes_no_box(0x50, 0x4B, 0xF0, 0x7D, lang_string(0xD6), 1, 1, 0x1E5E8 /* vs_frame_draw */);
+}
+
+/* Draw the picture of a pilot, with the rank in the tournament below, in column `column` of the
+   ranking. `player` 1 or 2 are the players' pilots, others (0) come from the photo file. */
+void pilot_card_draw(gptr template, int32_t column, uint32_t player_arg) {
+    enum { WIDTH = 0x3E };
+    ICOUNT(75);
+    uint32_t player = (uint8_t)player_arg, color = player == 1 ? 0xA7 : 0xA5;
+    int32_t x = column * WIDTH;
+    U16(g_clip) = (uint16_t)(x + 6);
+    U16(g_clip + 4) = (uint16_t)(x + 0x42);
+    U16(g_clip + 2) = 4;
+    U16(g_clip + 6) = 0x3B;
+    if (player == 1) part_slot_draw(U32(g_pilot1) + 0x114, (int16_t)x, 9);
+    else if (player == 2) part_slot_draw(U32(g_pilot2) + 0x114, (int16_t)x, 9);
+    else photo_draw((int16_t)x, 9, U8(template + 0x24), 0);
+    uint32_t rank = U8(template + 0x16);
+    gptr text;
+    if (rank) {
+        text = g_text_buffer;
+        call_guest_cdecl(w_sprintf, 3, text, lang_string(0x23A), rank);
+    } else {
+        text = lang_string(0x23B);
+    }
+    text_draw_wrapped(U32(g_font), (int16_t)(x + 0x24), 0x3B, text, color, 0xFF, 15, 3, 6, 0);
+    U16(g_clip) = 0;
+    U16(g_clip + 4) = 320;
+    U16(g_clip + 2) = 0;
+    U16(g_clip + 6) = 200;
+}

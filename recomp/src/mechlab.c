@@ -3,7 +3,7 @@
 
 #include "guest.h"
 
-#define SCREEN_PART_ANY U8(g_mechlab_busy) || U8(g_mechlab_busy + 1)
+#define ROBOT_PRICES 0x81D2C    /* int32 per model */
 
 /* Show the mech lab screen: the bottom area while a dialog is open, otherwise the frame plus
    whichever areas were marked as changed. */
@@ -294,7 +294,7 @@ void mechlab_update_enabled(void) {
     if (screen == 2) {                                   /* main menu */
         ICOUNT(50);
         memset(mem + e, 1, 16);
-        if (U8(0x90AD4)) {
+        if (U8(g_pilot_missing)) {
             U8(e + 1) = U8(e + 8) = U8(e + 3) = U8(e + 4) = U8(e + 10) = U8(e + 2) = 0;
         } else {
             if (U8(p + 0x1A) == 1) U8(e + 1) = 0;
@@ -606,7 +606,7 @@ void pilot_update_prices(gptr p) {
             ICOUNT(11);
             worth += factor * U32(by_level + i * 4) * upgrades[k].weight;
         }
-    worth += U32(0x81D2C + (uint32_t)model * 4);
+    worth += U32(ROBOT_PRICES + (uint32_t)model * 4);
     U32(p + 0x104) = (uint32_t)((int32_t)(worth * 85) / 100);
     stack_free(0x58);
 }
@@ -620,7 +620,7 @@ void pilot_drop_unaffordable(gptr p) {
     ICOUNT(7 + 32 * 6);
     pilot_update_prices(p);
     for (uint32_t i = 0; i < 32; i++) {
-        if (total >= I32(0x81D2C + i * 4)) continue;
+        if (total >= I32(ROBOT_PRICES + i * 4)) continue;
         ICOUNT(6);
         if (!(U32(p + 0xFC) & 1u << i)) continue;
         ICOUNT(7);
@@ -750,42 +750,339 @@ void part_slot_draw(gptr slot, int32_t x, int32_t y) {
     if (U32(slot)) sprite_draw(U32(slot), (int16_t)x, (int16_t)y);
 }
 
-/* Load the pilot saved in file `name` of the game's folder: the record, its ten buffers, robots
-   and photo. Returns 0, or -1 if the file can't be opened. */
-int32_t pilot_load(gptr p, gptr name) {
-    gptr path = stack_alloc(0x24);
+/* ---- pilot files ---------------------------------------------------------------------------- */
+
+#define PILOT_SIZE 0x1AC
+#define PART_SIZE 0x44
+#define PATH_SIZE 0xA0          /* the game's folder (at most 127 characters) and the file name */
+
+static uint32_t parts_size(gptr p) { return (uint32_t)(I16(p + 0xF6) * PART_SIZE); }
+
+/* The path of file `name` in the game's folder. */
+static void data_path(gptr path, gptr name) {
     gstrcpy(path, g_data_path);
     gstrcpy(path + (uint32_t)strlen(gstr(path)), name);
     ICOUNT(40 + 5 * (int32_t)strlen(gstr(path)));
-    int32_t fd_result = (int16_t)call_guest_cdecl(w_sopen, 2, path, 0x200);
-    stack_free(0x24);
-    if (fd_result == -1) return -1;
-    uint32_t fd = (uint32_t)fd_result;
-    ICOUNT(110);
-    if (U32(p + 0x110)) call_guest(w_free, U32(p + 0x110), 0, 0, 0);
-    U32(p + 0x110) = 0;
-    sprite_delete(p + 0x114);
-    robot_free(p);
-    call_guest(w_read, fd, p, 0x1AC, 0);
-    str_descramble(p, 0x1AC);
-    memset(mem + p + 0x70, 0, 0x28);                     /* the pointers in the file mean nothing */
-    for (uint32_t k = 0; k < 10; k++) read_block(p + 0x70 + 4 * k, fd);
-    U32(p + 0x110) = 0;
-    U32(p + 0x114) = 0;
-    uint32_t size = (uint32_t)(I16(p + 0xF6) * 0x44);
+}
+
+/* Load the parts of pilot `p` from its file, whose record has been read; `line` and `file` are for
+   the error when there is no memory. */
+static void pilot_load_parts(gptr p, uint32_t fd, int32_t line, gptr file) {
+    ICOUNT(45);
+    uint32_t size = parts_size(p);
     U32(p + 0x110) = mem_alloc(size);
-    if (!U32(p + 0x110)) fatal_message(0xA7, 0xF3F, 0x80D05 /* "mechlab.cpp" */);
+    if (!U32(p + 0x110)) fatal_message(0xA7, line, file);
     call_guest(w_read, fd, U32(p + 0x110), size, 0);
     str_descramble(U32(p + 0x110), size);
-    robot_number_parts(p);
+}
+
+/* The photo at the end of a pilot's file. */
+static void pilot_read_photo(gptr p, uint32_t fd) {
     U32(p + 0x114) = 0;
     part_slot_read(p + 0x114, (int32_t)fd);
     call_guest(w_close, fd, 0, 0, 0);
-    if (!U8(0x90AD5)) {                                  /* the record names the photo file to use */
-        ICOUNT(20);
-        gstrcpy(0x90AA8, p + 0x5B);
-        photo_draw(0, 0, -1, 0);
+}
+
+/* Free the parts, buffers and photo of pilot `p` and read its record, parts and photo. */
+static void pilot_read(gptr p, uint32_t fd, int32_t line, gptr file) {
+    if (U32(p + 0x110)) call_guest(w_free, U32(p + 0x110), 0, 0, 0);
+    U32(p + 0x110) = 0;
+    sprite_delete(p + 0x114);
+    robot_load(p, fd);
+    pilot_load_parts(p, fd, line, file);
+    robot_number_parts(p);
+    pilot_read_photo(p, fd);
+}
+
+/* From now on photos come from the file the pilot's record names. */
+static void photos_use(gptr p) {
+    ICOUNT(20);
+    gstrcpy(0x90AA8, p + 0x5B);
+    photo_draw(0, 0, -1, 0);
+}
+
+/* A copy of two bits: the level of the opponents the pilot last chose. */
+static void pilot_copy_level(gptr p) {
+    ICOUNT(13);
+    U16(p + 0x9E) = (uint16_t)((U16(p + 0x9E) & 0xF9FF) | (U16(p + 0x1AA) >> 10 & 3) << 9);
+}
+
+/* Load the pilot saved in file `name` of the game's folder: the record, its ten buffers, parts
+   and photo. Returns 0, or -1 if the file can't be opened. */
+int32_t pilot_load(gptr p, gptr name) {
+    gptr path = stack_alloc(PATH_SIZE);
+    data_path(path, name);
+    int32_t fd = (int16_t)call_guest_cdecl(w_sopen, 2, path, 0x200);
+    stack_free(PATH_SIZE);
+    if (fd == -1) return -1;
+    ICOUNT(20);
+    pilot_read(p, (uint32_t)fd, 0xF3F, 0x80D05 /* "mechlab.cpp" */);
+    if (!U8(0x90AD5)) {
+        photos_use(p);
         U8(0x90AD5) = 0;
     }
     return 0;
+}
+
+/* The same for the pilot called `name`, noting in g_pilot_missing whether there is a file. */
+int32_t pilot_load_named(gptr p, gptr name) {
+    ICOUNT(45);
+    gptr path = stack_alloc(PATH_SIZE);
+    data_path(path, pilot_filename(p, name));
+    int32_t fd = (int16_t)call_guest_cdecl(w_sopen, 2, path, 0x200);
+    stack_free(PATH_SIZE);
+    U8(g_pilot_missing) = fd == -1;
+    if (fd == -1) return -1;
+    pilot_read(p, (uint32_t)fd, 0xF16, 0x80CF9 /* "mechlab.cpp" */);
+    pilot_copy_level(p);
+    photos_use(p);
+    return 0;
+}
+
+/* Bring the parts and photo of pilot `p` back to what its file holds. The record stays as it is. */
+void pilot_restore_parts(gptr p) {
+    ICOUNT(75);
+    gptr path = stack_alloc(PATH_SIZE), saved = stack_alloc(PILOT_SIZE);
+    robot_reset(saved);
+    data_path(path, pilot_filename(p, p + 4));
+    robot_free(p);
+    int32_t fd = (int16_t)call_guest_cdecl(w_sopen, 2, path, 0x200);
+    if (fd != -1) {
+        robot_load(saved, (uint32_t)fd);                 /* only to get past the record */
+        pilot_load_parts(p, (uint32_t)fd, 0xF6C, 0x80D11 /* "mechlab.cpp" */);
+        pilot_read_photo(p, (uint32_t)fd);
+    }
+    robot_clear(saved);
+    stack_free(PILOT_SIZE);
+    stack_free(PATH_SIZE);
+}
+
+/* Write a robot record (scrambled) and its ten buffers, as robot_load reads them. */
+void robot_save(gptr robot, uint32_t fd) {
+    ICOUNT(80);
+    str_scramble(robot, PILOT_SIZE);
+    call_guest(w_write, fd, robot, PILOT_SIZE, 0);
+    str_descramble(robot, PILOT_SIZE);
+    for (uint32_t k = 0; k < 10; k++) write_string(U32(robot + 0x70 + 4 * k), fd);
+}
+
+/* Save a pilot in its file, NAME.CHR in the game's folder, and note its name in the settings as the
+   last one used. If the file can't be made there is a message, unless the pilot had none before
+   either. */
+void pilot_save(gptr p) {
+    ICOUNT(10);
+    if (!U32(p + 0x110)) return;
+    ICOUNT(130);
+    gptr path = stack_alloc(PATH_SIZE);
+    U32(p) = 1;
+    data_path(path, pilot_filename(p, p + 4));
+    gstrcpy(g_last_pilot, p + 4);
+    str_upper(path);
+    uint32_t fd = (uint32_t)(int16_t)call_guest_cdecl(w_sopen, 3, path, 0x221, 0x180);
+    call_guest(w_lseek, fd, 0, 0, 0);
+    if (fd == 0xFFFFFFFF && !U8(g_pilot_missing) && U8(p + 4)) {
+        call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0x9D), path);
+        text_box_show(g_message_buffer, 0x28, 0x3C, 0x118, 0x64);
+    }
+    robot_save(p, fd);
+    uint32_t size = parts_size(p);
+    str_scramble(U32(p + 0x110), size);
+    call_guest(w_write, fd, U32(p + 0x110), size, 0);
+    str_descramble(U32(p + 0x110), size);
+    if (U32(p + 0x114)) part_slot_write(p + 0x114, (int32_t)fd);
+    call_guest(w_close, fd, 0, 0, 0);
+    stack_free(PATH_SIZE);
+}
+
+/* ---- opponents -------------------------------------------------------------------------------- */
+
+/* Fill a pilot template (0x37 bytes) from a pilot: the reverse of robot_set_from_template. A robot
+   model of -1 means that the pilot buys one: a random one out of those on offer, of the first three
+   without the full story, that the money is enough for. */
+void robot_make_template(gptr t, gptr p) {
+    ICOUNT(160 + 5 * strlen(gstr(p + 4)));
+    gstrcpy(t, p + 4);
+    U16(t + 0x36) = (uint16_t)((U16(t + 0x36) & 0xFFF9) | (U16(p + 0xB2) >> 1 & 1) << 2 | (U16(p + 0x9E) >> 8 & 1) << 1);
+    U8(t + 0x24) = U8(p + 0x1AA);
+    U16(t + 0x18) = (U16(t + 0x18) & 0x8000) | (U16(p + 0x1C) & 0x7FFF);
+    U16(t + 0x1A) = (U16(t + 0x1A) & 0x8000) | (U16(p + 0x1E) & 0x7FFF);
+    U16(t + 0x1E) = (U16(t + 0x1E) & 0xFF80) | (U16(p + 0x22) & 0x7F);
+    U16(t + 0x1C) = (U16(t + 0x1C) & 0xC000) | (U16(p + 0x20) & 0x3FFF);
+    U32(t + 0x2C) = U32(p + 0x28);
+    U16(t + 0x16) = U16(p + 0x1A);
+    U16(t + 0x12) = U16(p + 0x16);
+    U16(t + 0x14) = U16(p + 0x18);
+    U16(t + 0x26) = U16(p + 0x24);
+    U16(t + 0x28) = U16(p + 0x26);
+    U8(t + 0x30) = U8(p + 0x2C);
+    U8(t + 0x31) = U8(p + 0x2D);
+    U8(t + 0x32) = U8(p + 0x2E);
+    U32(t + 0x20) = U32(p + 0x100);
+    if (I8(t + 0x17) != -1) return;
+    uint32_t model;
+    do {
+        ICOUNT(18);
+        model = random_below(11);
+        if (!U8(g_melee_extra)) model = random_below(3);
+    } while (!mechlab_flag(model) || I32(t + 0x2C) < I32(ROBOT_PRICES + model * 4));
+    U8(t + 0x17) = (uint8_t)model;
+    U32(t + 0x2C) -= U32(ROBOT_PRICES + model * 4);
+}
+
+/* Load the opponent of template `t` from the tournament file of the first pilot (+0x2F) into `robot`.
+   Returns 0, or -1 without the file. */
+int32_t opponent_load(gptr t, gptr robot) {
+    ICOUNT(90);
+    int32_t fd = (int16_t)call_guest_cdecl(w_sopen, 2, U32(g_pilot1) + 0x2F, 0x200);
+    robot_free(robot);
+    if (fd == -1) return -1;
+    gptr at = stack_alloc(4);
+    call_guest(w_lseek, (uint32_t)fd, 0x12C + U16(t + 0x34) * 4u, 0, 0);
+    call_guest(w_read, (uint32_t)fd, at, 4, 0);
+    call_guest(w_lseek, (uint32_t)fd, U32(at), 0, 0);
+    stack_free(4);
+    robot_load(robot, (uint32_t)fd);
+    robot_set_from_template(t, robot);
+    pilot_load_photo(robot + 0x114);
+    pilot_copy_level(robot);
+    call_guest(w_close, (uint32_t)fd, 0, 0, 0);
+    return 0;
+}
+
+/* ---- robots for sale ---------------------------------------------------------------------------- */
+
+/* Choose up to five random robots to offer a pilot (bits of +0xFC, their number in 0x90ADC), out of
+   those the money and the worth of the present robot are enough for, without its own model. */
+void pilot_make_offers(gptr p) {
+    enum { OFFERS = 5 };
+    ICOUNT(45 + 32 * 6);
+    int32_t money = (int32_t)(U32(p + 0x28) + U32(p + 0x104));
+    U32(p + 0xFC) = 0;
+    U8(0x90ADC) = 0;
+    pilot_update_prices(p);
+    uint32_t possible = 0;
+    int32_t count = 0;
+    for (uint32_t i = 0; i < 32; i++) {
+        if (money < I32(ROBOT_PRICES + i * 4)) continue;
+        ICOUNT(3);
+        if (!mechlab_flag2(i) || (int32_t)i == I16(p + 0x1A) >> 8) continue;
+        ICOUNT(12);
+        possible ^= 1u << i;
+        count++;
+    }
+    for (int32_t left = count < OFFERS ? count : OFFERS; left;) {
+        ICOUNT(11);
+        uint32_t i = random_below(32);
+        if (!((uint32_t)(int32_t)(int16_t)possible & 1u << i)) continue;     /* 16 bits, as in the original */
+        ICOUNT(12);
+        U32(p + 0xFC) |= 1u << i;
+        U8(0x90ADC)++;
+        possible ^= 1u << i;
+        left--;
+    }
+}
+
+/* ---- the mech lab as a whole -------------------------------------------------------------------- */
+
+/* Set up the mech lab: both robots and an empty arena with the lab's screen. */
+void mechlab_start(void) {
+    ICOUNT(75);
+    if (U32(g_player1)) call_guest(w_operator_delete, har_free(U32(g_player1)), 0, 0, 0);
+    if (U32(g_player2)) call_guest(w_operator_delete, har_free(U32(g_player2)), 0, 0, 0);
+    for (uint32_t second = 0; second < 2; second++) {
+        gptr har = call_guest(w_operator_new, 0xA294, 0, 0, 0);
+        U32(second ? g_player2 : g_player1) = har ? har_init(har, second) : 0;
+    }
+    if (!U32(g_player1) || !U32(g_player2)) fatal_message(0xA7, 0x307, 0x80C98 /* "mechlab.cpp" */);
+    U32(U32(g_player1) + 0x48) = 30;
+    arena_start(0, 0);
+    U8(U32(g_controls) + 0x415) = 0;
+    palette_set_brightness(g_screen, 0, 0, 0xFF);
+    backdrop_load(0x80CA4 /* "mechlab.bk" */);
+    call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
+    draw_list_draw(U32(g_anim_table), 0);
+    frame_restore(U32(g_buttons));
+    anim_table_new_frame(U32(g_anim_table));
+    U8(U32(g_controls) + 0x414) = 0;
+    U32(0x8E4BC) = 0;
+    call_guest(f_04404c, U32(g_pilot1), 0, 0, 0);
+    mechlab_draw_panel();
+    palette_build_luminance(g_screen);
+    bios_keys_drop();
+}
+
+/* Ask a question (g_message_buffer) in the lab's bottom panel. Returns 1 for the left answer, which
+   is selected first, 0 for the right one and -1 for Escape. An answer counts when the animation of
+   its button has got to frame 7. */
+int32_t mechlab_ask(void) {
+    enum { LEFT = 1, RIGHT = 2, QUESTION = 3, ENTRIES = 0x90AF0, ENTRIES_SIZE = 0x40 };
+    const gptr selected = 0x90AEC, cursor = 0x90B30, press = BUTTON(U32(g_buttons), 29) + BTN_FRAME;
+    ICOUNT(75);
+    gptr entries = stack_alloc(ENTRIES_SIZE);
+    uint8_t before[ENTRIES_SIZE];
+    uint16_t screen_before = U16(g_mechlab_screen), selected_before = U16(selected);
+    gmemcpy(entries, 0x82078, ENTRIES_SIZE);
+    memcpy(before, mem + ENTRIES, ENTRIES_SIZE);
+    U16(0x90AE6) = 0;
+    if (!U8(0x90AC0)) mechlab_panel_fade_out();
+    U8(0x90AC0) = 0;
+    U16(g_mechlab_screen) = QUESTION;
+    U16(selected) = LEFT;
+    mechlab_draw_panel();
+    arena_update_hazards(U32(g_buttons));
+    call_guest(f_03d850, entries, 0, 0, 0);
+    U8(g_mechlab_redraw_bottom) = 1;
+    mechlab_panel_fade_in();
+    U16(0x90AE6) = 1;
+
+    int32_t result = 0;
+    uint16_t wait = 0;                                  /* frames without moves */
+    bool there = false, done = false;                   /* the cursor has got to the selected answer */
+    while (!done) {
+        ICOUNT(75);
+        mechlab_update_enabled();
+        gptr place = ENTRIES + (uint32_t)I16(selected) * 4;
+        bool now = U16(cursor) == U16(place) && U16(cursor + 2) == U16(place + 2);
+        if (now && !there) wait = 4;
+        there = now;
+        int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFE), move = key;
+        if (wait) wait--, move = 0;
+        if (key == KEY_ESCAPE) {
+            done = true;
+            U16(0x90B36) = 0xFFFF;
+            result = -1;
+        }
+        if (there && I16(selected) == LEFT) {
+            if (move == KEY_RIGHT || move == KEY_PAGE_DOWN || move == KEY_PAGE_UP) U16(selected) = RIGHT;
+        } else if (there && I16(selected) == RIGHT) {
+            if (move == KEY_LEFT || move == KEY_END || move == KEY_HOME) U16(selected) = LEFT;
+        }
+        if (U8(U32(g_player1) + 0x38) & 1) {
+            U16(press) = 3;
+            wait = 5;
+        }
+        if (I16(press) == 7) {
+            ICOUNT(20);
+            if (I16(selected) == LEFT || I16(selected) == RIGHT) {
+                result = I16(selected) == LEFT;
+                mechlab_press_button(6, result ? 0 : 1);
+                done = true;
+            }
+            U8(g_mechlab_redraw_info) = 1;
+        }
+        if (U16(0x9076C) != U16(selected)) {
+            U16(0x9076C) = U16(selected);
+            U8(g_mechlab_redraw_info) = 1;
+        }
+        U16(BUTTON(U32(g_buttons), 1) + BTN_FRAME) = U16(0x90B36);
+        call_guest(mechlab_draw, 0, 0, 0, 0);
+        mechlab_present();
+    }
+    mechlab_panel_fade_out();
+    U16(g_mechlab_screen) = screen_before;
+    U16(selected) = selected_before;
+    memcpy(mem + ENTRIES, before, ENTRIES_SIZE);
+    mechlab_draw_panel();
+    stack_free(ENTRIES_SIZE);
+    return result;
 }

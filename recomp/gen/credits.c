@@ -420,8 +420,8 @@ L_02ee9a:
   RET();                                                        // 02ee9d
 }
 
-/* f_02f1c0 @ 0x02f1c0 */
-void f_02f1c0(void) {
+/* credits_frame_abi @ 0x02f1c0 */
+void guest_credits_frame(void) {
   FN_ENTER(0x2f1c0u);
   ICOUNT(8);
   PUSH32(EBX);                                                  // 02f1c0
@@ -429,7 +429,7 @@ void f_02f1c0(void) {
   BL = AL;                                                      // 02f1c2
   EDX = M32(g_anim_table);                                      // 02f1c4
   EAX = M32(g_buttons);                                         // 02f1ca
-  CALL(f_021930, 0x2f1d4);                                      // 02f1cf
+  CALL(screen_collect_drawings, 0x2f1d4);                       // 02f1cf
   if (BL != 0) goto L_02f1ee;                                   // 02f1d6
   ICOUNT(5);
   EAX = M32(g_anim_table);                                      // 02f1d8
@@ -443,13 +443,13 @@ L_02f1ee:
   CALL(anim_table_new_frame_abi, 0x2f1f8);                      // 02f1f3
   EAX = M32(g_buttons);                                         // 02f1f8
   CALL(arena_update_hazards_abi, 0x2f202);                      // 02f1fd
-  { uint8_t a = M8(0x83754), b = 0; uint8_t r = (uint8_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 7) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 7) & 1;  }  // 02f202
+  { uint8_t a = M8(g_film_shown), b = 0; uint8_t r = (uint8_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 7) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 7) & 1;  }  // 02f202
   if (!cpu.zf) goto L_02f21d;                                   // 02f209
   ICOUNT(4);
   EAX = g_screen;                                               // 02f20b
   DL = 1;                                                       // 02f210
   CALL(screen_present_all_abi, 0x2f217);                        // 02f212
-  M8(0x83754) = DL;                                             // 02f217
+  M8(g_film_shown) = DL;                                        // 02f217
 L_02f21d:
   ICOUNT(3);
   EDX = POP32();                                                // 02f21d
@@ -457,8 +457,8 @@ L_02f21d:
   RET();                                                        // 02f21f
 }
 
-/* f_02f220 @ 0x02f220 */
-void f_02f220(void) {
+/* credits_play_abi @ 0x02f220 */
+void guest_credits_play(void) {
   FN_ENTER(0x2f220u);
   ICOUNT(27);
   PUSH32(EBX);                                                  // 02f220
@@ -476,7 +476,7 @@ void f_02f220(void) {
   AH = 0;                                                       // 02f23f
   S32(ESP + 0x128) = EDX;                                       // 02f241
   S32(ESP + 0x12c) = EDX;                                       // 02f248
-  M8(0x83754) = AH;                                             // 02f24f
+  M8(g_film_shown) = AH;                                        // 02f24f
   DX = M16(g_options);                                          // 02f255
   op_rep_movs32(SEGBASE_DS);                                    // 02f25c
   EDX |= 0x180;                                                 // 02f25e
@@ -534,7 +534,7 @@ L_02f2c6:
   EDX = 0x8081b;                                                // 02f303 "credits.bk"
   EAX = M32(g_buttons);                                         // 02f308
   EBX = 0x4830;                                                 // 02f30d
-  CALL(f_0281b0, 0x2f317);                                      // 02f312
+  CALL(screen_load, 0x2f317);                                   // 02f312
   DL = 0x3f;                                                    // 02f317
   EAX = M32(g_anim_table);                                      // 02f319
   M8(0x8bb76) = DL;                                             // 02f31e
@@ -618,7 +618,7 @@ L_02f42d:
   ICOUNT(5);
   EAX = 0;                                                      // 02f42d
   AL = BL;                                                      // 02f42f
-  CALL(f_02f1c0, 0x2f436);                                      // 02f431
+  CALL(credits_frame_abi, 0x2f436);                             // 02f431
   if (EDI == 0xe0) goto L_02f44b;                               // 02f43c
   ICOUNT(2);
   if (EDI == 0xca) goto L_02f44b;                               // 02f444

@@ -20,12 +20,17 @@
 #define g_net_out 0x83180u   /* 500 bytes */
 #define g_net_out_len 0x8356cu   /* 4 bytes */
 #define g_net_out_count 0x83574u   /* 4 bytes */
+#define g_ending_time 0x83584u   /* 4 bytes */
+#define g_ending_step 0x83588u   /* 4 bytes */
 #define g_glyph_bits 0x8362cu   /* 1 bytes */
 #define g_text_piece 0x8363cu   /* 194 bytes */
+#define g_help_page 0x83750u   /* 1 bytes */
+#define g_film_shown 0x83754u   /* 1 bytes */
 #define g_old_keyboard_vector 0x8375cu   /* 6 bytes */
 #define g_old_timer_vector 0x83764u   /* 6 bytes */
 #define g_last_scancode 0x8376au   /* 1 bytes */
 #define g_bios_tick_countdown 0x8376bu   /* 1 bytes */
+#define g_menu_time 0x83774u   /* 4 bytes */
 #define g_bios_single_key 0x84378u   /* 1 bytes */
 #define g_net_host 0x8437au   /* 1 bytes */
 #define g_local_player 0x84380u   /* 4 bytes */
@@ -40,10 +45,12 @@
 #define g_shared_count 0x843b0u   /* 4 bytes */
 #define g_shared_headers 0x843b4u   /* 1024 bytes */
 #define g_cheat_847bd 0x847bdu   /* 1 bytes */
+#define g_help_color 0x847bfu   /* 1 bytes */
 #define g_melee_choice_a 0x847c6u   /* 1 bytes */
 #define g_sound_override 0x84834u   /* 4 bytes */
 #define g_sound_tags 0x84844u   /* 2 bytes */
 #define g_key_down 0x8484cu   /* 128 bytes */
+#define g_fight_left 0x8494cu   /* 1 bytes */
 #define g_min_free_memory 0x84954u   /* 4 bytes */
 #define g_pause_allowed 0x84962u   /* 1 bytes */
 #define g_player1 0x84970u   /* 4 bytes */
@@ -69,6 +76,11 @@
 #define g_text_offset_y 0x87264u   /* 2 bytes */
 #define g_text_page_width 0x87266u   /* 2 bytes */
 #define g_timer_ticks 0x87268u   /* 2 bytes */
+#define g_help_choice 0x8726cu   /* 4 bytes */
+#define g_help_base 0x87270u   /* 2 bytes */
+#define g_help_shown 0x87278u   /* 2 bytes */
+#define g_help_skip 0x8727au   /* 1 bytes */
+#define g_menu_background 0x8727cu   /* 4 bytes */
 #define g_advanced_mode 0x87280u   /* 1 bytes */
 #define g_cheat_level 0x87288u   /* 1 bytes */
 #define g_cheat_87289 0x87289u   /* 1 bytes */
@@ -101,6 +113,7 @@
 #define g_back_buffer 0x8e488u   /* 4 bytes */
 #define g_draw_flags 0x8e494u   /* 1 bytes */
 #define g_shared_next 0x8e496u   /* 2 bytes */
+#define g_clip 0x8e49cu   /* 8 bytes */
 #define g_text_box 0x8e4a4u   /* 16 bytes */
 #define g_draw_scale 0x8e4c5u   /* 1 bytes */
 #define g_screen_busy 0x8e4d0u   /* 1 bytes */
@@ -114,6 +127,7 @@
 #define g_settings_joy_b 0x8e574u   /* 8 bytes */
 #define g_player1_input 0x8e5bcu   /* 1 bytes */
 #define g_player2_input 0x8e5beu   /* 1 bytes */
+#define g_player2_input_kept 0x8e5c0u   /* 2 bytes */
 #define g_melee_saved 0x8e5d2u   /* 2 bytes */
 #define g_options_hi 0x8e5e0u   /* 1 bytes */
 #define g_options 0x8e5e2u   /* 1 bytes */
@@ -121,6 +135,7 @@
 #define g_options2 0x8e5e4u   /* 1 bytes */
 #define g_sfx_volume_setting 0x8e5e8u   /* 1 bytes */
 #define g_music_volume_setting 0x8e5e9u   /* 1 bytes */
+#define g_last_pilot 0x8e5f0u   /* 18 bytes */
 #define g_font 0x8e610u   /* 4 bytes */
 #define g_buttons 0x8e614u   /* 4 bytes */
 #define g_controls 0x8e618u   /* 4 bytes */
@@ -137,6 +152,7 @@
 #define g_mechlab_flags2 0x90ab8u   /* 4 bytes */
 #define g_mechlab_flags 0x90abcu   /* 4 bytes */
 #define g_mechlab_busy 0x90ac2u   /* 3 bytes */
+#define g_pilot_missing 0x90ad4u   /* 1 bytes */
 #define g_mechlab_redraw_info 0x90ad8u   /* 1 bytes */
 #define g_mechlab_redraw_bottom 0x90ad9u   /* 1 bytes */
 #define g_mechlab_redraw_top 0x90adau   /* 1 bytes */
@@ -151,9 +167,11 @@
 #define g_flash_wait 0x90e60u   /* 2 bytes */
 #define g_bios_ticks_hi 0x90eb6u   /* 2 bytes */
 #define g_bios_ticks_lo 0x90eb8u   /* 2 bytes */
+#define g_joy_direction 0x90ebcu   /* 2 bytes */
 #define g_saved_inputs 0x90eccu   /* 2 bytes */
 #define g_cursor_key_used 0x90ed0u   /* 1 bytes */
 #define g_joy_retries 0x90ed1u   /* 1 bytes */
+#define g_vs_time 0x90ed4u   /* 2 bytes */
 #define g_dither_count 0x90ee0u   /* 4 bytes */
 #define g_dither_pos 0x90ee4u   /* 2 bytes */
 #define g_mix_last 0x90ee8u   /* 4 bytes */
@@ -164,6 +182,7 @@
 #define g_rand_index 0x91014u   /* 4 bytes */
 #define g_retrace_wait_start 0x91018u   /* 2 bytes */
 #define g_scores_page 0x91350u   /* 4 bytes */
+#define g_sound_test 0x91364u   /* 4 bytes */
 #define g_text_sound_slot 0x9136cu   /* 2 bytes */
 #define g_text_sound_start 0x9137cu   /* 4 bytes */
 #define g_text_sound_params 0x91380u   /* 6 bytes */

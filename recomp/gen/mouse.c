@@ -5,8 +5,8 @@
 #include "funcs.h"
 #include "symbols.h"
 
-/* run_order_program @ 0x057884: shuts down sound and video, runs ORDER.EXE, restores them */
-void run_order_program(void) {
+/* run_order_program_abi @ 0x057884 */
+void guest_run_order_program(void) {
   FN_ENTER(0x57884u);
   ICOUNT(37);
   PUSH32(EBX);                                                  // 057884
@@ -58,7 +58,7 @@ L_05790f:
   EAX = 0x80e36;                                                // 05790f "order.exe /V"
 L_057914:
   ICOUNT(17);
-  CALL(f_06cecd, 0x57919);                                      // 057914
+  CALL(w_system, 0x57919);                                      // 057914
   M32(g_music_wanted) = ESI;                                    // 057919
   CALL(music_unload_unwanted_abi, 0x57924);                     // 05791f
   CALL(sample_reserve_buffers_abi, 0x57929);                    // 057924

@@ -33,8 +33,8 @@ void guest_mem_free_slot(void) {
   RET();                                                        // 06a3a1
 }
 
-/* f_06a3b0 @ 0x06a3b0 */
-void f_06a3b0(void) {
+/* str_scramble_abi @ 0x06a3b0 */
+void guest_str_scramble(void) {
   FN_ENTER(0x6a3b0u);
   ICOUNT(11);
   PUSH32(EBX);                                                  // 06a3b0
@@ -5650,8 +5650,8 @@ void w_int386(void) {
   RET();                                                        // 06cecc
 }
 
-/* f_06cecd @ 0x06cecd */
-void f_06cecd(void) {
+/* w_system @ 0x06cecd: (command=EAX) */
+void w_system(void) {
   FN_ENTER(0x6cecdu);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 06cecd

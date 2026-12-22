@@ -21,8 +21,8 @@ L_063874:
   { sound_card_is_ultrasound(); return; }                       // 06387e
 }
 
-/* f_063884 @ 0x063884 */
-void f_063884(void) {
+/* inputs_check_abi @ 0x063884 */
+void guest_inputs_check(void) {
   FN_ENTER(0x63884u);
   ICOUNT(12);
   PUSH32(EBX);                                                  // 063884
@@ -64,16 +64,16 @@ L_0638e2:
   ICOUNT(17);
   EDX = 0x80f9e;                                                // 0638e2 "main.bk"
   EAX = M32(g_buttons);                                         // 0638e7
-  CALL(f_0281b0, 0x638f1);                                      // 0638ec
+  CALL(screen_load, 0x638f1);                                   // 0638ec
   EAX = M32(g_buttons);                                         // 0638f1
   CALL(frame_restore_abi, 0x638fb);                             // 0638f6
   EDX = 0;                                                      // 0638fb
   EAX = g_screen;                                               // 0638fd
   CALL(palette_set_level_abi, 0x63907);                         // 063902
   EAX = g_screen;                                               // 063907
-  EDI = 0x1e5f0;                                                // 06390c &f_01e5f0
+  EDI = 0x1e5f0;                                                // 06390c &menu_screen_draw_abi
   CALL(screen_present_all_abi, 0x63916);                        // 063911
-  M32(0x8727c) = EDI;                                           // 063916
+  M32(g_menu_background) = EDI;                                 // 063916
   CALL(sound_card_is_none_or_ultrasound_abi, 0x63921);          // 06391c
   EAX = M32(0x8e5ba);                                           // 063921
   EAX = (int32_t)EAX >> 16;                                     // 063926

@@ -24,7 +24,7 @@ $(B)/gen/%.o: gen/%.c runtime/cpu.h gen/funcs.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(B)/src/%.o: src/%.c src/guest.h runtime/cpu.h gen/funcs.h gen/symbols.h
+$(B)/src/%.o: src/%.c $(wildcard src/*.h) runtime/cpu.h gen/funcs.h gen/symbols.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Isrc $(RUNTIME_CFLAGS) $(SRC_CFLAGS) -c -o $@ $<
 

@@ -4,13 +4,6 @@
  * each button. */
 #include "guest.h"
 
-#define BUTTONS 50
-#define BUTTON(list, i) ((list) + (uint32_t)(i) * 0x1F8)
-#define BTN_FRAME 0x374         /* uint16: animation frame of the highlight */
-#define BTN_KIND 0x37A          /* uint16: 0 = inactive */
-#define BTN_GROUP 0x37C         /* uint8: 0 = not part of a radio group */
-#define BTN_FLAGS 0x380         /* bit 0: highlighted */
-
 /* Remove the highlight from active buttons outside any group. */
 void buttons_unhighlight(gptr list) {
     ICOUNT(563);
@@ -53,9 +46,6 @@ void backdrop_save_rect(gptr o, int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, 
         gmemcpy(U32(o + 0x14) + at, U32(g_frame_buffer) + at, (uint32_t)((int32_t)x1 - x0));
     }
 }
-
-#define BTN_START_FRAME 0x354   /* uint16 */
-#define BTN_STYLE 0x368         /* bit 6: can be started */
 
 /* With option bit 0x80, start button `index` (20 or 21: the two players' bars) at its start
    frame less |amount|, unless it is grouped or already running. */
@@ -104,21 +94,7 @@ gptr menu_item_destroy(gptr item) {
 
 /* ---- menu item lists: the selected index (int16), then 40 item pointers ---------------------- */
 
-#define MENU_ITEMS 40
 #define MENU_ITEM(m, i) ((m) + 4 + 4 * (uint32_t)(int32_t)(i))   /* address of the pointer */
-
-/* A menu item (0x18 bytes). */
-enum {
-    ITEM_SAVED = 0x00,          /* gptr: saved background, see saved_rect_create */
-    ITEM_X0 = 0x04,             /* int16 */
-    ITEM_X1 = 0x06,
-    ITEM_Y0 = 0x08,
-    ITEM_Y1 = 0x0A,
-    ITEM_TEXT = 0x0C,           /* gptr */
-    ITEM_STATE = 0x10,          /* uint16: 8 = selected, 9 = not */
-    ITEM_FLAGS = 0x12,          /* uint16: bit 0 selectable, bit 1 tinted, bit 2 redraw, bits 4..7 type */
-    ITEM_HOTKEY = 0x14,         /* byte: position (from 1) of the letter shown highlighted, 0 = none */
-};
 
 /* Construct a menu item. Its text is copied, except for types 5 and 6, which keep the pointer. */
 gptr menu_item_init(gptr item, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t type, gptr text, uint32_t save) {
@@ -317,7 +293,7 @@ void backdrop_draw_sprite(gptr o, int32_t x, int32_t y, gptr sprite) {
 /* ---- menus that wait for a choice ----------------------------------------------------------- */
 
 /* Copy a menu item's rectangle of the frame buffer to the screen. */
-static void menu_item_present(gptr item) {
+void menu_item_present(gptr item) {
     screen_copy_rect(g_screen, I16(item + ITEM_X0), I16(item + ITEM_Y0), I16(item + ITEM_X1) + 1, I16(item + ITEM_Y1) + 1);
 }
 
@@ -388,8 +364,6 @@ uint16_t menu_run(gptr m, uint32_t callback) {
     return result;
 }
 
-#define MENU_TEXTS 0x2B                     /* size of an entry of g_menu_strings */
-#define MENU_SIZE (4 + 4 * MENU_ITEMS)
 #define MENU_UNCHOSEN 100
 #define MENU_FRAME U16(0x84824)             /* set to 14 by every key */
 

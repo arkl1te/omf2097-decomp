@@ -431,7 +431,7 @@ L_02b4da:
   ICOUNT(165);
   EAX = M32(g_pilot1);                                          // 02b4da
   EDX = M32(ECX + 4);                                           // 02b4df
-  CALL(f_0491c8, 0x2b4e7);                                      // 02b4e2
+  CALL(robot_save_abi, 0x2b4e7);                                // 02b4e2
   EDX = M32(ECX + 2);                                           // 02b4e7
   EAX = M32(g_pilot1);                                          // 02b4ea
   EDX = (int32_t)EDX >> 16;                                     // 02b4ef
@@ -439,7 +439,7 @@ L_02b4da:
   CALL(part_slot_write_abi, 0x2b4fc);                           // 02b4f7
   EAX = M32(g_pilot2);                                          // 02b4fc
   EDX = M32(ECX + 4);                                           // 02b501
-  CALL(f_0491c8, 0x2b509);                                      // 02b504
+  CALL(robot_save_abi, 0x2b509);                                // 02b504
   EDX = M32(ECX + 2);                                           // 02b509
   EAX = M32(g_pilot2);                                          // 02b50c
   EDX = (int32_t)EDX >> 16;                                     // 02b511
@@ -475,7 +475,7 @@ L_02b4da:
   S16(ESP + 0xa) = AX;                                          // 02b5a2
   AX = M16(g_player2_input);                                    // 02b5a7
   S16(ESP + 0xc) = AX;                                          // 02b5ad
-  AX = M16(0x8e5c0);                                            // 02b5b2
+  AX = M16(g_player2_input_kept);                               // 02b5b2
   S16(ESP + 0xe) = AX;                                          // 02b5b8
   AX = M16(g_options2);                                         // 02b5bd
   EAX <<= 13;                                                   // 02b5c3
@@ -4259,7 +4259,7 @@ void f_02e6e0(void) {
   M16(EAX + 0xa) = DX;                                          // 02e723
   DX = M16(g_player2_input);                                    // 02e727
   M16(EAX + 0xc) = DX;                                          // 02e72e
-  DX = M16(0x8e5c0);                                            // 02e732
+  DX = M16(g_player2_input_kept);                               // 02e732
   M16(EAX + 0xe) = DX;                                          // 02e739
   DX = M16(g_options2);                                         // 02e73d
   EDX <<= 13;                                                   // 02e744
@@ -4399,7 +4399,7 @@ void f_02e8a0(void) {
 L_02e8fa:
   ICOUNT(118);
   DX = M16(EAX + 0xe);                                          // 02e8fa
-  M16(0x8e5c0) = DX;                                            // 02e8fe
+  M16(g_player2_input_kept) = DX;                               // 02e8fe
   EDX = M32(EAX + 0x10);                                        // 02e905
   EDX <<= 10;                                                   // 02e908
   BL = M8(g_options2);                                          // 02e90b

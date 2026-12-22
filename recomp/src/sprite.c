@@ -533,3 +533,9 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
         gmemcpy(e + 0x20, g_text_box, 16);
     }
 }
+
+/* sprite_draw_with for callers that pass its last argument on. */
+void sprite_draw_with2(gptr sprite, int32_t x, int32_t y, uint32_t forward, uint32_t reversed) {
+    ICOUNT(6);
+    sprite_draw_with(sprite, x, y, forward, reversed);
+}

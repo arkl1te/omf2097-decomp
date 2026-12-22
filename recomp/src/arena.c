@@ -5,12 +5,6 @@
 
 #include "guest.h"
 
-#define ARENA_OBJECTS 200
-#define ARENA_OBJECT(a, i) ((a) + (uint32_t)(i) * 0x44)
-#define OBJ_FLAGS 0x6426        /* bit 0: active */
-#define OBJ_KIND 0x642A         /* uint16, kind in bits 6..13 */
-#define OBJ_OWNER 0x6430
-
 static uint32_t object_kind(gptr o) { return (uint16_t)(U16(o + OBJ_KIND) << 2) >> 8; }
 
 /* Deactivate every arena object. */
@@ -810,7 +804,7 @@ void fight_frame_draw(void) {
     uint8_t mode = U8(0x8E5D5);
     if (mode == 3) U8(g_replay_flags) &= 0xFB;
     random_seed(U32(g_net_frame) - 1);
-    call_guest(f_021930, U32(g_buttons), U32(g_anim_table), 0, 0);
+    call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
     call_guest(f_013d44, U32(g_player1), 30, 0, 0);
     call_guest(f_013d44, U32(g_player2), 31, 0, 0);
     debug_border(0, 0, 0x3F);
@@ -837,4 +831,81 @@ void fight_frame_show(void) {
     screen_present_all();
     frame_present();
     anim_table_new_frame(U32(g_anim_table));
+}
+
+/* Set up the screen of a fight between two robots: load the arena chosen and both robot files. Without
+   robots only an empty screen is made, for the mech lab. */
+void arena_start(gptr har1, gptr har2) {
+    ICOUNT(90);
+    backdrop_replace(0x2F, 0x80198 /* "afover.cpp" */);
+    gptr arena = U32(g_buttons);
+    uint32_t hazards = U8(0x84386) & 0xF;
+    if (U8(0x847E3) == 1) hazards = 1;
+    if (U8(0x847E3) == 2) hazards = 2;
+    U16(arena + 0x120) = (uint16_t)((U16(arena + 0x120) & 0xFF87) | hazards << 3);
+    bool fight = har1 && har2;
+    if (fight) {
+        ICOUNT(33);
+        for (uint32_t second = 0; second < 2; second++) {
+            int32_t model = I16(U32(second ? g_pilot2 : g_pilot1) + 0x1A) >> 8;
+            if (second) U16(g_color_shift) = 0x30;
+            call_guest(har_load, second ? har2 : har1, U32(0x81D58 + (uint32_t)model * 4), second, (uint32_t)model);
+        }
+        U8(har1 + 0x943) &= 0xBF;
+        U16(g_color_shift) = 0;
+        U8(har2 + 0x943) |= 0x40;                           /* the second player's */
+        backdrop_load(U32(0x81D8C + U8(0x8E5D5) * 4u) /* "arena0.bk".. */);
+    }
+    U8(g_skip_unsaved) = 1;
+    U16(0x8E498) = 320;
+    U8(U32(g_controls) + 0x414) = 0;
+    U32(0x8E48C) = U32(g_frame_buffer);
+    U16(0x8E49A) = 200;
+    if (fight) {
+        ICOUNT(27);
+        gptr pilot1 = U32(g_pilot1), pilot2 = U32(g_pilot2);
+        arena = U32(g_buttons);
+        U8(arena + 0x120) |= 1;
+        U16(0x8E490) = 1;
+        U16(har2 + 0x940) &= 0xDFFD;
+        U16(pilot1 + 0x108) = U16(pilot1 + 0x10A);
+        U16(pilot2 + 0x108) = U16(pilot2 + 0x10A);
+        U8(har2 + 0x940) |= 2;
+        U32(har1 + 0xF8) = har2;
+        U32(har2 + 0xF8) = har1;
+        frame_restore(arena);
+        anim_table_new_frame(U32(g_anim_table));
+        call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
+        draw_list_draw(U32(g_anim_table), 0);
+    }
+    memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);
+    U16(g_draw_flags) = 0;
+}
+
+/* A row of lamps (arena objects of kind 0x1B) from `x` on, one for each round needed to win, the
+   first `won` of them lit. */
+static void round_lamps(int32_t x, int32_t step, int32_t won) {
+    enum { KIND = 0x1B, LIT = 0x0E };
+    int32_t last = (U16(g_options2) >> 1) & 3;
+    for (int32_t i = 0; i <= last; i++, x += step) {
+        ICOUNT(35);
+        gptr arena = U32(g_buttons);
+        int32_t slot = (int16_t)arena_object_add(arena, (int16_t)x, 8, KIND, 0, 0, 10);
+        if (!slot) continue;
+        gptr o = ARENA_OBJECT(arena, slot);
+        if (i < won) U16(o + OBJ_FRAME) = LIT;
+        U8(o + 0x642C) = (U8(o + 0x642C) & 0xC0) | 0x14;
+    }
+}
+
+/* Show the rounds both players have won below their health bars. Tournaments have none. */
+void round_lamps_show(void) {
+    ICOUNT(19);
+    if (U8(0x847E4) != 2) return;
+    ICOUNT(15);
+    arena_objects_disable(U32(g_buttons), 0x1B, 0);
+    U16(g_draw_flags) = 0;
+    U8(0x8E4C6) = 0xFF;
+    round_lamps(0x70, 10, I16(0x847DE));
+    round_lamps(0xD0, -10, I16(0x847E0));
 }

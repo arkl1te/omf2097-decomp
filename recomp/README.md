@@ -110,6 +110,10 @@ variables at 0. The cells drawn into are always refreshed, so nothing on the scr
 of a function that draws such a sprite (`photo_draw`, for example) can report a MISMATCH in
 `g_dirty_cells`. The specs for fights leave those cells out (`X0x8728c=10`).
 
+A replay of `run_order_program` always reports a MISMATCH: it starts another program, and the C library
+keeps its stack pointer (`0x82978`) meanwhile, which differs. The two fixes in `input_menu` (see "Bugs
+fixed") also show in self-tests of `config_menu` that open that menu, so its saved spec avoids it.
+
 Three more checks:
 
 - `../.venv/bin/python ../tools/recomp/soak.py ./omf-trace work/game_ref OUT --minutes 40` plays hours
@@ -138,6 +142,8 @@ original game, where our code differs from it on purpose:
 | Tournament files were never closed: the game died after about 13 tournaments in one session | `tournament_enter`, `runtime/hooks.c` |
 | In every two-player match, once both had chosen, memory after the frame buffer was changed, which could crash the game later | `melee_highlight_portrait`, `src/melee.c` |
 | Rectangles, lines and grids whose width wrapped below zero overwrote all of memory | `fill_row`, `src/screen.c` |
+| After choosing a player's input device, the help bar showed a wrong text ("ALUMINUM (EASY)") for one frame | `input_menu`, `src/setup.c` |
+| With both players set to the same input device, the input menu could wrongly say that the other player already uses the chosen one | `input_menu`, `src/setup.c` |
 
 Bugs of our own code or runtime, where it did not do what the original did:
 
@@ -147,7 +153,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | A blank file name opened the game folder: crash after losing a tournament match without money for repairs | `int21` (open), `runtime/dos.c` |
 | Memory the game freed was never given back | `heap_free`, `heap_resize`, `runtime/dos.c` |
 | Waits ended more than a timer tick late | `POLL_INTERVAL`, `runtime/io.c` |
-| The ending of the one-player game got stuck: a key press moved its text on by one letter, not one line (only in the rewrite of `str_first_line`, never committed) | `str_first_line`, `src/strings.c` |
+| The ending of the one-player game got stuck: a key press moved its text on by one letter, not one line | `str_first_line`, `src/strings.c` |
 | Fights ran 3-4% too fast, as not all code counted its instructions | `ICOUNT` in all of `src/` |
 | Network play sent the wrong robot health (read 2 bytes too early) | `net_send_health`, `src/com.c` |
 | Registers the original keeps were changed (no visible effect known) | `get_ticks`, `src/timing.c`; `music_play`, `src/masicall.c` |
@@ -160,7 +166,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | `OMF_DIR` | Game folder (same as `--dir`) |
 | `OMF_HEADLESS=1` | No window |
 | `OMF_DUMP_DIR`, `OMF_DUMP_EVERY` | Write every Nth frame (70 Hz) as PPM |
-| `OMF_KEYS="ms:KEY[:hold],..."` | Scripted key presses (`ENTER`, `ESC`, `UP`, …, or a hex set-1 scancode), held `hold` ms (default 80) |
+| `OMF_KEYS="ms:KEY[:hold],..."` | Scripted key presses (`ENTER`, `ESC`, `UP`, …, or a hex set-1 scancode), held `hold` ms (default 80); they may overlap, as in Alt+R |
 | `OMF_TYPEMATIC=delay,period` | Emulated keyboard auto-repeat in ms (default `500,16`; host key-repeat is ignored) |
 | `OMF_RUN_MS` | Exit after N milliseconds |
 | `OMF_LOG_DOS=1` | Log DOS/DPMI calls |

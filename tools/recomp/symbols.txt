@@ -198,7 +198,6 @@ func 0x58148 read_controls replace uint32_t(gptr ctl, uint32_t device)
 func 0x58448 joystick_read replace void(gptr ctl)
 func 0x586ec joystick_direction replace void(gptr joy)
 func 0x588b0 wait_key_release replace void(gptr ctl)
-func 0x57884 run_order_program      # shuts down sound and video, runs ORDER.EXE, restores them
 data 0x84385 1 g_net_mode            # 1 in a network/modem game
 data 0x84380 4 g_local_player
 data 0x84378 1 g_bios_single_key     # read one BIOS key per poll instead of draining the buffer
@@ -651,7 +650,6 @@ func 0x29f24 yes_no_box replace int32_t(int32_t x0, int32_t y0, int32_t x1, int3
 func 0x2ae10 text_box_show replace void(gptr text, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 func 0x55d00 fight_pause replace uint16_t(void)
 func 0x293f8 players_leave replace void(void)
-func 0x5fdc4 scores_show              # (entry=EAX): shows the high scores; the name of the entry is typed there, -1 = none
 func 0x600f8 scores_enter replace void(gptr pilot)
 func 0x49db0 melee_pulse_colors replace void(void)
 func 0x245b8 arena_object_move replace void(gptr o)
@@ -659,3 +657,71 @@ func 0x23a6c arena_hit_objects replace void(gptr arena, int32_t x, int32_t y, ui
 func 0x23c5c arena_update_hazards replace void(gptr arena)
 func 0x1e5c8 fight_frame_draw replace void(void)
 func 0x30908 fight_frame_show replace void(void)
+
+# ---- batch: configuration menus, high scores, intro, credits, endings, help, pilot files --------
+func 0x21930 screen_collect_drawings # (screen=EAX, table=EDX): adds what a screen shows to the draw list
+func 0x281b0 screen_load             # (screen=EAX, name=EDX): loads a .BK file
+func 0x1b2d0 har_load                # (robot=EAX, name=EDX, second=EBX, model=ECX): loads an .AF file
+func 0x36eb8 text_input              # (font, text, x, y, letters, colour, background, callback): types a text
+func 0x6cecd w_system                # (command=EAX)
+data 0x8726c 4 g_help_choice         # the help bar shows message g_help_base + *g_help_choice
+data 0x87270 2 g_help_base
+data 0x87278 2 g_help_shown          # message in the help bar
+data 0x8727a 1 g_help_skip           # 1: don't draw the help bar the next time
+data 0x8727c 4 g_menu_background     # function that draws what is behind a menu
+data 0x847bf 1 g_help_color
+data 0x83774 4 g_menu_time
+data 0x91364 4 g_sound_test          # number of the sound to test
+data 0x8494c 1 g_fight_left          # 1: a fight ends as a player quits
+data 0x8e5c0 2 g_player2_input_kept
+data 0x90ebc 2 g_joy_direction
+data 0x83754 1 g_film_shown          # 1 once the first frame of the intro or credits is on the screen
+data 0x83750 1 g_help_page
+data 0x83584 4 g_ending_time
+data 0x83588 4 g_ending_step
+data 0x90ed4 2 g_vs_time
+data 0x8e49c 8 g_clip                # part of the screen sprites are drawn in: x0, y0, x1, y1
+data 0x90ad4 1 g_pilot_missing       # 1: the pilot chosen last has no file
+data 0x8e5f0 18 g_last_pilot
+func 0x1e5f0 menu_screen_draw replace void(void)
+func 0x1e5f8 menu_background_draw replace void(void)
+func 0x603b0 help_bar_draw replace void(void)
+func 0x605c4 help_bar_show replace void(int32_t id)
+func 0x606e8 keys_menu replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1, gptr layout)
+func 0x62598 joystick_menu replace void(int32_t joystick)
+func 0x627e0 input_device_setup replace void(int32_t device)
+func 0x62904 input_menu replace void(int32_t player)
+func 0x608fc video_menu replace void(void)
+func 0x60e14 gameplay_menu replace void(void)
+func 0x63314 fight_menu replace void(uint32_t background)
+func 0x62c24 config_menu replace void(uint32_t background)
+func 0x63884 inputs_check replace void(void)
+func 0x56e54 joystick_calibrate replace int32_t(gptr joy, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x5fa7c scores_draw replace void(void)
+func 0x5fdc4 scores_show replace void(int32_t entry)
+func 0x1e5d0 scores_frame_draw replace void(void)
+func 0x57688 game_create_globals replace void(void)
+func 0x55ee4 round_lamps_show replace void(void)
+func 0x1b070 arena_start replace void(gptr har1, gptr har2)
+func 0x37b80 help_show replace void(uint32_t callback, uint32_t page)
+func 0x37e60 intro_frame replace void(uint32_t skip)
+func 0x37ec0 intro_play replace void(void)
+func 0x2f1c0 credits_frame replace void(uint32_t skip)
+func 0x2f220 credits_play replace void(void)
+func 0x2f4e0 ending_frame_draw replace void(void)
+func 0x2f588 ending_show replace void(void)
+func 0x57884 run_order_program replace void(void)
+func 0x5e0d8 sprite_draw_with2 replace void(gptr sprite, int32_t x, int32_t y, uint32_t forward, uint32_t reversed)
+func 0x6a3b0 str_scramble replace void(gptr buf, uint32_t len)
+func 0x1e5e8 vs_frame_draw replace void(void)
+func 0x4b3dc vs_continue_box replace int32_t(void)
+func 0x482dc pilot_card_draw replace void(gptr template, int32_t column, uint32_t player)
+func 0x491c8 robot_save replace void(gptr robot, uint32_t fd)
+func 0x3b400 robot_make_template replace void(gptr t, gptr p)
+func 0x3b644 opponent_load replace int32_t(gptr t, gptr robot)
+func 0x3bac0 mechlab_start replace void(void)
+func 0x3d4fc pilot_make_offers replace void(gptr p)
+func 0x41be8 mechlab_ask replace int32_t(void)
+func 0x44930 pilot_load_named replace int32_t(gptr p, gptr name)
+func 0x44e48 pilot_restore_parts replace void(gptr p)
+func 0x450bc pilot_save replace void(gptr p)

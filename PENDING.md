@@ -1,0 +1,113 @@
+# Pending work
+
+Open tasks and decisions for the native build in [recomp/](recomp/), as of 2026-12-22. How the build
+works, how to test it and which bugs are fixed is in [recomp/README.md](recomp/README.md).
+
+Order I recommend: convert the fight code, run the rollback test, then decide on online play.
+
+Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.txt`.
+
+## Status
+
+- 417 functions are hand-written C. `progress.py` shows 413 of 550 (34.0% of the instructions), as it
+  leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
+  `mem_free`, `mem_free_slot`).
+- All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
+  run show no unexplained difference. About 4% of the hand-written lines have not run in a saved check
+  (`linecover.py report` lists them).
+- For current numbers, run this from `recomp/`:
+  `../.venv/bin/python ../tools/recomp/progress.py 1000`
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Original modem/IPX network play | Skipped: too old to be worth it. Keep the generated code so the game still builds, but don't rewrite or test it. |
+| Online play with rollback | Not decided. Run the rollback test (below) first; it shows whether it can work. |
+
+## 1. Convert the fight code
+
+These matter most for understanding the game, for modding and for rollback:
+
+| Function | Instructions | What it is |
+|---|---|---|
+| `f_030c08` | 2228 | Fight loop: input, game logic, drawing and waiting in one function |
+| `f_0514f0` | 1593 | Called for each robot, twice per frame, after the controls are read |
+| `f_011b3c` | 1930 | Called for each robot every frame |
+| `f_0112a4` | 310 | Called for each robot several times per frame |
+| `f_017ea8` | 669 | Robot hits |
+
+- [ ] Split the fight loop into separate steps: read input, advance one frame, draw, wait. Rollback
+      needs this, and it is easiest to do during the rewrite.
+
+Other large ones: `f_04dc30` (2348), `f_013d44` (2335), `f_03f218` (2318), `screen_collect_drawings`
+(1917), `f_04bc84` (1557), `f_066180` (1403), `f_03d850` (1372), `f_063bc8` (1317).
+
+The eight `f_0257xx` functions (about 1,670 instructions each) start a few bytes apart, so they look
+like one routine with several entry points, counted eight times. If so, less is left than the
+percentage suggests.
+
+## 2. Small tasks
+
+- [ ] Find out what the main menu's NETWORK option does in our build. It must fail cleanly, not crash
+      or hang. If it misbehaves, hide or disable it.
+- [ ] Count network-only functions separately in `progress.py`, as otherwise it can never reach 100%.
+      `com.c` has 22 unconverted functions. The test scenarios reach four of them (`f_02b064`,
+      `f_02ba78`, `f_02d330`, `f_02db18`). Check what calls each of the other 18 before skipping it:
+      some message code is shared with recordings.
+
+## 3. To check by playing
+
+The automated tests can't judge these. Start the windowed build and:
+
+- [ ] Listen to music and sound effects. Tests only play to a silent output.
+- [ ] Play a two-player match to the end, then a few more fights. An original bug that damaged memory
+      in every two-player match was fixed.
+- [ ] Finish the one-player game and read its ending. It used to get stuck on the text.
+
+## 4. Online play with rollback (proposal)
+
+Each PC runs the fight immediately and guesses the other player's input. When the real input arrives
+and differs, the game goes back to that frame and replays up to the present. This would use modern
+internet networking (UDP), not the original network code.
+
+### Why it looks possible
+
+- **Small state.** Nearly everything the game knows is in one block of memory: about 1.3 MB of heap
+  plus its fixed data.
+- **Fast replay.** A fight frame takes roughly 0.2 ms of CPU (estimated from two runs) and is shown for
+  about 27 ms. Replaying 8 frames should take around 2 ms.
+- **Built to stay in step.** The fight loop reseeds the random numbers from the frame number every
+  frame. Every 60 frames it reports a checksum of both robots' state, which can detect that two PCs no
+  longer agree.
+
+### Steps
+
+- [ ] **Fight loop and input:** convert them (section 1) and feed all input in through one place.
+- [ ] **Clock:** make it follow the frame count during online fights. Clock ticks are used in
+      `har_queue_input`, `har_play_sound`, `f_013d44`, `f_0514f0` and the fight loop itself.
+- [ ] **Save and restore:** include what lives outside the game's memory: CPU registers, the list of
+      heap blocks and open files (`runtime/dos.c`), timer and keyboard state (`runtime/io.c`), and
+      sounds (`runtime/masi.c`). Always save at the same point of the loop.
+- [ ] **Rollback test, no networking:** every frame, save, go back a few frames, replay them and
+      compare all memory. Run it for every robot and arena. **This decides whether to continue.**
+- [ ] **Sound:** don't play sounds again in replayed frames.
+- [ ] **Networking:** UDP, input prediction, keeping both PCs at the same pace, and exchanging pilots,
+      robots and settings before a fight. Menus wait for both players instead of rolling back.
+- [ ] **Test on one PC:** run two copies with simulated delay and lost packets.
+- [ ] **Connecting players:** direct IP first. Playing without opening a router port would need a
+      small relay server.
+- [ ] **Real match over the internet**, to judge how it feels.
+
+### Main risk
+
+Hidden differences that make the two games drift apart, such as real time or leftover memory affecting
+a fight. The rollback test finds most of them on one PC. Different processors are a separate risk, which
+the checksums and a match between two PCs would show.
+
+## Known limits
+
+- Network play is untested: the build has no modem or network support. Only single functions of the
+  network code are checked.
+- `sprite_draw` differs from the original on purpose, so a replay of `photo_draw` can report a mismatch
+  in `g_dirty_cells`. A replay of `run_order_program` always reports one. The README explains why.

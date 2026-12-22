@@ -591,7 +591,7 @@ L_0339a2:
   CALL(random_seed_abi, 0x339ad);                               // 0339a8
   EDX = M32(g_anim_table);                                      // 0339ad
   EAX = M32(g_buttons);                                         // 0339b3
-  CALL(f_021930, 0x339bd);                                      // 0339b8
+  CALL(screen_collect_drawings, 0x339bd);                       // 0339b8
   EDX = 0x1e;                                                   // 0339bd
   EAX = M32(g_player1);                                         // 0339c2
   CALL(f_013d44, 0x339cc);                                      // 0339c7
@@ -794,8 +794,8 @@ L_033be0:
   RET();                                                        // 033be3
 }
 
-/* f_01e5d0 @ 0x01e5d0 */
-void f_01e5d0(void) {
+/* scores_frame_draw_abi @ 0x01e5d0 */
+void guest_scores_frame_draw(void) {
   FN_ENTER(0x1e5d0u);
   ICOUNT(1);
   goto L_060280;                                                // 01e5d0
@@ -817,7 +817,7 @@ L_060280:
   CALL(screen_animate_abi, 0x602b2);                            // 0602ad
   EDX = M32(g_anim_table);                                      // 0602b2
   EAX = M32(g_buttons);                                         // 0602b8
-  CALL(f_021930, 0x602c2);                                      // 0602bd
+  CALL(screen_collect_drawings, 0x602c2);                       // 0602bd
   EAX = M32(g_anim_table);                                      // 0602c2
   EDX = 0;                                                      // 0602c7
   CALL(draw_list_draw_abi, 0x602ce);                            // 0602c9
@@ -830,7 +830,7 @@ L_060280:
   EDX = EAX;                                                    // 0602e9
   EAX = M32(g_font);                                            // 0602eb
   CALL(font_draw_text_abi, 0x602f5);                            // 0602f0
-  CALL(f_05fa7c, 0x602fa);                                      // 0602f5
+  CALL(scores_draw_abi, 0x602fa);                               // 0602f5
   { uint8_t a = M8(g_screen_busy), b = 0xfe; uint8_t r = (uint8_t)(a & b); cpu.cf = 0; cpu.of = 0; cpu.zf = (r == 0); cpu.sf = (r >> 7) & 1; M8(g_screen_busy) = r; }  // 0602fa
   EDX = POP32();                                                // 060301
   ECX = POP32();                                                // 060302
@@ -877,7 +877,7 @@ L_067993:
   CALL(screen_animate_abi, 0x679df);                            // 0679da
   EDX = M32(g_anim_table);                                      // 0679df
   EAX = M32(g_buttons);                                         // 0679e5
-  CALL(f_021930, 0x679ef);                                      // 0679ea
+  CALL(screen_collect_drawings, 0x679ef);                       // 0679ea
   EAX = M32(g_anim_table);                                      // 0679ef
   EDX = 0;                                                      // 0679f4
   CALL(draw_list_draw_abi, 0x679fb);                            // 0679f6
@@ -1553,7 +1553,7 @@ L_050637:
   ICOUNT(13);
   EDX = M32(g_anim_table);                                      // 050637
   EAX = M32(g_buttons);                                         // 05063d
-  CALL(f_021930, 0x50647);                                      // 050642
+  CALL(screen_collect_drawings, 0x50647);                       // 050642
   EAX = M32(g_buttons);                                         // 050647
   CALL(arena_update_hazards_abi, 0x50651);                      // 05064c
   EDX = 0;                                                      // 050651
@@ -2614,8 +2614,8 @@ L_05129a:
   RET();                                                        // 0512a2
 }
 
-/* f_01e5e8 @ 0x01e5e8 */
-void f_01e5e8(void) {
+/* vs_frame_draw_abi @ 0x01e5e8 */
+void guest_vs_frame_draw(void) {
   FN_ENTER(0x1e5e8u);
   ICOUNT(1);
   goto L_059eb4;                                                // 01e5e8
@@ -2631,18 +2631,18 @@ L_059eb4:
   M8(g_screen_busy) = AH;                                       // 059ec6
   EAX = g_screen;                                               // 059ecc
   CALL(ticks_since_last_frame, 0x59ed6);                        // 059ed1
-  DX = M16(0x90ed4);                                            // 059ed6
+  DX = M16(g_vs_time);                                          // 059ed6
   EBX = 0;                                                      // 059edd
   EDX += EAX;                                                   // 059edf
   BX = AX;                                                      // 059ee1
-  M16(0x90ed4) = DX;                                            // 059ee4
+  M16(g_vs_time) = DX;                                          // 059ee4
   EDX = 0;                                                      // 059eeb
   EAX = M32(g_buttons);                                         // 059eed
-  DX = M16(0x90ed4);                                            // 059ef2
+  DX = M16(g_vs_time);                                          // 059ef2
   CALL(screen_animate_abi, 0x59efe);                            // 059ef9
   EDX = M32(g_anim_table);                                      // 059efe
   EAX = M32(g_buttons);                                         // 059f04
-  CALL(f_021930, 0x59f0e);                                      // 059f09
+  CALL(screen_collect_drawings, 0x59f0e);                       // 059f09
   EAX = M32(g_anim_table);                                      // 059f0e
   EDX = 0;                                                      // 059f13
   CALL(draw_list_draw_abi, 0x59f1a);                            // 059f15
@@ -2690,8 +2690,8 @@ L_059eb4:
   RET();                                                        // 059fad
 }
 
-/* f_01e5f0 @ 0x01e5f0 */
-void f_01e5f0(void) {
+/* menu_screen_draw_abi @ 0x01e5f0 */
+void guest_menu_screen_draw(void) {
   FN_ENTER(0x1e5f0u);
   ICOUNT(1);
   goto L_039730;                                                // 01e5f0
@@ -2705,18 +2705,18 @@ L_039730:
   M8(g_screen_busy) = AH;                                       // 039740
   EAX = g_screen;                                               // 039746
   CALL(ticks_since_last_frame, 0x39750);                        // 03974b
-  EDX = M32(0x83774);                                           // 039750
+  EDX = M32(g_menu_time);                                       // 039750
   EDX += EAX;                                                   // 039756
   EBX = EAX;                                                    // 039758
-  M32(0x83774) = EDX;                                           // 03975a
+  M32(g_menu_time) = EDX;                                       // 03975a
   EAX = M32(g_buttons);                                         // 039760
   EDX = 0;                                                      // 039765
   EBX &= 0xffff;                                                // 039767
-  DX = M16(0x83774);                                            // 03976d
+  DX = M16(g_menu_time);                                        // 03976d
   CALL(screen_animate_abi, 0x39779);                            // 039774
   EDX = M32(g_anim_table);                                      // 039779
   EAX = M32(g_buttons);                                         // 03977f
-  CALL(f_021930, 0x39789);                                      // 039784
+  CALL(screen_collect_drawings, 0x39789);                       // 039784
   EAX = M32(g_anim_table);                                      // 039789
   EDX = 0;                                                      // 03978e
   CALL(draw_list_draw_abi, 0x39795);                            // 039790
@@ -2726,15 +2726,15 @@ L_039730:
   RET();                                                        // 03979e
 }
 
-/* f_01e5f8 @ 0x01e5f8 */
-void f_01e5f8(void) {
+/* menu_background_draw_abi @ 0x01e5f8 */
+void guest_menu_background_draw(void) {
   FN_ENTER(0x1e5f8u);
   ICOUNT(2);
-  { uint32_t a = M32(0x8727c), b = 0; uint32_t r = (uint32_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1;  }  // 01e5f8
-  if (cpu.zf) { f_0603b0(); return; }                           // 01e5ff
+  { uint32_t a = M32(g_menu_background), b = 0; uint32_t r = (uint32_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1;  }  // 01e5f8
+  if (cpu.zf) { help_bar_draw_abi(); return; }                  // 01e5ff
   ICOUNT(2);
-  CALL_INDIRECT(M32(0x8727c), 0x1e60b);                         // 01e605
-  { f_0603b0(); return; }                                       // 01e60b
+  CALL_INDIRECT(M32(g_menu_background), 0x1e60b);               // 01e605
+  { help_bar_draw_abi(); return; }                              // 01e60b
 }
 
 /* mechlab_draw @ 0x01e610: redraws the mech lab's frame (jumps to 0x3d850 with EAX = 0) */

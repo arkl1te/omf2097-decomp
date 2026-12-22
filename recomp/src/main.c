@@ -132,6 +132,32 @@ void ai_load_level(int32_t level_arg) {
     U8(g_ai_level) = (uint8_t)level_arg;
 }
 
+/* A new object of `size` bytes, set up by `init`; 0 without memory. */
+static gptr new_object(uint32_t size, gptr (*init)(gptr)) {
+    gptr p = call_guest(w_operator_new, size, 0, 0, 0);
+    return p ? init(p) : 0;
+}
+
+/* Create the long-lived game objects at the start. */
+void game_create_globals(void) {
+    ICOUNT(75);
+    U32(g_font) = new_object(0xC2C, gtxt_font_init);
+    U32(g_pilot1) = new_object(0x1AC, robot_reset);
+    U32(g_pilot2) = new_object(0x1AC, robot_reset);
+    U32(g_anim_table) = new_object(0x483C, anim_block_clear);
+    U32(g_controls) = new_object(0x498, controls_init);
+    if (!U8(0x847E2)) {
+        U32(g_timer_installed) = new_object(1, timer_install);
+        if (!U32(g_timer_installed)) fatal_message(0xA7, 0x3E0, 0x80E07 /* "miscover.cpp" */);
+    }
+    if (!U32(g_controls) || !U32(g_font) || !U32(g_pilot2) || !U32(g_pilot1) || !U32(g_anim_table))
+        fatal_message(0xA7, 0x3E4, 0x80E14 /* "miscover.cpp" */);
+    U32(g_blend_ptr) = 0x8BF7B;
+    U32(g_remap_table) = 0x8C37B;
+    U32(g_scores_buffer) = mem_alloc(30000);
+    U8(0x843A4) = 2;
+}
+
 /* Free the long-lived game objects at exit. */
 void game_free_globals(void) {
     ICOUNT(60);

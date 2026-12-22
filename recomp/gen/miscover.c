@@ -269,8 +269,8 @@ L_055edb:
   RET();                                                        // 055ee3
 }
 
-/* f_055ee4 @ 0x055ee4 */
-void f_055ee4(void) {
+/* round_lamps_show_abi @ 0x055ee4 */
+void guest_round_lamps_show(void) {
   FN_ENTER(0x55ee4u);
   ICOUNT(11);
   PUSH32(EBX);                                                  // 055ee4
@@ -1608,8 +1608,8 @@ L_056e20:
   RET();                                                        // 056e30
 }
 
-/* f_056e54 @ 0x056e54 */
-void f_056e54(void) {
+/* joystick_calibrate_abi @ 0x056e54 */
+void guest_joystick_calibrate(void) {
   FN_ENTER(0x56e54u);
   ICOUNT(34);
   PUSH32(ESI);                                                  // 056e54
@@ -1830,7 +1830,7 @@ L_05707e:
   EAX <<= 24;                                                   // 0570a3
   EAX >>= 28;                                                   // 0570a6
   EDX = 0;                                                      // 0570a9
-  M16(0x90ebc) = AX;                                            // 0570ab
+  M16(g_joy_direction) = AX;                                    // 0570ab
   EAX = ESP;                                                    // 0570b1
   EBX = 1;                                                      // 0570b3
   CALL(menu_items_free_abi, 0x570bd);                           // 0570b8
@@ -2373,8 +2373,8 @@ void guest_robot_clear(void) {
   RET();                                                        // 057687
 }
 
-/* f_057688 @ 0x057688 */
-void f_057688(void) {
+/* game_create_globals_abi @ 0x057688 */
+void guest_game_create_globals(void) {
   FN_ENTER(0x57688u);
   ICOUNT(7);
   PUSH32(EBX);                                                  // 057688

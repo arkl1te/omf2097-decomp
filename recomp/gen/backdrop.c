@@ -391,8 +391,8 @@ L_021818:
   RET_N(8);                                                     // 021822
 }
 
-/* f_021930 @ 0x021930 */
-void f_021930(void) {
+/* screen_collect_drawings @ 0x021930: (screen=EAX, table=EDX): adds what a screen shows to the draw list */
+void screen_collect_drawings(void) {
   FN_ENTER(0x21930u);
   ICOUNT(21);
   PUSH32(EBX);                                                  // 021930

@@ -13015,8 +13015,8 @@ L_01af6b:
   RET();                                                        // 01b04b
 }
 
-/* f_01b070 @ 0x01b070 */
-void f_01b070(void) {
+/* arena_start_abi @ 0x01b070 */
+void guest_arena_start(void) {
   FN_ENTER(0x1b070u);
   ICOUNT(8);
   PUSH32(ECX);                                                  // 01b070
@@ -13097,7 +13097,7 @@ L_01b139:
   ECX = (int16_t)AX;                                            // 01b158
   EAX = EDI;                                                    // 01b15b
   EDX = M32(ECX * 4 + 0x81d58);                                 // 01b15d
-  CALL(f_01b2d0, 0x1b169);                                      // 01b164
+  CALL(har_load, 0x1b169);                                      // 01b164
   EAX = M32(g_pilot2);                                          // 01b169
   ECX = 0x30;                                                   // 01b16e
   AX = M16(EAX + 0x1a);                                         // 01b173
@@ -13107,7 +13107,7 @@ L_01b139:
   ECX = (int16_t)AX;                                            // 01b187
   EAX = ESI;                                                    // 01b18a
   EDX = M32(ECX * 4 + 0x81d58);                                 // 01b18c
-  CALL(f_01b2d0, 0x1b198);                                      // 01b193
+  CALL(har_load, 0x1b198);                                      // 01b193
   DH = M8(EDI + 0x943);                                         // 01b198
   DH &= 0xbf;                                                   // 01b19e
   EAX = 0;                                                      // 01b1a1
@@ -13120,7 +13120,7 @@ L_01b139:
   M8(ESI + 0x943) = BL;                                         // 01b1c0
   EAX = M32(g_buttons);                                         // 01b1c6
   EDX = M32(EDX * 4 + 0x81d8c);                                 // 01b1cb
-  CALL(f_0281b0, 0x1b1d7);                                      // 01b1d2
+  CALL(screen_load, 0x1b1d7);                                   // 01b1d2
 L_01b1d7:
   ICOUNT(12);
   BH = 1;                                                       // 01b1d7
@@ -13158,7 +13158,7 @@ L_01b1d7:
   CALL(anim_table_new_frame_abi, 0x1b293);                      // 01b28e
   EDX = M32(g_anim_table);                                      // 01b293
   EAX = M32(g_buttons);                                         // 01b299
-  CALL(f_021930, 0x1b2a3);                                      // 01b29e
+  CALL(screen_collect_drawings, 0x1b2a3);                       // 01b29e
   EAX = M32(g_anim_table);                                      // 01b2a3
   EDX = 0;                                                      // 01b2a8
   CALL(draw_list_draw_abi, 0x1b2af);                            // 01b2aa
@@ -13177,8 +13177,8 @@ L_01b2af:
   RET();                                                        // 01b2cf
 }
 
-/* f_01b2d0 @ 0x01b2d0 */
-void f_01b2d0(void) {
+/* har_load @ 0x01b2d0: (robot=EAX, name=EDX, second=EBX, model=ECX): loads an .AF file */
+void har_load(void) {
   FN_ENTER(0x1b2d0u);
   ICOUNT(10);
   PUSH32(ESI);                                                  // 01b2d0

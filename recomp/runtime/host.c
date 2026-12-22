@@ -345,6 +345,13 @@ static int key_by_name(const char *n) {
     return (int)strtol(n, NULL, 16);
 }
 
+/* In order of time, so that a key can be pressed while another one is held (Alt+R). */
+static void script_add(struct script_key k) {
+    int i = script_n++;
+    for (; i > 0 && script[i - 1].at > k.at; i--) script[i] = script[i - 1];
+    script[i] = k;
+}
+
 static void parse_script(const char *s) {
     int entries = 1;
     for (const char *p = s; *p; p++) entries += *p == ',';
@@ -360,8 +367,8 @@ static void parse_script(const char *s) {
             char *dur = strchr(colon + 1, ':');
             if (dur) { *dur = 0; hold = strtoull(dur + 1, NULL, 10); }
             int code = key_by_name(colon + 1);
-            script[script_n++] = (struct script_key){at, code, 1};
-            script[script_n++] = (struct script_key){at + hold * 1000000ull, code, 0};
+            script_add((struct script_key){at, code, 1});
+            script_add((struct script_key){at + hold * 1000000ull, code, 0});
         }
         tok = strtok_r(NULL, ",", &save);
     }
