@@ -110,6 +110,9 @@ static inline uint16_t POP16(void) { uint16_t v = RD16(ESP); ESP += 2; return v;
 /* ---- control flow -------------------------------------------------------- */
 typedef void (*guest_fn_t)(void);
 struct guest_fn { uint32_t addr; guest_fn_t fn; };
+struct replaced_fn { uint32_t addr; guest_fn_t original, replacement; int ret_bits; const char *name; };
+extern const struct replaced_fn replaced_fns[];
+extern const unsigned replaced_fn_count;
 extern const struct guest_fn guest_fns[];
 extern const unsigned guest_fn_count;
 extern const uint32_t guest_entry, guest_initial_esp;
@@ -133,8 +136,8 @@ void snap_port_read(uint16_t port, int size, uint32_t value);
 #define FN_RETURNED() ((void)0)
 #endif
 /* Guest `ret` / `ret n`: the popped address tells the caller where execution continues. */
-#define RET() do { cpu.ret = POP32(); return; } while (0)
-#define RET_N(n) do { cpu.ret = POP32(); ESP += (n); return; } while (0)
+#define RET() do { cpu.ret = POP32(); FN_RETURNED(); return; } while (0)
+#define RET_N(n) do { cpu.ret = POP32(); ESP += (n); FN_RETURNED(); return; } while (0)
 #define CALL(fn, ra) do { PUSH32(ra); shadow_stack[shadow_sp++] = (ra); fn(); shadow_sp--; FN_RETURNED(); \
                           if (cpu.ret != (uint32_t)(ra) && !ret_mismatch(ra)) return; } while (0)
 #define CALL_INDIRECT(t, ra) do { uint32_t _t = (t); PUSH32(ra); shadow_stack[shadow_sp++] = (ra); \
@@ -150,7 +153,9 @@ void fn_enter(uint32_t addr);
 
 /* ---- interrupts / devices --------------------------------------------- */
 /* Guest instructions executed (each rep-string iteration counts as one, like DOSBox's
-   cycles); drives the CPU speed limit in irq_check. Generated code adds per basic block. */
+   cycles); drives the CPU speed limit in irq_check. Generated code adds per basic block; a
+   hand-written function in src/ must add what its original cost (the ICOUNTs in guest_<name>,
+   per loop where the work varies), or the game speeds up as hot code gets rewritten. */
 extern uint64_t icount;
 #define ICOUNT(n) (icount += (n))
 extern int poll_counter;

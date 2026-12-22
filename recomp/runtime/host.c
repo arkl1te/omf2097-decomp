@@ -324,14 +324,11 @@ static int set1(SDL_Scancode s) {
     }
 }
 
-static void key_event(int code, int down) {
-    if (!code) return;
-    if (code & 0x100) kbd_push_scancode(0xE0);
-    kbd_push_scancode((uint8_t)((code & 0x7F) | (down ? 0 : 0x80)));
-}
+static void key_event(int code, int down) { kbd_key(code, down); }
 
-/* Scripted input for headless runs: OMF_KEYS="ms:key,ms:key,..." (key is a set-1 scancode in hex,
-   or a name: ENTER ESC SPACE UP DOWN LEFT RIGHT). Each entry is a press and release. */
+/* Scripted input for headless runs: OMF_KEYS="ms:key[:hold],..." (key is a set-1 scancode in hex,
+   or a name: ENTER ESC SPACE UP DOWN LEFT RIGHT). Each entry is a press and, hold ms later
+   (default 80), a release. */
 static struct { uint64_t at; int code; int down; } script[256];
 static int script_n, script_i;
 
@@ -353,10 +350,12 @@ static void parse_script(const char *s) {
         char *colon = strchr(tok, ':');
         if (colon) {
             *colon = 0;
-            uint64_t at = strtoull(tok, NULL, 10) * 1000000ull;
+            uint64_t at = strtoull(tok, NULL, 10) * 1000000ull, hold = 80;
+            char *dur = strchr(colon + 1, ':');
+            if (dur) { *dur = 0; hold = strtoull(dur + 1, NULL, 10); }
             int code = key_by_name(colon + 1);
             script[script_n++] = (typeof(script[0])){at, code, 1};
-            script[script_n++] = (typeof(script[0])){at + 80000000ull, code, 0};
+            script[script_n++] = (typeof(script[0])){at + hold * 1000000ull, code, 0};
         }
         tok = strtok_r(NULL, ",", &save);
     }
@@ -381,10 +380,9 @@ void host_pump(void) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) quit_requested = 1;
+        /* Host key-repeat events are dropped: the emulated keyboard does its own typematic. */
         else if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat)
             key_event(set1(e.key.scancode), e.type == SDL_EVENT_KEY_DOWN);
-        else if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat)
-            key_event(set1(e.key.scancode), 1);
     }
 }
 
@@ -414,6 +412,11 @@ int main(int argc, char **argv) {
     dump_dir = getenv("OMF_DUMP_DIR");
     if (getenv("OMF_DUMP_EVERY")) dump_every = atoi(getenv("OMF_DUMP_EVERY"));
     if (getenv("OMF_KEYS")) parse_script(getenv("OMF_KEYS"));
+    if (getenv("OMF_TYPEMATIC")) {
+        unsigned d = 500, r = 16;
+        sscanf(getenv("OMF_TYPEMATIC"), "%u,%u", &d, &r);
+        kbd_set_typematic(d, r);
+    }
     log_dos = getenv("OMF_LOG_DOS") != NULL;
     /* FILE0001.EXE normally passes the address of its MASI parameter block. */
     snprintf(cmdline + strlen(cmdline), sizeof cmdline - strlen(cmdline), " MASI %u", MASI_BLOCK);

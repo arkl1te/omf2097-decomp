@@ -59,6 +59,7 @@ class Symbols:
         self.func_note = {}
         self.hooked = set()
         self.replaced = {}      # addr -> (return type, [(param type, param name)]): hand-written in src/
+        self.stack_only = set()
         self.data = []          # (addr, size, name)
         for raw in open(path):
             line, _, note = raw.partition('#')
@@ -72,7 +73,14 @@ class Symbols:
                 if 'hook' in parts[3:]:
                     self.hooked.add(a)
                 if 'replace' in parts[3:]:
-                    proto = line.split('replace', 1)[1].strip()
+                    proto = line.split(' replace ', 1)[1].strip()
+                    if proto == 'isr':
+                        self.replaced[a] = ('isr', [])
+                        continue
+                    stack_only = proto.startswith('stack ')
+                    if stack_only:              # all arguments on the stack ([esp+4] first), callee pops
+                        proto = proto[6:]
+                        self.stack_only.add(a)
                     m = re.match(r'^([\w ]+?)\s*\((.*)\)$', proto)
                     if not m:
                         raise SystemExit(f'symbols.txt: bad prototype for {parts[2]}: {proto}')
@@ -124,13 +132,20 @@ def adapter(a):
     """Register-ABI glue for a hand-written function: Watcom passes EAX, EDX, EBX, ECX."""
     name = SYMS.func[a]
     ret, params = SYMS.replaced[a]
-    regs = ['EAX', 'EDX', 'EBX', 'ECX']
-    if len(params) > len(regs):
-        raise SystemExit(f'{name}: stack arguments are not supported in replace prototypes')
-    call = f'{name}(' + ', '.join(f'({t}){r}' for (t, _), r in zip(params, regs)) + ')'
+    if ret == 'isr':      # interrupt handler: everything preserved, returns with iretd
+        return (f'void {name}_abi(void) {{\n  FN_ENTER(0x{a:x}u);\n  uint32_t saved_eax = EAX;\n  {name}();\n'
+                f'  EAX = saved_eax;\n  cpu.ret = POP32(); cpu.cs = (uint16_t)POP32(); set_eflags(POP32());\n}}\n')
+    # Arguments 5 and up are on the stack (the callee pops them), above the return address.
+    if a in SYMS.stack_only:
+        srcs = [f'S32(ESP + {4 * (i + 1)})' for i in range(len(params))]
+    else:
+        srcs = ['EAX', 'EDX', 'EBX', 'ECX'] + [f'S32(ESP + {4 * (i + 1)})' for i in range(len(params) - 4)]
+    call = f'{name}(' + ', '.join(f'({t}){r}' for (t, _), r in zip(params, srcs)) + ')'
     bits = RET_BITS.get(ret, 32)
     store = {0: f'{call};', 8: f'AL = (uint8_t){call};', 16: f'AX = (uint16_t){call};'}.get(bits, f'EAX = (uint32_t){call};')
-    return f'void {name}_abi(void) {{\n  FN_ENTER(0x{a:x}u);\n  {store}\n  RET();\n}}\n'
+    nstack = len(params) if a in SYMS.stack_only else max(0, len(params) - 4)
+    ret_stmt = f'RET_N({4 * nstack});' if nstack else 'RET();'
+    return f'void {name}_abi(void) {{\n  FN_ENTER(0x{a:x}u);\n  {store}\n  {ret_stmt}\n}}\n'
 
 
 
@@ -1222,7 +1237,7 @@ def main():
         f.write('\n/* Hand-written replacements (src/) */\n')
         for e, (ret, params) in sorted(SYMS.replaced.items()):
             plist = ', '.join(f'{t} {n}' for t, n in params) or 'void'
-            f.write(f'{ret} {SYMS.func[e]}({plist});\n')
+            f.write(f'{"void" if ret == "isr" else ret} {SYMS.func[e]}({plist});\n')
     with open(os.path.join(out, 'adapters.c'), 'w') as f:
         f.write('/* Generated - do not edit. Register-ABI entry points for the hand-written functions in src/. */\n'
                 '#include "cpu.h"\n#include "funcs.h"\n\n')
@@ -1230,7 +1245,7 @@ def main():
             f.write(adapter(e) + '\n')
     with open(os.path.join(out, 'replaced.txt'), 'w') as f:
         for e, (ret, _) in sorted(SYMS.replaced.items()):
-            f.write(f'{e:06x} {RET_BITS.get(ret, 32)}\n')
+            f.write(f'{e:06x} {0 if ret == "isr" else RET_BITS.get(ret, 32)}\n')
     with open(os.path.join(out, 'symbols.h'), 'w') as f:
         f.write('/* Generated from tools/recomp/symbols.txt - do not edit. Guest addresses of named globals. */\n'
                 '#pragma once\n')
@@ -1243,6 +1258,13 @@ def main():
             f.write(f'  {{0x{e:x}u, {fname(e)}}},\n')
         f.write('};\n')
         f.write(f'const unsigned guest_fn_count = {len(entries)};\n')
+        f.write('\n/* Replaced functions: original and hand-written version (selftest.c). */\n')
+        f.write('const struct replaced_fn replaced_fns[] = {\n')
+        for e, (ret, params) in sorted(SYMS.replaced.items()):
+            if ret != 'isr':
+                f.write(f'  {{0x{e:x}u, guest_{SYMS.func[e]}, {fname(e)}, {RET_BITS.get(ret, 32)}, "{SYMS.func[e]}"}},\n')
+        f.write('};\n')
+        f.write(f'const unsigned replaced_fn_count = {sum(1 for r, _ in SYMS.replaced.values() if r != "isr")};\n')
         f.write(f'const uint32_t guest_entry = 0x{im.entry:x}u;\n')
         f.write(f'const uint32_t guest_initial_esp = 0x{im.initial_esp:x}u;\n')
         h = 1469598103934665603

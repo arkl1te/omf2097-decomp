@@ -1,0 +1,435 @@
+/* Arena objects and the robots fighting in it, rewritten from the recompiled code (in progress).
+ *
+ * The arena holds 200 objects of 0x44 bytes starting at +0x63FC. */
+#include "guest.h"
+
+#define ARENA_OBJECTS 200
+#define ARENA_OBJECT(a, i) ((a) + (uint32_t)(i) * 0x44)
+#define OBJ_FLAGS 0x6426        /* bit 0: active */
+#define OBJ_KIND 0x642A         /* uint16, kind in bits 6..13 */
+#define OBJ_OWNER 0x6430
+
+static uint32_t object_kind(gptr o) { return (uint16_t)(U16(o + OBJ_KIND) << 2) >> 8; }
+
+/* Deactivate every arena object. */
+void arena_objects_disable_all(gptr arena) {
+    for (int16_t i = 0; i < ARENA_OBJECTS; i++) U8(ARENA_OBJECT(arena, i) + OBJ_FLAGS) &= 0xFE;
+}
+
+/* Is there an object of kind `kind` (non-zero) or belonging to `owner` (non-zero)? */
+uint32_t arena_object_exists(gptr arena, uint32_t kind_arg, uint32_t owner) {
+    uint32_t kind = (uint8_t)kind_arg;
+    for (int16_t i = 0; i < ARENA_OBJECTS; i++) {
+        gptr o = ARENA_OBJECT(arena, i);
+        if ((kind == object_kind(o) && kind) || (owner && owner == U32(o + OBJ_OWNER))) return 1;
+    }
+    return 0;
+}
+
+/* Choose who controls a robot: its player's input setting, or 9 (the network) for the remote
+   side of a network game. Bit 0x40 of +0x943 marks the second player. */
+void har_set_controller(gptr har) {
+    int second = U8(har + 0x943) & 0x40;
+    U8(har + 0x34) = 0;
+    U8(har + 0x4E) = second ? U8(g_player2_input) : U8(g_player1_input);
+    if (U8(g_net_mode) != 1) return;
+    int remote = second ? U8(g_net_host) != 0 : U8(g_net_host) == 0;
+    U8(har + 0x968) = !second;
+    U8(har + 0x969) = second != 0;
+    U8(har + 0x4E) = remote ? 9 : U8(g_player1_input);
+}
+
+/* Is (x, y), relative to the robot's position, inside its current animation frame's sprite? */
+uint32_t har_hit_test(gptr har, int32_t x, int32_t y) {
+    gptr sprite = har + 0x0C + (uint32_t)(U16(har + 0x1DC) & 0x1F) * 16;
+    return sprite_hit_test(sprite, (int16_t)x + I16(har + 4), (int16_t)y + I16(har + 6));
+}
+
+/* a scaled by 64 / (64 + f) for positive f, otherwise by (64 - f) / 64. */
+int32_t scale_by_factor(int32_t a, int32_t f) {
+    if (f > 0) return (a << 6) / (f + 64);
+    return (a * 64 - a * f) >> 6;
+}
+
+/* Clear flag 0x10 of moves 15..69 of a robot's animation file (0x230 bytes per move). */
+void af_moves_clear_flag10(gptr af) {
+    for (int16_t i = 15; i < 70; i++) U8(af + 0xB90 + (uint32_t)i * 0x230) &= 0xEF;
+}
+
+/* Distance (whole pixels) from an object to its target (+0xF8), positions in 24.8 fixed point. */
+uint32_t object_target_distance(gptr o) {
+    gptr t = U32(o + 0xF8);
+    int32_t dx = I32(t + 0xA8) - I32(o + 0xA8), dy = I32(t + 0xAC) - I32(o + 0xAC);
+    dx = (dx < 0 ? -dx : dx) >> 8;
+    dy = (dy < 0 ? -dy : dy) >> 8;
+    int32_t d2 = dx * dx + dy * dy;
+    if (d2 <= 0) return 0;
+    return (uint32_t)((int32_t)fixed_sqrt(d2 << 8) >> 8);
+}
+
+/* A mirrored robot (flag 2 of +0x940) swaps the direction in the high nibble of *state:
+   back/forward pairs 2<->8, 4<->6, 3<->7. */
+void har_mirror_direction(gptr har, gptr state) {
+    static const uint8_t swap[16] = {[2] = 8, [4] = 6, [3] = 7, [8] = 2, [6] = 4, [7] = 3};
+    if (!(U8(har + 0x940) & 2)) return;
+    uint32_t dir = (U32(state) & 0xF0) >> 4;
+    if (swap[dir]) U8(state) = (U8(state) & 0x0F) | (uint8_t)(swap[dir] << 4);
+}
+
+/* Does the robot's recent input (the string at +0x1F9) match the move's key sequence? Keys
+   compare as unsigned input byte against signed pattern byte, as in the original. With option
+   bit 8 of g_options_hi, a computer-controlled robot (+0x1F1 == 2) whose input starts with '6'
+   also accepts '6' where the pattern says '4', as long as the sequence is under 100 keys. */
+uint32_t har_input_matches(gptr har, gptr pattern) {
+    gptr input = har + 0x1F9;
+    int16_t len = (int16_t)strlen(gstr(input));
+    if ((U8(g_options_hi) & 8) && U8(har + 0x1F1) == 2 && U8(har + 0x1FA) == '6') {
+        int16_t i = 0;
+        for (; i < len; i++) {
+            if (U8(pattern + i) == '4' && U8(input + i) == '6') continue;
+            if ((uint32_t)U8(input + i) != (uint32_t)(int32_t)I8(pattern + i)) i = 100;
+        }
+        if (i < 100) return 1;
+    }
+    for (int16_t i = 0; i < len; i++)
+        if ((uint32_t)U8(input + i) != (uint32_t)(int32_t)I8(pattern + i)) return 0;
+    return 1;
+}
+
+/* Animation strings (at +0x19C) are letters (the sprite) each followed by a duration in
+   ticks. Find the last position whose total duration stays within `time`: returns its
+   offset in the string and stores the total at *total_out. */
+int32_t anim_string_seek(gptr o, int32_t time, gptr total_out) {
+    gptr start = U32(o + 0x19C), p = start;
+    int16_t len = (int16_t)strlen(gstr(start)), total = 0;
+    int32_t result = 0;
+    ICOUNT(28 + len);
+    while ((int32_t)(p - start) < len) {
+        ICOUNT(29);
+        while (!(I8(p) >= 'A' && I8(p) <= 'Z')) p++;
+        p++;
+        uint16_t n = (uint16_t)(I8(p) - '0');
+        p++;
+        if (I8(p) >= '0')
+            while (I8(p) <= '9') {
+                ICOUNT(13);
+                n = (uint16_t)(n * 10 + (I8(p) - '0'));
+                int8_t next = I8(p + 1);
+                p++;
+                if (next < '0') break;
+            }
+        total = (int16_t)(total + n);
+        p++;
+        if (total > (int16_t)time) break;
+        result = (int32_t)(p - start);
+        U16(total_out) = (uint16_t)total;
+    }
+    return result;
+}
+
+/* Checksum of an animation: its records, the ten strings at +0x1A0, the string at +0x19C
+   and the first 11 header bytes. */
+uint32_t anim_checksum(gptr a) {
+    uint32_t sum = 0;
+    for (int32_t i = 0; i < U8(a + 0x0A); i++) sum ^= record_checksum(a + 0x0C + 16 * (uint32_t)i);
+    for (uint32_t k = 0; k < 10; k++) {
+        gptr s = U32(a + 0x1A0 + 4 * k);
+        if (s) sum ^= data_checksum(s, (int32_t)strlen(gstr(s)));
+    }
+    gptr s = U32(a + 0x19C);
+    if (s) sum ^= data_checksum(s, (int32_t)strlen(gstr(s)));
+    return data_checksum(a, 11) ^ sum;
+}
+
+/* Advance a screen's animations by `step` ticks (0 when over 50): buttons that are always on
+   (+0x376 == 0xFF) or randomly triggered (one in +0x37A per tick) run from frame 0 to their
+   start frame; active arena objects' timers (+0x6438) advance by step - 1. */
+void screen_animate(gptr screen, uint32_t unused, uint32_t step_arg) {
+    (void)unused;
+    uint16_t step = (uint16_t)step_arg > 50 ? 0 : (uint16_t)step_arg;
+    U8(g_screen_busy) |= 1;
+    ICOUNT(24 + 8 * 50 + 9 * 200);
+    screen_music_start();
+    for (int16_t i = 0; i < 50; i++) {
+        gptr b = screen + (uint32_t)i * 0x1F8;
+        if (!(U8(b + 0x368) & 0x40)) continue;
+        ICOUNT(25);
+        if (U8(b + 0x376) == 0xFF) U8(b + 0x380) |= 1;
+        if (!(U8(b + 0x380) & 1) && U16(b + 0x37A) && (int32_t)random_below(U16(b + 0x37A)) < (int32_t)step) {
+            U16(b + 0x374) = 0;
+            U8(b + 0x380) |= 1;
+        }
+        if (!(U8(b + 0x380) & 1)) continue;
+        U16(b + 0x374) += step;
+        if ((int16_t)U16(b + 0x374) > (int16_t)U16(b + 0x354)) U8(b + 0x380) &= 0xFE;
+    }
+    step--;
+    for (int16_t i = 0; i < 200; i++) {
+        gptr o = screen + (uint32_t)i * 0x44;
+        if (U8(o + 0x6426) & 1) U16(o + 0x6438) += step, ICOUNT(2);
+    }
+    U8(g_screen_busy) &= 0xFE;
+}
+
+/* Play sound `index` of a screen at horizontal position x (0..320, panned around the centre;
+   x == 0 keeps the pan in SI on entry, as the original does). Indexes 0..99 come from the
+   screen's sound list (+0x16C), 100..199 and 200..299 from player 1's and player 2's robot.
+   With sound effects off nothing plays; without a sound card the sound is shown as text.
+   While animation tags have set g_sound_override, its pan and volume target replace these.
+   Returns the voice, or -1. */
+static int32_t play_sound(gptr screen, int16_t index, int32_t x, int32_t pan_without_x, uint32_t volume, int32_t priority,
+                          int32_t pitch) {
+    if (!index || !(U8(g_options) & 2)) return -1;
+    int32_t pan = x ? (x - 0xA0) * 200 / 260 : pan_without_x, volume_target = 0;
+    if (!priority) priority = 10;
+    if (U16(g_sound_override)) {
+        pan = I8(g_sound_override);
+        volume_target = I8(g_sound_override + 2);
+    }
+    int32_t voice = -1;
+    if (!U8(g_sound_ready)) {
+        text_sound_schedule(U8(screen + 0x16C + index));
+    } else {
+        int32_t id = -1;
+        if (index < 100) id = U8(screen + 0x16C + index);
+        else if (index < 200) id = U8(U32(g_player1) + index - 0x54);
+        else if (index < 300) id = U8(U32(g_player2) + index - 0xB8);
+        if (id >= 0) {
+            PUSH32((uint32_t)pitch);                     /* sound_play pops it */
+            voice = (int32_t)call_guest(sound_play, g_sound_table + (uint32_t)id * 0x14, volume, (uint32_t)pan, (uint32_t)priority);
+        }
+    }
+    if (volume_target) voice_set_volume_target(voice, (uint32_t)volume_target);
+    return voice;
+}
+
+int32_t screen_play_sound(gptr screen, int32_t index, int32_t x, uint32_t volume, int32_t priority, int32_t pitch) {
+    return play_sound(screen, (int16_t)index, x, (int32_t)ESI, volume, priority, pitch);
+}
+
+/* Play a menu sound: screen_play_sound at x + 1 with volume 60, priority 10. */
+int32_t screen_play_menu_sound(gptr screen, int32_t x, int32_t index) {
+    return screen_play_sound(screen, (int16_t)index, (int16_t)x + 1, 60, 10, 0);
+}
+
+static int32_t pan_of(int32_t x) { return (x - 0xA0) * 200 / 260; }
+
+/* Play sound `index` of a robot (`har`) at x (0: at the robot's position, +0xA8 in 24.8 fixed
+   point). Indexes 1..49 come from the robot's sound list (+0x10) - or, once, from the screen's
+   when flag 8 of +0x933 is set - and 50 and up from the screen (screen_play_sound, index - 50).
+   With flag 0x8480A set, an opponent that is neither networked (9), nor in move state +0x6C,
+   nor controlled by input 5 or 6 silences the robot. Priority 0 means 10; indexes 1..3 always
+   get 13. Sounds at the robot's position, and all with tag bit 0x200 in g_sound_tags, follow
+   the robot's side in stereo. When the robot is networked (9) and its pilot's +0x108 is
+   negative, the sound fades out (except index 4, or while the opponent's current move is of
+   type 12 or 13). Returns the voice, or -1. */
+int32_t har_play_sound(gptr har, int32_t index_arg, int32_t x, uint32_t volume, int32_t priority, int32_t pitch) {
+    int16_t index = (int16_t)index_arg;
+    uint32_t id = U8(har + 0x10 + index);
+    int32_t voice = -1;
+    U8(har + 0x52) = 0;
+    if (!index) return -1;
+    if (U8(har + 0x933) & 8) {
+        U8(har + 0x933) &= 0xF7;
+        id = U8(U32(g_buttons) + 0x16C + index);
+    }
+    if (!id) return -1;
+    if (U16(0x8480A)) {
+        gptr opponent = U32(har + 0xF8);
+        uint8_t input = U8(opponent + 0x4C);
+        if (input != 9 && !U32(opponent + 0x6C) && input != 5 && input != 6) return -1;
+    }
+    if (!priority) priority = 10;
+    if (index >= 1 && index <= 3) priority = 13;
+    int32_t pan = U16(g_sound_override) ? U8(g_sound_override) : pan_of(x ? x : I32(har + 0xA8) >> 8);
+    uint32_t second = (U16(har + 0x942) >> 14) & 1;
+    if (index >= 50) {
+        voice = play_sound(U32(g_buttons), (int16_t)(index - 50), x, (int32_t)har, volume, priority, pitch);
+    } else if (U8(g_sound_ready)) {
+        U16(har + 0x50) = U16(g_timer_ticks);
+        PUSH32((uint32_t)pitch);                         /* sound_play pops it */
+        voice = (int32_t)call_guest(sound_play, g_sound_table + id * 0x14, volume, (uint32_t)pan, (uint32_t)priority);
+        if ((!x && index < 10) || (U16(g_sound_tags) & 0x200)) voice_set_pan_source(voice, second);
+    } else {
+        text_sound_schedule((int32_t)id);
+    }
+    if (I16(U32(g_pilot1 + 4 * second) + 0x108) < 0 && U8(har + 0x4C) == 9 && index != 4) {
+        gptr opponent = U32(har + 0xF8);
+        uint8_t type = U8(opponent + (uint32_t)U8(opponent + 0x4C) * 0x230 + 0xB61);
+        if (type != 12 && type != 13) voice_set_fade(voice, 0x23, 0x37);
+    }
+    return voice;
+}
+
+/* Checksum of a robot move (0x230 bytes): its animation and the 0x2A bytes at +0x1E4. */
+uint32_t move_checksum(gptr move) {
+    uint32_t data = data_checksum(move + 0x1E4, 0x2A);
+    return anim_checksum(move) ^ data;
+}
+
+/* Checksum of a screen: the animations of its 50 buttons (0x1F8 bytes each, animation at
+   +0x18C) that have flag 0x40 at +0x368. */
+uint32_t screen_checksum(gptr screen) {
+    uint32_t sum = 0;
+    for (int32_t i = 0; i < 50; i++) {
+        gptr b = screen + (uint32_t)i * 0x1F8;
+        if (U8(b + 0x368) & 0x40) sum ^= anim_checksum(b + 0x18C);
+    }
+    return sum;
+}
+
+/* The other player's nearest active arena object (index 1..199, owned by owner code
+   2 - player in the low bits of +0x6424, with an animation that is showing) within 1000 pixels
+   of `player`'s robot (using the low 16 bits of its x). As in the original, after the first
+   hit only objects at distance 0 replace it. Returns the index, or 0. */
+int32_t arena_find_near_object(gptr arena, uint32_t player_arg) {
+    uint16_t player = (uint16_t)player_arg;
+    int32_t x = I16(U32(g_player1 + 4 * (uint32_t)(int16_t)player) + 0xA8);
+    int16_t owner = (int16_t)((player ^ 1) + 1), best = 1000;
+    int32_t found = 0;
+    ICOUNT(33);
+    for (int16_t i = 1; i < 200; i++) {
+        gptr o = ARENA_OBJECT(arena, i);
+        ICOUNT(14);
+        if ((U8(o + 0x6424) & 3) != owner || (ICOUNT(2), !(U8(o + OBJ_FLAGS) & 1))) continue;
+        gptr e = U32(o + OBJ_OWNER);
+        ICOUNT(3);
+        if (!e || (ICOUNT(3), !U8(e + 0x1F5) && (ICOUNT(2), !U8(e + 0x1F4)))) continue;
+        int32_t d = (x - (int32_t)U32(o + 0x63FC)) >> 8;
+        if (d < 0) d = -d;
+        ICOUNT(15);
+        if (d >= best) continue;
+        ICOUNT(13);
+        found = i;
+        best = 1;
+    }
+    return found;
+}
+
+/* ---- set-up and clean-up of screens and arenas ----------------------------------------------- */
+
+#define TYPE_BUTTON 0x296D0u    /* C++ array element description */
+
+/* Construct a screen: 50 buttons, 200 objects and a saved background. */
+gptr backdrop_init(gptr o) {
+    o = call_guest(w_array_construct, o + 0x18C, 50, TYPE_BUTTON, 0) - 0x18C;
+    U8(o + 0x0D) = 0xFF;
+    U8(o + 0x120) &= 0x84;
+    U8(g_replay_flags) &= 0xF7;
+    U32(g_music_wanted) = 0;
+    memset(mem + ARENA_OBJECT(o, 0) + 0x63FC, 0, ARENA_OBJECTS * 0x44);
+    memset(mem + o + 0x20, 0, 256);             /* marks by colour, see anim_hit_test */
+    memset(mem + o + 0x16C, 0, 30);             /* sound list */
+    memset(mem + o + 0x154, 0, 0x18);
+    screen_set_scroll(g_screen, 0, 2);
+    U32(o + 8) = 0;
+    memset(mem + o + 0x122, 0, 0x32);
+    U32(o + 0x14) = mem_alloc(64000);
+    if (!U32(o + 0x14)) fatal_message(0xA7, 0x4E, 0x801EC /* "backover.cpp" */);
+    return o;
+}
+
+/* Destroy a screen: let its sounds finish, end its objects, release everything it loaded. */
+gptr backdrop_free(gptr o) {
+    U32(0x8495C) = 0;
+    if (U8(g_sound_ready)) voices_finish();
+    for (int i = ARENA_OBJECTS - 1; i >= 0; i--) arena_object_end(ARENA_OBJECT(o, i) + 0x63FC);
+    mem_free(U32(o + 0x14));
+    U32(o + 0x14) = 0;
+    sounds_unload();
+    lang_string(0);
+    return call_guest(w_array_destroy, o + 0x18C, 50, TYPE_BUTTON, 0) - 0x18C;
+}
+
+/* A screen's or an object's running animation has come to an end (`o` is the object itself, that
+   is, ARENA_OBJECT() + 0x63FC): start its successor or deactivate it.
+     +0x34  its animation is a robot's move: continue with the move's successor (+0x1F4), or stop
+            once the move's length is reached;
+     +0x2E  its animation is a screen button (bits 6..13): the same with the button's successor;
+     +0x38  a text: free it and pay out its score (+0x40) to the player on that side. */
+void arena_object_end(gptr o) {
+    if (U8(g_replay_flags) & 2) return;
+    ICOUNT(60);
+    if (U32(o + 0x38) && !(U8(o + 0x33) & 1)) {
+        call_guest(w_free, U32(o + 0x38), 0, 0, 0);
+        U32(o + 0x38) = 0;
+        U8(o + 0x2A) &= 0xFE;
+        if (U32(o + 0x40)) U32(I32(o) < 100 << 8 ? 0x87250 : 0x87254) += U32(o + 0x40) * 100;
+        U32(o + 0x40) = 0;
+        return;
+    }
+    gptr move = U32(o + 0x34);
+    if (move && U32(g_player1) && U32(g_player2)) {
+        uint32_t owner = U8(o + 0x28) & 3;
+        if (U8(move + 0x1F4) && owner) {
+            gptr next = U32(g_player1 + 4 * (owner - 1)) + 0x970 + U8(move + 0x1F4) * 0x230u;
+            U16(o + 0x3C) = 0;
+            U32(o + 0x34) = next;
+            U8(0x8726A) = (uint8_t)(owner - 1);
+            I32(0x84988) = I16(next);
+            I32(0x8498C) = I16(next + 2);
+            move_run_script(next, 0);
+            U8(next + 0x222) = 0x10;
+        } else if (I16(o + 0x3C) >= I16(move + 0x1C8)) {
+            U8(o + 0x2A) &= 0xFE;
+        }
+    } else if (U16(o + 0x2E) & 0x3FC0) {
+        gptr b = U32(g_buttons) + ((U16(o + 0x2E) >> 6) & 0xFFu) * 0x1F8;
+        if (U8(b + 0x368) & 0x40) {
+            if (I16(o + 0x3C) >= I16(b + 0x354)) U8(o + 0x2A) &= 0xFE;
+            uint32_t next = U8(b + 0x37E);
+            if (next) {
+                U16(o + 0x2E) = (uint16_t)((U16(o + 0x2E) & 0xC03F) | next << 6);
+                U16(o + 0x3C) = 0;
+                call_guest(anim_run_script, U32(g_buttons) + 0x18C + next * 0x1F8, 0, 0, 0);
+            }
+        }
+    }
+    U16(o + 0x22) = 0;
+    U8(o + 0x33) &= 0xFE;
+    U32(o + 0x38) = 0;
+}
+
+/* End every arena object that has flag 0x10 of +0x6424. */
+void arena_objects_end_flagged(gptr arena) {
+    for (int i = 0; i < ARENA_OBJECTS; i++)
+        if (U8(ARENA_OBJECT(arena, i) + 0x6424) & 0x10) arena_object_end(ARENA_OBJECT(arena, i) + 0x63FC);
+}
+
+/* Scatter `count` pieces of scrap over `width` pixels around (x, y). With more than 3, some are
+   large ones (animation 25 instead of 26). The random numbers restart from the network frame
+   number, so both sides of a network game see the same. */
+void arena_spawn_scrap(int32_t x, int32_t y, uint32_t count_arg, uint32_t width_arg) {
+    int32_t count = (uint8_t)count_arg, width = (uint8_t)width_arg;
+    U32(g_rand_seed_count) = U32(g_net_frame);
+    random_seed(0);
+    for (int16_t i = 0; i < count; i++) {
+        int32_t at = i * width / count + (int32_t)random_below((uint32_t)(width / count + 1)) + (int16_t)x;
+        at = (int16_t)((int16_t)at - width / 2);
+        bool large = !((int32_t)random_below(10) > count || count <= 3);
+        int32_t at_y = (int16_t)((int32_t)random_below(6) + y - 3);
+        PUSH32(2);                                      /* arena_object_add pops these */
+        PUSH32(0);
+        PUSH32(0);
+        int16_t index = (int16_t)call_guest(arena_object_add, U32(g_buttons), (uint32_t)at, (uint32_t)at_y, large ? 25 : 26);
+        if (!index) continue;
+        gptr o = ARENA_OBJECT(U32(g_buttons), index);
+        uint32_t bounces = random_below(3) + 1;
+        U8(o + 0x642F) &= 0xE3;
+        U16(o + 0x642E) |= (uint16_t)((bounces & 7) << 10);
+    }
+    U32(g_rand_seed_count) = U32(g_net_frame);
+    random_seed(0);
+}
+
+/* In a network game or a recording, announce the checksum of the arena in use (`name` tells
+   whether `arena` is it), which is also stored at its start. */
+void arena_send_checksum(gptr arena, gptr name) {
+    if (strcmp(gstr(U32(0x81D8C + 4 * (uint32_t)U8(0x8E5D5))), gstr(name))) return;
+    if (!U8(g_net_mode) && !U8(g_recording) && !U8(g_playing)) return;
+    gptr data = stack_alloc(8);
+    U8(data + 4) = 3;
+    U32(data) = U32(arena) = screen_checksum(arena);
+    if (!U8(g_playing)) event_send(0x12, U8(g_local_player), data);
+    stack_free(8);
+}

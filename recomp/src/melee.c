@@ -1,0 +1,127 @@
+/* melee.cpp - the robot and pilot selection screens, rewritten from the recompiled code (in progress). */
+#include "guest.h"
+
+/* Remember the selections made (copied into the options). */
+void melee_store_choices(void) {
+    U8(g_melee_saved) = U8(g_melee_choice_a);
+    U8(g_melee_saved + 1) = U8(g_melee_choice_b);
+}
+
+/* Reset the selection screen's state. */
+void melee_reset(void) {
+    U16(g_melee_state) = 0;
+    U16(g_melee_state + 2) = 5;
+    U16(g_melee_state + 4) = 5;
+    U32(g_menu_strings + 560) = 0;
+    U32(g_menu_strings + 564) = 0;
+}
+
+/* Opponents in the list: 10 with the extra one unlocked, otherwise 9. */
+static uint32_t melee_opponent_count(void) { return U8(g_melee_extra) ? 10 : 9; }
+
+/* How many opponents are not yet beaten (g_melee_beaten) - or all of them when the player's
+   second pilot is at the last one. */
+uint32_t melee_opponents_left(void) {
+    uint32_t n = melee_opponent_count(), left = 0;
+    for (int16_t i = 0; (uint32_t)(int32_t)i < n; i++)
+        if (!U8(g_melee_beaten + i)) left++;
+    return U8(U32(g_pilot2) + 0x98) == n ? n : left;
+}
+
+/* 1 if any opponent is beaten, 11 if only the one after the list is, else 0. */
+uint32_t melee_any_beaten(void) {
+    uint32_t n = melee_opponent_count();
+    for (int16_t i = 0; (uint32_t)(int32_t)i < n; i++)
+        if (U8(g_melee_beaten + i)) return 1;
+    return U8(g_melee_beaten + n) ? 11 : 0;
+}
+
+/* Upper-case a name in place (two copies in the original). */
+void melee_name_upper(gptr s) { str_upper(s); }
+void scores_name_upper(gptr s) { str_upper(s); }
+
+/* After a robot's move reaches its last frames, switch its state to 7 - or 6 when the other
+   robot's +0x1F1 is 4 - and remember the move. */
+void har_update_move_state(gptr har, gptr other) {
+    gptr af = U32(har + 0xF8);
+    gptr move = af + U8(af + 0x4C) * 0x230u;
+    uint32_t frame = U32(af + 0x98);
+    if (frame < U32(move + 0xB88) && (int32_t)(frame + 2) >= I32(move + 0xB8C)) {
+        U8(har + 0x3C) = (U8(har + 0x3C) & 0x0F) | 0x70;
+        if (U8(other + 0x1F1) == 4) U8(har + 0x3C) = (U8(har + 0x3C) & 0x0F) | 0x60;
+    }
+    U32(har + 0x908) = U8(af + 0x4C);
+}
+
+/* Brighten portrait `index` (a 59 x 39 box at g_portrait_pos[index]) by moving colours 0..47
+   up by 48 - only on screen variant 1. */
+void melee_highlight_portrait(int32_t index_arg) {
+    int32_t index = (int16_t)index_arg;
+    if (U8(g_melee_screen_kind) != 1) return;
+    gptr pos = g_portrait_pos + 4 * (uint32_t)index;
+    for (int32_t x = 1; x < 60; x++)
+        for (int32_t y = 1; y < 40; y++) {
+            gptr p = U32(g_frame_buffer) + (uint32_t)(I16(pos) + x) + (uint32_t)(I16(pos + 2) + y) * 320;
+            if (U8(p) < 48) U8(p) += 48;
+        }
+}
+
+/* A copy of `name` in g_text_buffer with each word capitalised and the rest lower case. */
+gptr name_title_case(gptr name) {
+    strcpy(gstr(g_text_buffer), gstr(name));
+    int16_t len = (int16_t)strlen(gstr(name));
+    for (int16_t i = 0; i < len; i++) {
+        int8_t c = I8(g_text_buffer + i);
+        if (i == 0 || U8(g_text_buffer + i - 1) == ' ') {
+            if (c >= 'a' && c <= 'z') U8(g_text_buffer + i) = (uint8_t)(c - 0x20);
+        } else if (c >= 'A' && c <= 'Z')
+            U8(g_text_buffer + i) = (uint8_t)(c + 0x20);
+    }
+    return g_text_buffer;
+}
+
+/* Start a tournament: nobody beaten yet, and a shuffled opponent order (with the extra
+   opponent: 0..11; otherwise 0,0,0,1,1,1,2,2,2,3 and slot 10 empty). */
+void melee_shuffle_opponents(void) {
+    uint32_t n;
+    memset(mem + g_melee_beaten, 1, 11);
+    if (U8(g_melee_extra)) {
+        for (int16_t i = 0; i < 12; i++) U8(g_melee_order + i) = (uint8_t)i;
+        n = 10;
+    } else {
+        for (int16_t i = 0; i < 11; i++) U8(g_melee_order + i) = (uint8_t)(i / 3);
+        U8(g_melee_beaten + 10) = 0;
+        U8(g_melee_order + 10) = 0;
+        n = 9;
+    }
+    for (int16_t i = 0; i < 150; i++) {
+        int16_t a = (int16_t)random_below(n), b = (int16_t)random_below(n);
+        uint8_t t = U8(g_melee_order + a);
+        U8(g_melee_order + a) = U8(g_melee_order + b);
+        U8(g_melee_order + b) = t;
+    }
+}
+
+/* Prepare one robot for a network game: copy stat bits 5..9 of +0x1E to bits 10..14, name it
+   after its robot type (message 0x15 + type) or the network player's name, and give it its
+   pilot's colours. */
+static void net_robot_init(gptr r, gptr name, gptr pilot) {
+    U16(r + 0xF4) = 0;
+    U16(r + 0x1E) = (U16(r + 0x1E) & 0x83FF) | (((U16(r + 0x1E) >> 5) & 0x1F) << 10);
+    gstrcpy(r + 4, lang_string((int16_t)(U8(r + 0x98) + 0x15)));
+    if (name) gstrcpy(r + 4, name);
+    U8(r + 0x2C) = U8(pilot + 0x2C);
+    U8(r + 0x2D) = U8(pilot + 0x2D);
+    U8(r + 0x2E) = U8(pilot + 0x2E);
+}
+
+/* Prepare both robots for a network game; their upgrades (+0xA6, 11 bytes) are cleared, or
+   set to the level chosen in bits 3..4 of g_options2. */
+void net_robots_init(gptr r1, gptr r2) {
+    net_robot_init(r1, U32(g_net_sync + 20), U32(g_pilot1));
+    net_robot_init(r2, U32(g_net_sync + 56), U32(g_pilot2));
+    uint8_t level = 0;
+    if ((U8(g_options2) & 0x18) && U8(g_net_mode) == 1) level = (U16(g_options2) >> 3) & 3;
+    memset(mem + r1 + 0xA6, level, 11);
+    memset(mem + r2 + 0xA6, level, 11);
+}

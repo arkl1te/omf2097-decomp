@@ -1,0 +1,34 @@
+/* Layouts of game data structures, as offsets into guest memory. Filled in as they are understood. */
+#pragma once
+
+/* The screen object (g_screen): back buffer, palettes and colour-remap tables. */
+enum {
+    SCREEN_COLOR_LIGHT = 0x0001,    /* byte: highlight colour for bevelled boxes */
+    SCREEN_COLOR_DARK = 0x0004,     /* byte: shadow colour */
+    SCREEN_LEVEL = 0x001A,
+    SCREEN_LUMINANCE = 0x091F,      /* 256 bytes: grey level of each palette entry */          /* byte: brightness last set with palette_set_level (0..63) */
+    SCREEN_REMAP = 0x0B1F,          /* 256-byte colour translation tables, one after another */
+    SCREEN_PALETTE = 0x1A1F,        /* reference palette, 256 x 6-bit RGB */
+    SCREEN_PALETTE_SHOWN = 0x1D1F,  /* palette as last programmed (after brightness changes) */
+    SCREEN_PIXELS = 0x2928,         /* gptr: back buffer, SCREEN_PITCH bytes per row */
+    SCREEN_PIXELS2 = 0x292C,        /* gptr: second buffer, target of screen_copy_rect */
+    SCREEN_WIDTH = 0x293C,          /* int16 */
+    SCREEN_HEIGHT = 0x293E,         /* int16 */
+    SCREEN_CLIP_X0 = 0x2940,        /* int16 clip rectangle */
+    SCREEN_CLIP_Y0 = 0x2942,
+    SCREEN_CLIP_X1 = 0x2944,
+    SCREEN_CLIP_Y1 = 0x2946,
+    SCREEN_PITCH = 320,
+};
+
+/* A sprite record: RLE pixel data and its size. */
+enum {
+    SPRITE_DATA = 0x00,             /* gptr */
+    SPRITE_SIZE = 0x04,             /* int16: bytes of data */
+    SPRITE_X = 0x06,                /* int16: origin */
+    SPRITE_Y = 0x08,                /* int16 */
+    SPRITE_WIDTH = 0x0A,            /* int16 */
+    SPRITE_HEIGHT = 0x0C,           /* int16 */
+    SPRITE_FLAG_E = 0x0E,
+    SPRITE_SHARED = 0x0F,           /* nonzero: data is not owned, do not free */
+};

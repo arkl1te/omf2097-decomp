@@ -5,8 +5,8 @@
 #include "funcs.h"
 #include "symbols.h"
 
-/* f_06a384 @ 0x06a384 */
-void f_06a384(void) {
+/* mem_free_abi @ 0x06a384 */
+void guest_mem_free(void) {
   FN_ENTER(0x6a384u);
   goto L_06a384;
 L_06a381:
@@ -20,14 +20,14 @@ L_06a384:
   { w_free(); return; }                                         // 06a388
 }
 
-/* f_06a390 @ 0x06a390 */
-void f_06a390(void) {
+/* mem_free_slot_abi @ 0x06a390 */
+void guest_mem_free_slot(void) {
   FN_ENTER(0x6a390u);
   ICOUNT(7);
   PUSH32(EDX);                                                  // 06a390
   EDX = EAX;                                                    // 06a391
   EAX = M32(EAX);                                               // 06a393
-  CALL(f_06a384, 0x6a39a);                                      // 06a395
+  CALL(mem_free_abi, 0x6a39a);                                  // 06a395
   M32(EDX) = 0;                                                 // 06a39a
   EDX = POP32();                                                // 06a3a0
   RET();                                                        // 06a3a1
@@ -84,8 +84,8 @@ L_06a3fb:
   RET();                                                        // 06a402
 }
 
-/* f_06a404 @ 0x06a404 */
-void f_06a404(void) {
+/* str_descramble_abi @ 0x06a404: undoes the language file's byte scrambling */
+void guest_str_descramble(void) {
   FN_ENTER(0x6a404u);
   goto L_06a404;
 L_06a3fb:
@@ -419,7 +419,7 @@ L_06a74e:
   EAX = M32(EAX + 0x98);                                        // 06a764
   EAX &= 0xffff;                                                // 06a76a
   EDX += EAX;                                                   // 06a76f
-  M32(0x91ee8) = EDX;                                           // 06a771
+  M32(g_net_packet) = EDX;                                      // 06a771
   EAX = M32(0x91eec);                                           // 06a777
   EDX = M32(EAX + 0x9c);                                        // 06a77c
   DX = 0;                                                       // 06a782
@@ -2190,8 +2190,8 @@ L_06b604:
   RET();                                                        // 06b604
 }
 
-/* f_06b605 @ 0x06b605 */
-void f_06b605(void) {
+/* w_int_to_float @ 0x06b605: software floating point: EAX -> EAX */
+void w_int_to_float(void) {
   FN_ENTER(0x6b605u);
   ICOUNT(2);
   { uint32_t a = EAX, b = EAX; uint32_t r = (uint32_t)(a | b); cpu.cf = 0; cpu.of = 0; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; EAX = r; }  // 06b605
@@ -2395,8 +2395,8 @@ L_06d0d1:
   RET();                                                        // 06d0ec
 }
 
-/* f_06b6f1 @ 0x06b6f1 */
-void f_06b6f1(void) {
+/* w_float_mul @ 0x06b6f1: EAX * EDX -> EAX */
+void w_float_mul(void) {
   FN_ENTER(0x6b6f1u);
   ICOUNT(2);
   EAX |= EAX;                                                   // 06b6f1
@@ -2716,8 +2716,8 @@ L_06b875:
   RET();                                                        // 06b876
 }
 
-/* f_06b878 @ 0x06b878 */
-void f_06b878(void) {
+/* w_float_to_int @ 0x06b878 */
+void w_float_to_int(void) {
   FN_ENTER(0x6b878u);
   ICOUNT(5);
   PUSH32(ECX);                                                  // 06b878
@@ -3500,8 +3500,8 @@ void w_close(void) {
   { f_06e0c0(); return; }                                       // 06be9a
 }
 
-/* f_06bea0 @ 0x06bea0 */
-void f_06bea0(void) {
+/* w_array_construct @ 0x06bea0: C++ runtime: construct EDX elements at EAX, element type EBX */
+void w_array_construct(void) {
   FN_ENTER(0x6bea0u);
   ICOUNT(13);
   PUSH32(ECX);                                                  // 06bea0
@@ -3538,8 +3538,8 @@ L_06bed3:
   RET();                                                        // 06bee4
 }
 
-/* f_06bee8 @ 0x06bee8 */
-void f_06bee8(void) {
+/* w_array_destroy @ 0x06bee8: the same, destroying them */
+void w_array_destroy(void) {
   FN_ENTER(0x6bee8u);
   ICOUNT(19);
   PUSH32(ECX);                                                  // 06bee8
@@ -3612,8 +3612,8 @@ L_06bf67:
   RET();                                                        // 06bf73
 }
 
-/* f_06bf74 @ 0x06bf74 */
-void f_06bf74(void) {
+/* w_atol @ 0x06bf74 */
+void w_atol(void) {
   FN_ENTER(0x6bf74u);
   ICOUNT(3);
   PUSH32(EBX);                                                  // 06bf74
@@ -3739,8 +3739,8 @@ void f_06c01a(void) {
   RET();                                                        // 06c029
 }
 
-/* f_06c02a @ 0x06c02a */
-void f_06c02a(void) {
+/* w_write @ 0x06c02a: (fd=EAX, buffer=EDX, count=EBX) */
+void w_write(void) {
   FN_ENTER(0x6c02au);
   ICOUNT(14);
   PUSH32(ECX);                                                  // 06c02a
@@ -4752,8 +4752,8 @@ void f_06c888(void) {
   RET();                                                        // 06c890
 }
 
-/* f_06c891 @ 0x06c891 */
-void f_06c891(void) {
+/* w_dos_getvect @ 0x06c891: (intno=EAX) -> offset in EAX, selector in DX */
+void w_dos_getvect(void) {
   FN_ENTER(0x6c891u);
   ICOUNT(6);
   PUSH32(EBX);                                                  // 06c891
@@ -4785,8 +4785,8 @@ L_06c8ba:
   RET();                                                        // 06c8c4
 }
 
-/* f_06c8c5 @ 0x06c8c5 */
-void f_06c8c5(void) {
+/* w_dos_setvect @ 0x06c8c5: (intno=EAX, offset=EBX, selector=ECX) */
+void w_dos_setvect(void) {
   FN_ENTER(0x6c8c5u);
   ICOUNT(5);
   PUSH32(EDX);                                                  // 06c8c5
@@ -5633,8 +5633,8 @@ L_06cea0:
   RET();                                                        // 06ceb1
 }
 
-/* f_06ceb2 @ 0x06ceb2 */
-void f_06ceb2(void) {
+/* w_int386 @ 0x06ceb2: int386(intno=EAX, in=EDX, out=EBX) */
+void w_int386(void) {
   FN_ENTER(0x6ceb2u);
   ICOUNT(11);
   PUSH32(ECX);                                                  // 06ceb2
@@ -8499,7 +8499,7 @@ L_06e25a:
   EAX += M32(ESI + 2);                                          // 06e271
 L_06e274:
   ICOUNT(2);
-  CALL(f_06bee8, 0x6e279);                                      // 06e274
+  CALL(w_array_destroy, 0x6e279);                               // 06e274
   goto L_06e2bd;                                                // 06e279
 L_06e27b:
   ICOUNT(1);

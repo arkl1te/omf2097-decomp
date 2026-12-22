@@ -27,7 +27,10 @@ func 0x6be9a w_close
 func 0x6bcb5 w_lseek             # (fd=EAX, offset=EDX, whence=EBX)
 func 0x6bd39 w_read              # (fd=EAX, buffer=EDX, count=EBX)
 func 0x6bd09 w_sprintf           # arguments on the stack
+func 0x6c02a w_write             # (fd=EAX, buffer=EDX, count=EBX)
 func 0x6cfdc w_sscanf            # arguments on the stack
+func 0x6c891 w_dos_getvect       # (intno=EAX) -> offset in EAX, selector in DX
+func 0x6c8c5 w_dos_setvect       # (intno=EAX, offset=EBX, selector=ECX)
 func 0x6cf36 w_int386x           # int386x(intno=EAX, in=EDX, out=EBX, sregs=ECX)
 # The 256 "int N; ret" stubs int386x calls into (0x6fa4a + 3*N) are named w_int_NN automatically.
 
@@ -35,16 +38,46 @@ data 0x8b940 4 g_argc
 data 0x8b944 4 g_argv
 
 # ---- strings.cpp ---------------------------------------------------------------
-func 0x654e4 lang_string         # text of message EAX from the language file (ENGLISH.DAT)
-func 0x65404 str_upper
-func 0x65448 str_remove_char     # remove every DL from the string at EAX
-func 0x654a0 str_has_prefix      # nonzero if the string at EAX starts with the string at EDX
+func 0x654e4 lang_string replace gptr(int32_t id)        # text of message `id` from the language file (ENGLISH.DAT)
+func 0x65404 str_upper replace void(gptr s)
+func 0x65448 str_remove_char replace void(gptr s, uint32_t ch)
+func 0x654a0 str_has_prefix replace uint32_t(gptr s, gptr prefix)
+func 0x653c4 str_replace_char replace void(gptr s, uint32_t from, uint32_t to)
+func 0x65354 str_assign replace void(gptr slot, gptr src)  # *slot = strdup(src), freeing the old string
+func 0x65250 load_block replace void(gptr slot, uint32_t fd, uint32_t size)
+func 0x652c0 read_block replace void(gptr slot, uint32_t fd)   # 16-bit length + data
+func 0x65308 write_string replace void(gptr s, uint32_t fd)    # 16-bit length + text
+
+data 0x91388 140 g_msg_text          # language-file message cache: text per slot
+data 0x91414 70 g_msg_id             # message number per slot
+data 0x9145a 2 g_msg_fd              # language file handle, 0 = not open
+data 0x9145c 2 g_msg_next            # next cache slot to reuse
+data 0x91460 11 g_msg_recent         # recently used cache slots
+data 0x8438c 1 g_language            # from SETUP.INI LANG= (0 = English)
+data 0x82530 8 g_language_files      # file name per language
+
+# ---- memory.cpp, scramble.cpp ------------------------------------------------------
+func 0x6a300 dpmi_largest_free_block replace uint32_t(void)
+func 0x6a354 mem_alloc replace gptr(uint32_t size)        # malloc, fatal when out of memory
+func 0x6a404 str_descramble replace void(gptr buf, uint32_t len)   # undoes the language file's byte scrambling
+data 0x91eb8 48 g_dpmi_free_info     # DPMI 0500h result
 
 # ---- main.cpp ------------------------------------------------------------------------
 func 0x38df4 game_main                # parses ADVANCED, IGNORE, PATH=, MASI, TOURN, ... and runs the game
 func 0x383c8 read_setup_ini      # reads LANG="n" from SETUP.INI
-func 0x39524 fatal_error         # prints the message at EAX, restores text mode, exits
-func 0x38228 timer_interrupt     # IRQ0 handler: counts ticks, chains to the BIOS at 18.2 Hz
+func 0x39524 fatal_error         # (text=EAX, line=EDX, file=EBX): prints the message, restores text mode, exits
+func 0x39518 fatal_message replace void(int32_t id, int32_t line, gptr file)
+func 0x38228 timer_interrupt replace isr
+func 0x38170 keyboard_interrupt replace isr
+func 0x381c0 keyboard_install replace gptr(gptr self)
+func 0x38208 keyboard_uninstall replace gptr(gptr self)
+func 0x382a8 timer_install replace gptr(gptr self)
+func 0x3830c timer_uninstall replace gptr(gptr self)
+data 0x8484c 128 g_key_down          # 1 while the key with that scancode is held
+data 0x8376a 1 g_last_scancode
+data 0x8375c 6 g_old_keyboard_vector
+data 0x8376b 1 g_bios_tick_countdown
+data 0x81de0 2 g_timer_rate          # timer interrupts per BIOS tick
 
 data 0x8e5e2 1 g_options         # bit 0: music on, bit 1: sound effects on
 data 0x87268 2 g_timer_ticks     # incremented by the timer interrupt
@@ -53,7 +86,7 @@ data 0x86aa8 256 g_message_buffer  # sprintf target for error messages
 data 0x90638 128 g_data_path     # from PATH= on the command line
 
 # ---- timing ---------------------------------------------------------------------------
-func 0x55b60 get_ticks
+func 0x55b60 get_ticks replace int32_t(void)   # hundredths of a second
 func 0x57370 ticks_since_last_frame hook   # runtime sleeps when it returns 0 (hooks.c)
 
 # ---- masicall.cpp: sound (MASI driver interface) ----------------------------------------
@@ -68,7 +101,7 @@ func 0x689f4 music_load              # (slot=EAX, ...) loads a PSM through MASI
 func 0x68b50 sample_load_masi replace uint32_t(uint32_t file_offset, gptr descriptor)
 func 0x68b78 sample_free_masi replace void(gptr descriptor)
 func 0x68b90 music_unload replace void(uint32_t slot)    # (slot=AL)
-func 0x68c30 music_play              # (slot=EAX)
+func 0x68c30 music_play replace int32_t(uint32_t slot)
 func 0x68d84 music_stop replace void(uint32_t slot)      # (slot=AL)
 func 0x68dfc music_set_volume replace void(uint32_t volume)
 func 0x68e34 sfx_set_volume replace void(uint32_t volume)
@@ -125,3 +158,430 @@ data 0x91644 352 g_music_handles     # 8 x 44-byte MASI music handles, one per s
 data 0x82564 32 g_music_max_volume   # per slot
 data 0x82584 1 g_music_slot          # slot of the current song
 data 0x8e5e4 1 g_options2            # bit 0: swap stereo
+
+# ---- screen drawing and palettes (module guessed as random.cpp; no assert string) ------------
+func 0x5e888 screen_get_pixel replace uint8_t(gptr screen, uint32_t x, uint32_t y)
+func 0x5e8c0 screen_put_pixel replace void(gptr screen, uint32_t x, uint32_t y, uint32_t color)
+func 0x5e8dc screen_remap_rect replace void(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t table)
+func 0x5e96c screen_fill_rect replace void(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t color)
+func 0x5ea94 screen_line replace void(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t color)
+func 0x5ea24 screen_rect replace void(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t color)
+func 0x5e588 set_palette_range replace void(gptr screen, uint32_t first, uint32_t count, gptr rgb)
+func 0x5e728 palette_set_brightness replace void(gptr screen, uint32_t level, uint32_t first, uint32_t count)
+data 0x8bb5c 10560 g_screen          # the screen object (see src/structs.h)
+data 0x8e5e3 1 g_video_options       # bit 3: wait for vertical retrace before palette changes
+data 0x91018 2 g_retrace_wait_start
+
+# ---- random.cpp ------------------------------------------------------------------------------
+func 0x5e2b0 random_below replace uint32_t(uint32_t n)
+func 0x5e45c random_seed replace void(uint32_t seed)
+data 0x90f10 1 g_rand_loaded
+data 0x90f14 256 g_rand_table        # from RANDOM.DAT
+data 0x91014 4 g_rand_index
+data 0x84388 4 g_rand_seed_count
+data 0x8bb72 1 g_replay_flags        # bit 1: playing back a recording
+
+# ---- sprites -------------------------------------------------------------------------------
+func 0x5e240 sprite_init replace gptr(gptr s)
+func 0x5e264 sprite_free replace gptr(gptr s)
+func 0x5e198 sprite_shift_colors replace void(gptr s)
+func 0x5e284 anim_block_clear replace gptr(gptr obj)
+func 0x5e2a4 empty_function replace void(void)
+data 0x8c078 1 g_color_shift
+
+# ---- mouse.cpp: controls, joystick, menu input, cheats (see src/input.c) ---------------------
+func 0x57970 menu_input_poll replace void(gptr rec)
+func 0x57d68 menu_input_read replace uint16_t(gptr rec, uint32_t players)
+func 0x58034 menu_cheats replace void(gptr rec)
+func 0x58148 read_controls replace uint32_t(gptr ctl, uint32_t device)
+func 0x58448 joystick_read replace void(gptr ctl)
+func 0x586ec joystick_direction replace void(gptr joy)
+func 0x588b0 wait_key_release replace void(gptr ctl)
+func 0x57884 run_order_program      # shuts down sound and video, runs ORDER.EXE, restores them
+data 0x84385 1 g_net_mode            # 1 in a network/modem game
+data 0x84380 4 g_local_player
+data 0x84378 1 g_bios_single_key     # read one BIOS key per poll instead of draining the buffer
+data 0x84962 1 g_pause_allowed
+data 0x8b953 1 g_recording           # REC on the command line
+data 0x8b954 1 g_playing             # PLAY on the command line
+data 0x81dda 1 g_cheat_stage
+data 0x87280 1 g_advanced_mode       # ADVANCED on the command line, or the 2097 cheat
+data 0x847bd 1 g_cheat_847bd
+data 0x8b93e 1 g_cheat_8b93e
+data 0x87289 1 g_cheat_87289
+data 0x87288 1 g_cheat_level         # digit held with the BIG cheat
+data 0x84970 4 g_player1             # player objects
+data 0x84974 4 g_player2
+data 0x8e618 4 g_controls            # the controls object (joysticks)
+data 0x81da0 16 g_direction_menu_keys  # menu key for each direction code
+data 0x90ed0 1 g_cursor_key_used     # a cursor key provided the last direction
+data 0x90ed1 1 g_joy_retries
+data 0x8e510 20 g_layout_left        # keyboard layouts: 10 scancodes each (see read_controls)
+data 0x8e524 20 g_layout_right
+data 0x8e538 20 g_layout_custom1
+data 0x8e54c 20 g_layout_custom2
+
+# ---- batch: widely used helpers ---------------------------------------------------------------
+func 0x5e630 palette_set_level replace void(gptr screen, uint32_t level)
+func 0x5f2c4 palette_fade_out replace void(gptr screen)
+func 0x5efbc screen_copy_rect replace void(gptr screen, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x294a0 frame_restore replace void(gptr obj)
+func 0x294d0 frame_save replace void(gptr obj)
+func 0x5e500 palette_set_all replace void(gptr screen, gptr rgb)
+func 0x5f0c4 palette_present         # uploads changed palette entries (with retrace wait)
+data 0x8e484 4 g_frame_buffer        # 320x200 frame the screens draw into
+func 0x60310 load_menu_strings replace void(int32_t first, int32_t count)
+data 0x87020 1000 g_menu_strings     # 43-byte entries
+func 0x2cf70 netmsg_init replace void(gptr msg)
+func 0x56334 settings_apply replace void(void)
+data 0x8e560 8 g_settings_joy_a
+data 0x8e574 8 g_settings_joy_b
+data 0x8e4e8 2 g_settings_speed
+data 0x8bb74 2 g_game_speed
+func 0x5cd48 anim_table_new_frame replace void(gptr table)
+data 0x8bb58 4 g_timer_installed
+data 0x90eb6 2 g_bios_ticks_hi
+data 0x90eb8 2 g_bios_ticks_lo
+
+func 0x5caa0 draw_list_add replace int32_t(gptr table, int32_t start, int32_t x, int32_t y, gptr sprite, uint32_t mode, uint32_t c52, uint32_t c53, uint32_t c54, uint32_t c56, uint32_t c55, uint32_t layer, uint32_t extra)
+data 0x8e5e9 1 g_music_volume_setting  # 0..9 (menu)
+data 0x8e5e8 1 g_sfx_volume_setting
+func 0x33d00 file_exists replace uint32_t(gptr name)
+func 0x559c8 robot_palette_build replace void(gptr pilot, uint32_t second)
+data 0x849a0 2304 g_pilot_palettes   # 0x300 bytes each
+data 0x8e184 768 g_color_gradients   # 16 gradients of 16 colours
+data 0x8d57b 768 g_robot_palette
+func 0x3474c font_draw_text replace void(gptr font, gptr text, int32_t x, int32_t y, uint32_t color, uint32_t background)
+data 0x8e4a4 16 g_text_box           # left, right, top, bottom of the text drawn last
+func 0x5f670 wait_retrace replace void(void)
+func 0x5f298 palette_fade_in replace void(gptr screen)
+func 0x29da4 draw_bevel_box replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x34cc8 str_remove_newlines replace void(gptr buf, int32_t len)
+func 0x355a0 str_pad replace void(gptr unused, gptr s, int32_t width)
+func 0x44878 pilot_filename replace gptr(gptr unused, gptr name)
+data 0x90788 24 g_pilot_filename
+func 0x55cc4 data_checksum replace uint32_t(gptr buf, int32_t len)
+func 0x2cfbc netmsg_record replace void(gptr msg, uint32_t fd)
+data 0x819d0 80 g_netmsg_sizes       # payload size per message type
+func 0x57220 note_free_memory replace uint32_t(void)
+data 0x84954 4 g_min_free_memory
+func 0x3bfd8 ai_load_level replace void(int32_t level)
+data 0x81e54 400 g_ai_level_tables   # 8 tables of 25 words
+data 0x90b59 9 g_ai_level            # level, then the eight parameters
+func 0x45348 sprite_delete replace void(gptr slot)
+func 0x34d14 str_trim_right replace void(gptr s)
+func 0x69648 sample_release replace void(gptr sample)
+func 0x69d2c sound_apply_volumes replace void(void)
+func 0x57238 palette_find_nearest replace uint32_t(gptr screen, uint32_t first, uint32_t last, int32_t r, int32_t g, int32_t b)
+func 0x59fc8 dirty_mark replace stack void(int32_t y1, int32_t x1, int32_t y0, int32_t x0)
+func 0x5a138 dirty_mark_rect replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x5cea8 frame_present replace void(void)
+func 0x5f274 screen_present_all replace void(void)
+func 0x5cd80 draw_message_box        # (box=EAX)
+data 0x8728c 2000 g_dirty_cells
+data 0x899a4 8000 g_cell_src
+data 0x87a60 8000 g_cell_dst
+data 0x905e8 4 g_message_duration
+data 0x905e4 4 g_message_start
+data 0x9051c 200 g_message_box
+func 0x5cfa4 sprite_hit_test replace uint32_t(gptr s, int32_t x, int32_t y)
+func 0x68898 voice_set_fade replace void(int32_t voice, uint32_t delay, uint32_t target)
+data 0x915ec 12 g_voice_fade_delay
+data 0x91604 12 g_voice_fade_target
+data 0x9161c 3 g_voice_fade_done
+func 0x68e50 music_reload_all replace void(void)
+data 0x8e620 4 g_music_wanted
+func 0x56ddc palette_build_luminance replace void(gptr screen)
+func 0x4d8dc draw_text_shadowed replace void(gptr text, int32_t x, int32_t y, uint32_t unused1, uint32_t unused2)
+data 0x8e610 4 g_font                # the small font object
+func 0x2a208 menu_items_reset replace gptr(gptr m)
+func 0x3bdbc mechlab_present replace void(void)
+func 0x3d798 mechlab_select_button replace void(int32_t index)
+func 0x3b378 robot_number_parts replace void(gptr robot)
+func 0x480c0 robot_free replace void(gptr robot)
+func 0x27128 arena_objects_disable replace void(gptr arena, uint32_t kind, uint32_t owner)
+data 0x90ac2 3 g_mechlab_busy        # three flags: a dialog or sub-screen is open
+data 0x90ad8 1 g_mechlab_redraw_info
+data 0x90ad9 1 g_mechlab_redraw_bottom
+data 0x90ada 1 g_mechlab_redraw_top
+data 0x90b58 1 g_mechlab_button
+data 0x8e614 4 g_buttons             # the current screen's button list
+func 0x48148 sprite_slot_clear replace gptr(gptr slot)
+func 0x6a384 mem_free replace void(gptr p)
+func 0x2cf90 netmsg_free replace gptr(gptr m)
+func 0x5765c robot_clear replace gptr(gptr robot)
+func 0x29184 buttons_unhighlight replace void(gptr list)
+func 0x291cc buttons_highlight replace void(gptr list)
+func 0x2a5c4 menu_items_set_state replace void(gptr m)
+func 0x29500 backdrop_save_rect replace void(gptr o, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x29374 sound_set_level replace void(uint32_t unused, int32_t level)
+func 0x3057c str_insert_char replace void(gptr s, uint32_t ch)
+func 0x33ff8 str_begins_with replace uint32_t(gptr s, gptr prefix)
+func 0x2eac0 message_show replace void(gptr text, uint32_t seconds)
+func 0x2eb3c netmsg_set_names replace void(gptr msg, uint32_t player)
+func 0x2ebdc netmsg_store replace void(gptr msg)
+data 0x84384 1 g_message_hidden
+data 0x91ee8 4 g_net_packet
+func 0x271f0 arena_objects_disable_all replace void(gptr arena)
+func 0x27194 arena_object_exists replace uint32_t(gptr arena, uint32_t kind, uint32_t owner)
+func 0x1e37c har_set_controller replace void(gptr har)
+data 0x8e5bc 1 g_player1_input
+data 0x8e5be 1 g_player2_input
+data 0x8437a 1 g_net_host
+func 0x39f8c mechlab_flag replace uint32_t(uint32_t bit)
+data 0x90abc 4 g_mechlab_flags
+func 0x3a0c4 pilot_value replace uint32_t(gptr p)
+func 0x39fcc pilot_value_total replace uint32_t(gptr p)
+func 0x2f558 str_first_line replace void(gptr s)
+func 0x68888 voice_set_volume_target replace void(int32_t voice, uint32_t volume)
+func 0x688b8 voice_set_pan_source replace void(int32_t voice, uint32_t player)
+data 0x915d4 12 g_voice_volume_target
+data 0x9162c 12 g_voice_pan_source   # player + 1 whose position pans the voice, 0 = none
+func 0x696d0 voices_stop_all replace void(void)
+func 0x68e84 music_unload_unwanted replace void(void)
+func 0x68eb0 music_unload_all replace void(void)
+func 0x698c8 screen_music_start replace void(void)
+func 0x69068 voice_samples_release replace void(void)
+data 0x91478 288 g_voice_samples      # three MASI sample descriptors
+func 0x69770 sound_entry_init replace gptr(gptr e)
+func 0x6926c sound_entry_free replace gptr(gptr e)
+func 0x692fc sounds_mark_wanted replace void(gptr list, uint32_t count)
+func 0x6933c sounds_wanted_size replace uint32_t(void)
+data 0x8eda4 6000 g_sound_table
+data 0x91904 1204 g_sound_offsets     # file offset of each sound in SOUNDS.DAT
+func 0x21828 har_hit_test replace uint32_t(gptr har, int32_t x, int32_t y)
+func 0x512b0 scale_by_factor replace int32_t(int32_t a, int32_t f)
+func 0x2b088 netmsg_slot_clear replace void(gptr m)
+func 0x2d3ec netmsg_queue_init replace gptr(gptr q)
+func 0x2ecd4 netmsg_count_local replace void(gptr msg)
+func 0x2ed10 netmsg_count_remote replace void(gptr msg)
+func 0x365d4 delay_short replace void(void)
+func 0x39fac mechlab_flag2 replace uint32_t(uint32_t bit)
+data 0x90ab8 4 g_mechlab_flags2
+func 0x48120 part_slot_clear replace void(gptr slot)
+func 0x4a4b8 melee_store_choices replace void(void)
+data 0x847c6 1 g_melee_choice_a
+data 0x81cde 1 g_melee_choice_b
+func 0x4a5e8 melee_reset replace void(void)
+data 0x90e24 6 g_melee_state
+func 0x569e4 screen_free_pixels replace void(gptr screen)
+func 0x59fb0 dirty_cells_clear replace void(void)
+func 0x56da4 keyboard_create replace void(gptr owner)
+func 0x5a2b4 digits_to_ascii replace stack void(uint32_t unused, uint32_t count, gptr src, gptr dst)
+func 0x5a2d8 digits_to_ascii_reversed replace stack void(uint32_t unused, uint32_t count, gptr src, gptr dst)
+func 0x5c834 record_write replace void(gptr rec, int32_t fd)
+data 0x8c07a 1 g_skip_unsaved
+func 0x5d284 record_same_size replace uint32_t(gptr a, gptr b)
+func 0x5d2a0 record_checksum replace uint32_t(gptr rec)
+func 0x63874 sound_card_is_none_or_ultrasound replace uint16_t(void)
+data 0x8e5d2 2 g_melee_saved
+func 0x10010 button20_start replace void(int32_t amount)
+func 0x10068 button21_start replace void(int32_t amount)
+func 0x2add8 button_present replace void(gptr b)
+data 0x8e5e0 1 g_options_hi
+func 0x11268 af_moves_clear_flag10 replace void(gptr af)
+func 0x55c88 fixed_sqrt replace uint32_t(int32_t x)
+func 0x57338 palette_noop replace gptr(gptr screen)
+func 0x5a158 remap_bytes replace void(gptr buf, uint32_t unused, uint32_t count)
+data 0x84998 4 g_remap_table
+func 0x5d2d0 colors_map replace void(gptr buf, int32_t count)
+func 0x5d300 colors_blend replace void(gptr dst, gptr src, int32_t count)
+func 0x5d338 colors_blend_reversed replace void(gptr dst, gptr src, int32_t count)
+data 0x8c57b 256 g_blend_table       # colour map, then blend rows (extent unknown)
+func 0x5a484 mix_add_reversed replace stack void(uint32_t count, gptr src, gptr dst)
+data 0x8b948 1 g_mix_volume
+data 0x8b951 1 g_mix_mode           # non-zero: limit loud sums, skip reversed adds
+func 0x2df98 netmsg_snapshot_players replace void(gptr m)
+data 0x84398 4 g_net_frame
+func 0x49160 robot_load replace void(gptr robot, uint32_t fd)
+func 0x49460 melee_opponents_left replace uint32_t(void)
+func 0x4a594 melee_any_beaten replace uint32_t(void)
+data 0x8bb54 1 g_melee_extra
+data 0x90e0c 11 g_melee_beaten
+data 0x8497c 4 g_pilot2
+func 0x4d940 melee_name_upper replace void(gptr s)
+func 0x6036c scores_name_upper replace void(gptr s)
+func 0x540d8 har_update_move_state replace void(gptr har, gptr other)
+func 0x56854 screen_release replace gptr(gptr screen)
+func 0x5a304 copy_dithered replace stack void(uint32_t level, uint32_t count, gptr src, gptr dst)
+func 0x5f9e0 str_is_blank replace uint32_t(gptr s)
+func 0x48240 part_slot_write replace void(gptr slot, int32_t fd)
+func 0x4a42c melee_highlight_portrait replace void(int32_t index)
+data 0x81ce0 1 g_melee_screen_kind
+data 0x81daa 40 g_portrait_pos        # int16 x, y of each portrait
+func 0x58a88 name_title_case replace gptr(gptr name)
+data 0x86f58 200 g_text_buffer
+func 0x5a188 remap_dithered replace void(gptr buf, uint32_t count, uint32_t level)
+data 0x90ee0 4 g_dither_count
+data 0x90ee4 2 g_dither_pos
+func 0x5a35c copy_dithered_reversed replace stack void(uint32_t level, uint32_t count, gptr src, gptr dst)
+func 0x5a4b8 shade_dithered replace stack void(uint32_t level, uint32_t count, gptr src, gptr dst)
+func 0x5a540 shade_dithered_reversed replace stack void(uint32_t level, uint32_t count, gptr src, gptr dst)
+data 0x8c47b 256 g_shade_table
+func 0x5e0e8 sprite_recolor replace void(gptr s)
+data 0x90f0c 2 g_sprite_line
+func 0x657d8 str_visible_length replace uint32_t(gptr s)
+func 0x66100 vs_random_dark_x replace int32_t(int32_t x, int32_t y)
+func 0x5a3d0 mix_add replace stack void(uint32_t count, gptr src, gptr dst)
+data 0x8b949 1 g_mix_ceiling
+data 0x8b950 1 g_mix_floor
+data 0x90ee8 4 g_mix_last
+data 0x90eec 4 g_mix_units
+func 0x69444 sound_load replace void(uint32_t id)
+data 0x91638 4 g_sound_load_error
+func 0x17e08 object_target_distance replace uint32_t(gptr o)
+func 0x533e0 har_mirror_direction replace void(gptr har, gptr state)
+func 0x4a4d0 melee_shuffle_opponents replace void(void)
+data 0x90e18 12 g_melee_order
+func 0x56a10 screen_init_buffers replace void(gptr screen)
+func 0x5f380 screen_set_scroll replace void(uint32_t unused, int32_t x, int32_t page)
+func 0x173f0 har_input_matches replace uint32_t(gptr har, gptr pattern)
+func 0x1ebe4 anim_string_seek replace int32_t(gptr o, int32_t time, gptr total_out)
+func 0x29710 draw_grid_box replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x6937c sounds_load_wanted replace void(void)
+func 0x577b0 game_free_globals replace void(void)
+data 0x84978 4 g_pilot1              # the two pilots (robot records), g_pilot2 follows
+data 0x8e4d4 4 g_anim_table
+data 0x90514 4 g_scores_buffer
+func 0x589e0 str_capitalize_sentences replace void(gptr s)
+func 0x5a214 blend_dithered replace stack void(uint32_t level, uint32_t count, gptr src, gptr dst)
+data 0x8499c 4 g_blend_ptr
+func 0x5fcf8 scores_sort replace int32_t(int32_t pos)
+data 0x8e624 1920 g_scores
+data 0x91350 4 g_scores_page
+func 0x21860 anim_checksum replace uint32_t(gptr a)
+func 0x2722c screen_animate replace void(gptr screen, uint32_t unused, uint32_t step)
+func 0x26854 screen_play_sound replace int32_t(gptr screen, int32_t index, int32_t x, uint32_t volume, int32_t priority, int32_t pitch)
+func 0x27ce0 screen_play_menu_sound replace int32_t(gptr screen, int32_t x, int32_t index)
+data 0x84834 4 g_sound_override      # pan (int8 +0) and volume target (int8 +2) set by animation script tags; used while the word at +0 is non-zero
+data 0x8e4d0 1 g_screen_busy
+func 0x2de5c netmsg_queue_send replace void(gptr msg)
+data 0x83180 500 g_net_out
+data 0x8356c 4 g_net_out_len
+data 0x82f6c 4 g_net_out_sent
+data 0x83574 4 g_net_out_count
+func 0x56c18 saved_rect_restore replace gptr(gptr r)
+data 0x8e488 4 g_back_buffer
+func 0x5cfdc sprite_present replace void(gptr s, int32_t x, int32_t y)
+data 0x8e494 1 g_draw_flags
+data 0x8e4c5 1 g_draw_scale
+func 0x357d8 gtxt_font_init replace gptr(gptr f)
+func 0x5689c screen_construct replace gptr(gptr s)
+func 0x5f6a4 screen_draw_grid replace void(gptr s, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t spacing, uint32_t color)
+func 0x64fe8 text_sound_schedule replace void(int32_t index)
+data 0x9136c 2 g_text_sound_slot
+data 0x9137c 4 g_text_sound_start
+data 0x91380 6 g_text_sound_params
+data 0x824cc 54 g_text_sound_len
+data 0x82408 54 g_text_sound_a
+data 0x8246a 54 g_text_sound_b
+func 0x2edac net_send_health replace void(void)
+data 0x905f0 72 g_net_sync            # two sync messages of 0x24 bytes
+func 0x5627c joystick_poll replace void(gptr j)
+func 0x11158 empty_function_2stack replace stack void(uint32_t a, uint32_t b)
+func 0x17d20 empty_function2 replace void(void)
+func 0x1aab4 empty_function3 replace void(void)
+func 0x573c8 anim_recolor replace void(gptr anim)
+func 0x1af0c move_checksum replace uint32_t(gptr move)
+func 0x27ed0 screen_checksum replace uint32_t(gptr screen)
+func 0x298fc menu_item_destroy replace gptr(gptr item)
+func 0x2d428 net_screen_close replace gptr(gptr s)
+func 0x561a0 controls_init replace gptr(gptr ctl)
+func 0x5639c settings_set_defaults replace void(gptr s)
+func 0x5fa1c scores_clear_blank replace void(void)
+func 0x354f0 text_line_break replace int32_t(uint32_t unused, gptr text, gptr next, uint32_t width)
+func 0x55878 pilot_apply_colors replace void(gptr pilot, uint32_t second)
+func 0x56700 settings_save replace void(gptr name)
+func 0x57400 robot_reset replace gptr(gptr r)
+data 0x90ecc 2 g_saved_inputs        # players' inputs before a network game replaced one with 9
+func 0x33db0 font_draw_text8 replace void(gptr font, gptr text, int32_t x, int32_t y, uint32_t color, uint32_t background)
+data 0x8362c 1 g_glyph_bits           # glyph row being drawn by font_draw_text8
+func 0x11870 har_play_sound replace int32_t(gptr har, int32_t index, int32_t x, uint32_t volume, int32_t priority, int32_t pitch)
+data 0x84844 2 g_sound_tags           # sound flags set by animation tags (bit 9: follow the robot in stereo)
+func 0x5c870 record_read replace void(gptr rec, int32_t fd)
+func 0x3bc20 palette_fade_toward replace void(uint32_t level, uint32_t target, uint32_t first, uint32_t count)
+data 0x8d87b 768 g_palette_faded
+data 0x843b4 1024 g_shared_headers   # record headers by shared slot (record_read)
+data 0x8bc78 1024 g_shared_data      # record data by shared slot
+data 0x8e496 2 g_shared_next         # slot whose header replaces the next record read, -1 = none
+data 0x843b0 4 g_shared_count        # records using shared data
+data 0x843ac 4 g_records_loaded
+func 0x3b834 robot_set_from_template replace void(gptr t, gptr r)
+func 0x4a084 net_robots_init replace void(gptr r1, gptr r2)
+func 0x2b75c net_send_event replace void(uint32_t player, uint32_t value)
+data 0x8439c 1 g_record_mode          # 1: write events to the recording file, 2: queue them (network)
+data 0x843a0 4 g_record_fd            # recording file, -1 = none
+func 0x2be68 net_record_message replace void(gptr recorder, gptr msg)
+func 0x570e4 palette_compute_brightness replace void(gptr screen, uint32_t level, uint32_t first, uint32_t count)
+func 0x49fa4 frame_replace_color replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
+func 0x27018 arena_find_near_object replace int32_t(gptr arena, uint32_t player)
+func 0x55dd8 blend_table_build replace void(void)
+data 0x90e60 2 g_flash_wait           # per player: wait for the retrace before recolouring its flash colour
+func 0x3d140 mechlab_update_enabled replace void(void)
+data 0x90b48 16 g_mechlab_enabled     # 1 for each menu entry that can be chosen
+data 0x90b38 2 g_mechlab_screen
+data 0x81e02 50 g_part_prices         # price of each part level, in tens of credits
+data 0x90b64 24 g_upgrade_costs       # cost of the next upgrade of six stats
+
+# ---- animations and their scripts, robots (src/anim.c, src/har.c) ----------------------------
+func 0x6bea0 w_array_construct       # C++ runtime: construct EDX elements at EAX, element type EBX
+func 0x6bee8 w_array_destroy         # the same, destroying them
+func 0x6bf74 w_atol
+func 0x6ceb2 w_int386                # int386(intno=EAX, in=EDX, out=EBX)
+func 0x6b605 w_int_to_float          # software floating point: EAX -> EAX
+func 0x6b6f1 w_float_mul             # EAX * EDX -> EAX
+func 0x6b878 w_float_to_int
+func 0x1ed60 anim_run_script         # (anim=EAX, tick=EDX): interprets the script tags up to `tick`, sets the globals at 0x847ec
+func 0x5aa3c sprite_draw             # (sprite=EAX, x=EDX, y=EBX): draws into the frame buffer with g_draw_flags
+func 0x24080 arena_object_add        # (arena=EAX, x=EDX, y=EBX, kind=ECX, 3 stack arguments) -> object index, 0 = none
+func 0x29950 menu_item_draw          # (item=EAX)
+func 0x56050 anim_init replace gptr(gptr a)
+func 0x56118 anim_free replace gptr(gptr a)
+func 0x1e46c move_init replace gptr(gptr m)
+func 0x1e440 move_free replace gptr(gptr m)
+func 0x1e424 har_free replace gptr(gptr har)
+func 0x27f80 button_init replace gptr(gptr b)
+func 0x27ff8 button_free replace gptr(gptr b)
+func 0x213e4 anim_set_script replace void(gptr a, gptr script)
+func 0x1e6e0 tag_number replace int32_t(gptr s, gptr pos)
+func 0x1e7a4 anim_tag_x replace void(gptr a, gptr s, gptr pos, int32_t time)
+func 0x1e9c4 anim_tag_y replace void(gptr a, gptr s, gptr pos, int32_t time)
+func 0x1a9d4 move_run_script replace void(gptr m, int32_t tick)
+func 0x1a86c har_run_move_script replace void(gptr har, int32_t move, int32_t tick)
+func 0x215c8 anim_hit_test replace int16_t(gptr a, int32_t x, int32_t y, int32_t tick, uint32_t players, uint32_t flip)
+func 0x1dfe8 har_init replace gptr(gptr har, uint32_t second)
+func 0x1dd60 har_init_move_values replace void(gptr har)
+func 0x1ae5c har_wear_move replace void(gptr har, int32_t move, int32_t damage)
+func 0x174ac har_start_move replace void(gptr har, uint32_t move)
+func 0x18918 har_launch replace void(gptr har, int32_t forward, int32_t vertical, gptr script)
+func 0x178c8 har_clamp_to_arena replace void(gptr har)
+func 0x1115c hars_push_apart replace void(gptr a, gptr b)
+func 0x51318 har_queue_input replace void(gptr har, uint32_t input)
+func 0x512f8 har_queue_mirrored_input replace void(gptr har, uint32_t input)
+func 0x53fd4 har_press_keys replace void(gptr har, gptr keys)
+func 0x1af30 har_checksum replace uint32_t(gptr har)
+func 0x28024 backdrop_init replace gptr(gptr o)
+func 0x28138 backdrop_free replace gptr(gptr o)
+func 0x26d7c arena_object_end replace void(gptr o)
+func 0x27e9c arena_objects_end_flagged replace void(gptr arena)
+func 0x100c0 arena_spawn_scrap replace void(int32_t x, int32_t y, uint32_t count, uint32_t width)
+func 0x27f10 arena_send_checksum replace void(gptr arena, gptr name)
+func 0x2d1f4 event_send replace void(uint32_t type, uint32_t player, gptr data)
+func 0x6a390 mem_free_slot replace void(gptr slot)
+func 0x695cc sounds_unload replace void(void)
+func 0x69700 voices_finish replace void(void)
+func 0x55bfc delay_ticks replace void(int32_t n)
+func 0x56b50 saved_rect_create replace gptr(gptr r, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x56b34 set_video_mode replace void(gptr screen, uint32_t mode)
+func 0x55ae0 menu_read_players replace uint16_t(gptr har1, gptr har2)
+func 0x34384 text_width replace int32_t(gptr text, int32_t len)
+func 0x297e4 menu_item_init replace gptr(gptr item, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t type, gptr text, uint32_t save)
+func 0x2a228 menu_items_free replace gptr(gptr m)
+func 0x2a620 menu_item_add replace void(gptr m, int32_t index, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t type, gptr text)
+func 0x2a51c menu_select replace void(gptr m, int32_t index)
+func 0x2a6b4 menu_select_next replace void(gptr m)
+func 0x2a74c menu_select_previous replace void(gptr m)
+func 0x2a4e0 menu_draw replace void(gptr m)
+func 0x29428 buttons_use_script replace void(gptr list, uint32_t n)
+func 0x29230 backdrop_draw_button replace void(gptr o, uint32_t index)
+func 0x292e4 backdrop_draw_sprite replace void(gptr o, int32_t x, int32_t y, gptr sprite)

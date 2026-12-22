@@ -110,7 +110,15 @@ void snap_int_end(int n, uint32_t (*wr)[2], unsigned nwr, const uint32_t *pre_re
     fwrite(rec, 4, 16, intlog);
     fwrite(pre_regs, 4, 8, intlog);
     for (unsigned i = 0; i < nwr; i++) {
-        fwrite(wr[i], 4, 2, intlog);
+        /* Which register held the buffer address (EDX, EDI, EBX, ESI order), so the replay can
+           find the reference's own buffer: hand-written code may place it elsewhere. */
+        static const int order[4] = {2, 7, 3, 6};    /* indices into pre_regs: EAX ECX EDX EBX ESP EBP ESI EDI */
+        uint32_t reg = 8;
+        for (int k = 0; k < 4 && reg == 8; k++)
+            if (pre_regs[order[k]] + SEGBASE_DS == wr[i][0] || pre_regs[order[k]] + SEGBASE_ES == wr[i][0])
+                reg = (uint32_t)order[k];
+        uint32_t rec2[3] = {wr[i][0], wr[i][1], reg};
+        fwrite(rec2, 4, 3, intlog);
         fwrite(mem + wr[i][0], 1, wr[i][1], intlog);
     }
 }

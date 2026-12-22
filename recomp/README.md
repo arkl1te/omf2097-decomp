@@ -52,7 +52,11 @@ The code is turned into readable C in two layers:
    `func ADDR NAME replace RET(TYPE arg, ...)` (arguments in Watcom order: EAX, EDX, EBX, ECX) and
    implement `RET NAME(...)` in `src/<module>.c` as normal C over guest memory (`src/guest.h`). The
    translator keeps the original as `guest_NAME` and generates the register glue (`gen/adapters.c`),
-   so generated callers keep working. Call generated functions with `call_guest()`.
+   so generated callers keep working. Call generated functions with `call_guest()`. A function
+   that runs often must also add its original instruction cost with `ICOUNT()` (see the block
+   costs in `guest_NAME`): the speed limit counts guest instructions, so uncounted code makes
+   fights run faster. `tools/recomp/speedcheck.py WORKDIR` lists the functions whose counted
+   cost differs from the original's.
 
 Every replacement is checked against the original machine code:
 
@@ -65,6 +69,27 @@ OMF_COVERAGE=cov.txt OMF_HEADLESS=1 OMF_RUN_MS=26000 OMF_KEYS=... ./omf --dir GA
 `regress.py` snapshots one call of each function, replays it in the Unicorn reference CPU (with the
 recorded DOS/BIOS results and port reads) and compares registers and memory; replaced functions are
 compared by what a caller can observe (preserved registers, the declared return width, memory).
+Every run uses a private copy of GAME, so the game folder is never written to. Point GAME at a
+frozen copy (e.g. `GAME=work/game_ref tools/recomp/check.sh ...`) so saved settings and pilots
+from playing don't change what the scripted scenarios reach. A call number a run never reaches
+counts as NOT-REACHED rather than a failure once an earlier call has matched. A function that
+only hand-written code calls is NOT-REACHED too: direct C calls skip the snapshot point, so it
+is checked through its callers (or with the self-test). A function that waits on the timer
+(`delay_ticks`, `backdrop_free`) gives NO-RETURN, because interrupts are held back inside a
+snapshot; check that the scenarios still run past it.
+
+`work/` (not in git) keeps local test data: `game_ref/` (the frozen game copy, rebuilt with
+`git archive HEAD C/OMF | tar -x --strip-components=2 -C work/game_ref`), `cov/coverage_*.txt`
+(functions each scenario calls) and `regress_results.txt` (the last full regression run).
+
+Functions the scenarios never reach (network code, parts of the mech lab) are checked with the
+self-test: the tracing build runs the generated original and the hand-written version on the same
+random inputs and compares the results (spec syntax in `runtime/selftest.c`):
+
+```
+GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace 3a0c4:p64 2eb3c:p64,i0..2,b0x84385=0..2
+GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace $(grep -v "^#" ../tools/recomp/selftests.txt)   # all saved specs
+```
 
 ## Environment variables
 
@@ -73,7 +98,8 @@ compared by what a caller can observe (preserved registers, the declared return 
 | `OMF_DIR` | Game folder (same as `--dir`) |
 | `OMF_HEADLESS=1` | No window |
 | `OMF_DUMP_DIR`, `OMF_DUMP_EVERY` | Write every Nth frame (70 Hz) as PPM |
-| `OMF_KEYS="ms:KEY,..."` | Scripted key presses (`ENTER`, `ESC`, `UP`, …, or a hex set-1 scancode) |
+| `OMF_KEYS="ms:KEY[:hold],..."` | Scripted key presses (`ENTER`, `ESC`, `UP`, …, or a hex set-1 scancode), held `hold` ms (default 80) |
+| `OMF_TYPEMATIC=delay,period` | Emulated keyboard auto-repeat in ms (default `500,16`; host key-repeat is ignored) |
 | `OMF_RUN_MS` | Exit after N milliseconds |
 | `OMF_LOG_DOS=1` | Log DOS/DPMI calls |
 | `OMF_NO_SOUND=1` | No audio (headless runs are silent unless `SDL_AUDIO_DRIVER` is set, e.g. `disk`) |

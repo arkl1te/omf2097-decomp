@@ -52,6 +52,42 @@ void kbd_push_scancode(uint8_t sc) {
     kbd_tail = nt;
 }
 
+/* A key press or release (set-1 code, >= 0x100 for E0-prefixed keys). Like a real keyboard,
+   the most recently pressed key repeats while held (typematic). Host key-repeat events are not
+   used: they arrive at the desktop's rate, quantised to frames.
+   The menus (f_057970) drop an event equal to the previous one and idle for 3 ticks (~52 ms)
+   after an empty poll, so each cursor step needs two polls that find a key. Any repeat rate
+   slower than the game's poll loop (real keyboards top out at 30/s) beats against it and the
+   cursor staggers between ~80 and ~130 ms steps. So the default period is short, and a repeat
+   is only generated once the game has read the previous key, which keeps keys from piling up
+   (and overshooting after release) in screens that read one key per poll. */
+static int typ_code;
+static uint64_t typ_next, typ_delay_ns = 500000000ull, typ_period_ns = 16000000ull;
+
+static void kbd_push_code(int code, int down) {
+    if (code & 0x100) kbd_push_scancode(0xE0);
+    kbd_push_scancode((uint8_t)((code & 0x7F) | (down ? 0 : 0x80)));
+}
+
+void kbd_key(int code, int down) {
+    if (!code) return;
+    kbd_push_code(code, down);
+    if (down) { typ_code = code; typ_next = now_ns() + typ_delay_ns; }
+    else if (code == typ_code) typ_code = 0;
+}
+
+void kbd_set_typematic(unsigned delay_ms, unsigned period_ms) {
+    typ_delay_ns = delay_ms * 1000000ull;
+    typ_period_ns = (period_ms ? period_ms : 1) * 1000000ull;
+}
+
+static void kbd_typematic(uint64_t t) {
+    if (!typ_code || t < typ_next) return;
+    if (kbd_head != kbd_tail || RD16(BDA_BASE + 0x1A) != RD16(BDA_BASE + 0x1C)) return;
+    kbd_push_code(typ_code, 1);
+    typ_next = t + typ_period_ns;
+}
+
 /* Default IRQ1 handler: translate the scancode into the BIOS key buffer and shift flags. */
 static const char sc_ascii[128] = {
     0, 27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 8, 9,
@@ -410,6 +446,7 @@ void irq_check(void) {
 #ifdef OMF_TRACE
     if (snap_active()) { in_check = 0; return; }    /* keep snapshot windows deterministic */
 #endif
+    kbd_typematic(t);
     if (cpu.iflag) {
         /* Keyboard: one scancode per interrupt, like the 8042. */
         if (!kbd_irq_pending && kbd_head != kbd_tail && !(pic_mask & 0x02)) {

@@ -43,6 +43,7 @@ static gptr params(void) { return MASI_BLOCK_ADDR + BLOCK_PARAMS; }
    goes through the C library's int386x() with register blocks kept in globals. */
 void masi_call(uint32_t function) {
     gptr block = MASI_BLOCK_ADDR;
+    ICOUNT(103);
     memset(mem + g_masi_rmcall, 0, 0x32);            /* real-mode registers: all zero */
     U8(block + BLOCK_FUNCTION) = (uint8_t)function;
 
@@ -241,7 +242,7 @@ void voice_set_volume(uint32_t voice, uint32_t volume) {
 
 /* Whether the voice's sample is still within its playing time. */
 uint32_t voice_is_playing(uint32_t voice) {
-    int32_t now = (int32_t)call_guest(get_ticks, 0, 0, 0, 0);
+    int32_t now = (int32_t)(uint32_t)get_ticks();
     if (!sound_enabled()) return 0;
     return now <= I32(g_voice_end_tick + 4 * voice) && now >= I32(g_voice_start_tick + 4 * voice);
 }
@@ -295,4 +296,303 @@ void music_set_volume(uint32_t volume) {
 
 void sfx_set_volume(uint32_t volume) {
     if (sound_enabled()) masi_set_sfx_volume(volume & 0xFFFF);
+}
+
+/* Start the song in `slot` (after applying the volume settings, 0..9 times 25, capped by the
+   song's maximum). Returns the driver's status, or 0 when nothing was started. */
+int32_t music_play(uint32_t slot) {
+    if (!music_enabled()) return 0;
+    uint32_t bit = 1u << (slot & 31);
+    if (MUSIC_PLAYING & bit) return 0;
+    if (!slot) return 0;
+    U8(g_music_slot) = (uint8_t)slot;
+    if (SOUND_READY) {
+        if (GAME_OPTIONS & OPT_MUSIC) {
+            uint32_t setting = U8(g_music_volume_setting);
+            int32_t volume = (int16_t)(setting < 10 ? setting * 25 : 0xFF);
+            cpu.iflag = 0;
+            if (music_enabled()) {
+                uint32_t max = U32(g_music_max_volume + 4 * U8(g_music_slot));
+                masi_set_music_volume(((uint32_t)volume > max ? max : (uint32_t)volume) & 0xFFFF);
+            }
+            cpu.iflag = 1;
+            IRQ_POLL();
+            cpu.df = 0;
+        }
+        if (GAME_OPTIONS & OPT_SOUND) {
+            uint32_t setting = U8(g_sfx_volume_setting);
+            int32_t volume = (int16_t)(setting < 10 ? setting * 25 : 0xFF);
+            if (sound_enabled()) masi_set_sfx_volume((uint32_t)volume & 0xFFFF);
+        }
+    }
+    if (MUSIC_PLAYING) {
+        MUSIC_PLAYING = 0;
+        masi_stop_music();
+        MUSIC_PLAYING = 0;
+    }
+    int32_t status = masi_play_music(g_music_handles + MUSIC_HANDLE_SIZE * slot, 0x8112c /* "MAINSONG" */);
+    MUSIC_PLAYING |= 1u << (slot & 31);
+    return status;
+}
+
+/* Free a sample's data (and the driver's copy, if it has one). */
+void sample_release(gptr sample) {
+    if ((U8(sample + 0x12) & 2) && (U8(sample + 0x12) & 4)) {
+        sample_free_masi(U32(sample + 8));
+        U8(sample + 0x12) &= 0xFB;
+    }
+    if (U32(sample + 8)) call_guest(w_free, U32(sample + 8), 0, 0, 0);
+    U32(sample + 8) = 0;
+    U8(sample + 0x12) &= 0xFD;
+}
+
+/* Re-apply the menu's music and effects volumes (settings 0..9, times 25). */
+void sound_apply_volumes(void) {
+    if (!SOUND_READY) return;
+    if (GAME_OPTIONS & OPT_MUSIC) {
+        uint32_t setting = U8(g_music_volume_setting);
+        cpu.iflag = 0;
+        music_set_volume((uint32_t)(int16_t)(setting < 10 ? setting * 25 : 0xFF));
+        cpu.iflag = 1;
+        IRQ_POLL();
+        cpu.df = 0;
+    }
+    if (GAME_OPTIONS & OPT_SOUND) {
+        uint32_t setting = U8(g_sfx_volume_setting);
+        sfx_set_volume((uint32_t)(int16_t)(setting < 10 ? setting * 25 : 0xFF));
+    }
+}
+
+/* Schedule a volume change for an effect voice (see sound_update). */
+void voice_set_fade(int32_t voice, uint32_t delay, uint32_t target) {
+    if (voice == -1) return;
+    U32(g_voice_fade_delay + 4 * (uint32_t)voice) = delay;
+    U32(g_voice_fade_target + 4 * (uint32_t)voice) = target;
+    U8(g_voice_fade_done + (uint32_t)voice) = 0;
+}
+
+/* Load again every song marked in g_music_wanted. */
+void music_reload_all(void) {
+    for (int16_t i = 0; i < 16; i++) {
+        uint32_t bit = 1u << (i & 31);
+        if (U32(g_music_wanted) & bit) call_guest(music_load, (uint32_t)(int32_t)i, (uint32_t)(int32_t)i, bit, bit);
+    }
+    note_free_memory();
+}
+
+/* Scale music and effects volume (as set in the options, 0..9 or full) by level/64. */
+void sound_set_level(uint32_t unused, int32_t level_arg) {
+    (void)unused;
+    int32_t level = (int16_t)level_arg;
+    if (level >= 64) level = 64;
+    if (level < 0) level = 0;
+    if (!U8(g_sound_ready)) return;
+    if (U8(g_options) & 1) {
+        uint32_t v = U8(g_music_volume_setting) < 10 ? U8(g_music_volume_setting) * 25u : 0xFF;
+        music_set_volume((uint32_t)((int32_t)(int16_t)v * level >> 6));
+    }
+    if (U8(g_options) & 2) {
+        uint32_t v = U8(g_sfx_volume_setting) < 10 ? U8(g_sfx_volume_setting) * 25u : 0xFF;
+        sfx_set_volume((uint32_t)((int32_t)(int16_t)v * level >> 6));
+    }
+}
+
+/* Volume an effect voice slides to (see sound_update). */
+void voice_set_volume_target(int32_t voice, uint32_t volume) {
+    if (voice != -1) U32(g_voice_volume_target + 4 * (uint32_t)voice) = volume;
+}
+
+/* Make an effect voice pan with a player's position (player 0 or 1). */
+void voice_set_pan_source(int32_t voice, uint32_t player) {
+    if (voice != -1) U32(g_voice_pan_source + 4 * (uint32_t)voice) = player + 1;
+}
+
+/* Stop the three effect voices. */
+void voices_stop_all(void) {
+    for (int32_t v = 0; v < 3; v++) {
+        if (VOICE_CHANNEL(v) != -1) voice_stop((uint32_t)v);
+        VOICE_CHANNEL(v) = -1;
+    }
+}
+
+/* Unload every song not marked in g_music_wanted. */
+void music_unload_unwanted(void) {
+    for (int16_t i = 0; i < 16; i++)
+        if (!(U32(g_music_wanted) & (1u << i))) music_unload((uint32_t)(int32_t)i);
+}
+
+/* Unload all songs; it is an error if any stays loaded. */
+void music_unload_all(void) {
+    for (int16_t i = 0; i < 16; i++) music_unload((uint32_t)(int32_t)i);
+    if (MUSIC_LOADED) call_guest(fatal_error, 0x81142 /* "ERROR" */, 0x185, 0x81135 /* "masicall.cpp" */, 0);
+}
+
+/* Start the current screen's song (the signed byte at +0x0D, 0..15) unless it already plays. */
+void screen_music_start(void) {
+    gptr screen = U32(g_buttons);
+    if (!screen) return;
+    int32_t song = I8(screen + 0x0D);
+    if (song >= 16 || song < 0) return;
+    if (!(MUSIC_PLAYING & (1u << song))) music_play((uint32_t)song);
+}
+
+/* Effects held in game memory (mode 1): release the three voice sample descriptors. */
+void voice_samples_release(void) {
+    if (!(GAME_OPTIONS & OPT_SOUND) || U8(g_samples_in_game) != 1) return;
+    for (uint32_t i = 0; i < 3; i++) {
+        U32(g_voice_samples + i * SAMPLE_DESC_SIZE + 0x36) = 20000;
+        sample_free_masi(g_voice_samples + i * SAMPLE_DESC_SIZE);
+    }
+}
+
+/* Sound table (SOUNDS.DAT): 300 entries of 20 bytes, flags at +0x12 (bit 0: wanted,
+   bit 1: loaded, bit 2: held by MASI), data at +8. */
+#define SOUND_ENTRY(i) (g_sound_table + (uint32_t)(i) * 0x14)
+
+/* Clear a sound entry. */
+gptr sound_entry_init(gptr e) {
+    memset(mem + e, 0, 0x14);
+    return e;
+}
+
+/* Release a sound entry's data. */
+gptr sound_entry_free(gptr e) {
+    if (U8(g_samples_in_game) == 2 && U32(e + 8)) sample_free_masi(U32(e + 8));
+    if ((U8(e + 0x12) & 2) && (U8(e + 0x12) & 4)) {
+        sample_free_masi(U32(e + 8));
+        U8(e + 0x12) &= 0xFB;
+    }
+    if (U32(e + 8)) call_guest(w_free, U32(e + 8), 0, 0, 0);
+    U32(e + 8) = 0;
+    U8(e + 0x12) &= 0xFD;
+    return e;
+}
+
+/* Mark the sounds listed (`count` sound numbers, 0 = none) as wanted. */
+void sounds_mark_wanted(gptr list, uint32_t count) {
+    for (int16_t i = 0; (int32_t)i < (int32_t)(uint8_t)count; i++) {
+        uint8_t id = U8(list + i);
+        if (id) U8(SOUND_ENTRY(id) + 0x12) |= 1;
+    }
+}
+
+/* Total data size of the wanted sounds (from the SOUNDS.DAT offset table). */
+uint32_t sounds_wanted_size(void) {
+    uint32_t total = 0;
+    for (int16_t i = 0; i < 0x12B; i++)
+        if (U8(SOUND_ENTRY(i) + 0x12) & 1)
+            total += U32(g_sound_offsets + 4 * (uint32_t)i + 4) - U32(g_sound_offsets + 4 * (uint32_t)i);
+    return total;
+}
+
+/* No sound card, or a Gravis UltraSound? (Both need no sample memory of our own.) */
+uint16_t sound_card_is_none_or_ultrasound(void) {
+    uint32_t none = call_guest(sound_card_is_none, 0, 0, 0, 0);
+    if ((uint16_t)none) return (uint16_t)none;
+    return (uint16_t)call_guest(sound_card_is_ultrasound, 0, 0, 0, 0);
+}
+
+/* Software mixer: add `count` samples of src, scaled by g_mix_volume (8 bits kept), into dst
+   in reverse order - unless g_mix_mode is set. */
+void mix_add_reversed(uint32_t count, gptr src, gptr dst) {
+    if (U8(g_mix_mode)) return;
+    for (uint32_t k = 0; k < count; k++) U8(dst + count - 1 - k) += (uint8_t)(U8(src + k) * U8(g_mix_volume));
+}
+
+/* Add `count` samples of src, scaled by g_mix_volume, into dst. With g_mix_mode set, a sum
+   that would pass g_mix_ceiling (counting in units of the volume above g_mix_floor) is
+   limited to it. The last level seen stays in g_mix_last, its quotient in g_mix_units. */
+void mix_add(uint32_t count, gptr src, gptr dst) {
+    uint32_t last = U32(g_mix_last);
+    for (uint32_t k = count; k-- > 0;) {
+        uint8_t vol = U8(g_mix_volume);
+        if (U8(g_mix_mode)) {
+            uint32_t level = (uint32_t)U8(dst + k) - U8(g_mix_floor);
+            last = level;
+            if (level >= vol) {
+                uint32_t units = level / vol;
+                U32(g_mix_units) = units;
+                if (U8(src + k) + units > U8(g_mix_ceiling)) {
+                    U8(dst + k) += (uint8_t)((uint8_t)(U8(g_mix_ceiling) - (uint8_t)units) * vol);
+                    continue;
+                }
+            }
+        }
+        U8(dst + k) += (uint8_t)(U8(src + k) * vol);
+    }
+    U32(g_mix_last) = last;
+}
+
+/* (Re)load sound `id` from SOUNDS.DAT into a fresh sample descriptor. */
+void sound_load(uint32_t id) {
+    if (!SOUND_READY) return;
+    U32(g_sound_load_error) = 0;
+    gptr e = SOUND_ENTRY(id);
+    if (U32(e + 8)) {
+        if ((U8(e + 0x12) & 2) && (U8(e + 0x12) & 4)) {
+            sample_free_masi(U32(e + 8));
+            U8(e + 0x12) &= 0xFB;
+        }
+        if (U32(e + 8)) call_guest(w_free, U32(e + 8), 0, 0, 0);
+        U32(e + 8) = 0;
+        U8(e + 0x12) &= 0xFD;
+    }
+    U32(e + 8) = mem_alloc(SAMPLE_DESC_SIZE);
+    if (U32(e + 8)) memset(mem + U32(e + 8), 0, SAMPLE_DESC_SIZE);
+    else fatal_message(0xA7, 0x303, 0x811D9 /* "masicall.cpp" */);
+    uint32_t offset = U32(g_sound_offsets + 4 * id);
+    call_guest(sample_load, e, offset, offset, id);
+}
+
+/* Number every sound entry and (re)load all the wanted ones. */
+void sounds_load_wanted(void) {
+    U32(g_sound_load_error) = 0;
+    for (int16_t i = 1; i < 300; i++) {
+        gptr e = SOUND_ENTRY(i);
+        U32(e) = (uint32_t)(int32_t)i;
+        if (!(U8(e + 0x12) & 1)) continue;
+        if (U32(e + 8)) {
+            if ((U8(e + 0x12) & 2) && (U8(e + 0x12) & 4)) {
+                sample_free_masi(U32(e + 8));
+                U8(e + 0x12) &= 0xFB;
+            }
+            if (U32(e + 8)) call_guest(w_free, U32(e + 8), 0, 0, 0);
+            U32(e + 8) = 0;
+            U8(e + 0x12) &= 0xFD;
+        }
+        U32(e + 8) = mem_alloc(SAMPLE_DESC_SIZE);
+        if (U32(e + 8)) memset(mem + U32(e + 8), 0, SAMPLE_DESC_SIZE);
+        else fatal_message(0xA7, 0x303, 0x811D9 /* "masicall.cpp" */);
+        call_guest(sample_load, e, U32(g_sound_offsets + 4 * (uint32_t)i), SAMPLE_DESC_SIZE, (uint32_t)(int32_t)i);
+    }
+}
+
+/* Release the data of all sounds and mark them as not wanted. */
+void sounds_unload(void) {
+    for (int i = 0; i < 300; i++) {
+        gptr e = SOUND_ENTRY(i);
+        if ((U8(e + 0x12) & 6) == 6) {
+            sample_free_masi(U32(e + 8));
+            U8(e + 0x12) &= 0xFB;
+        }
+        mem_free(U32(e + 8));
+        U32(e + 8) = 0;
+        U8(e + 0x12) &= 0xFC;
+        mem_free_slot(e + 0x0C);
+    }
+}
+
+/* Wait until the effect voices have finished (at most a second), then stop them. */
+void voices_finish(void) {
+    int32_t limit = (int16_t)get_ticks() + 100;
+    bool done;
+    do {
+        done = true;
+        for (uint32_t v = 0; v < 3; v++)
+            if (voice_is_playing(v) && U32(g_voice_channel + 4 * v) != 0xFFFFFFFF) done = false;
+        delay_ticks(20);
+        if ((uint32_t)get_ticks() > (uint32_t)limit) done = true;
+        if (!done) IRQ_POLL_AT(0x6975Fu);
+    } while (!done);
+    voices_stop_all();
 }

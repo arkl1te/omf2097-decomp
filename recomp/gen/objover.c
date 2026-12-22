@@ -40,7 +40,7 @@ L_05db53:
   ECX = (int32_t)ECX >> 16;                                     // 05db64
   EAX += ECX;                                                   // 05db67
   ESI = (uint32_t)EAX * 0x140;                                  // 05db69
-  EAX = M32(0x8e484);                                           // 05db6f
+  EAX = M32(g_frame_buffer);                                    // 05db6f
   ESI += EAX;                                                   // 05db74
   EAX = S32(ESP + 0x28a);                                       // 05db76
   EDI = ESP;                                                    // 05db7d
@@ -400,18 +400,18 @@ L_05df90:
   EDI = (int16_t)SI;                                            // 05dfa3
   EBP += EAX;                                                   // 05dfa6
   EDI += EDX;                                                   // 05dfa8
-  EAX = 0x8bb5c;                                                // 05dfaa
+  EAX = g_screen;                                               // 05dfaa
   EBX = EBP;                                                    // 05dfaf
   EDX = EDI;                                                    // 05dfb1
-  CALL(f_05e888, 0x5dfb8);                                      // 05dfb3
+  CALL(screen_get_pixel_abi, 0x5dfb8);                          // 05dfb3
   if (AL == 0) { IRQ_POLL_AT(0x5dfbau); goto L_05df8f; }        // 05dfba
   ICOUNT(9);
-  EAX = 0x8bb5c;                                                // 05dfbc
+  EAX = g_screen;                                               // 05dfbc
   EBX = 0;                                                      // 05dfc1
   EDX = EDI;                                                    // 05dfc3
   S32(ESP + 0x20) = EBX;                                        // 05dfc5
   EBX = EBP;                                                    // 05dfc9
-  CALL(f_05e888, 0x5dfd0);                                      // 05dfcb
+  CALL(screen_get_pixel_abi, 0x5dfd0);                          // 05dfcb
   EDI = AL;                                                     // 05dfd0
   if (EDI == 0xff) { IRQ_POLL_AT(0x5dfd9u); goto L_05df8f; }    // 05dfd9
   ICOUNT(2);
@@ -472,7 +472,7 @@ L_05e009:
   M16(ECX + 4) = AX;                                            // 05e073
   EAX = 0;                                                      // 05e077
   AX = M16(ECX + 4);                                            // 05e079
-  CALL(f_06a354, 0x5e082);                                      // 05e07d
+  CALL(mem_alloc_abi, 0x5e082);                                 // 05e07d
   M32(ECX) = EAX;                                               // 05e082
   if (EAX == 0) goto L_05e0b8;                                  // 05e086
   ICOUNT(15);
@@ -518,8 +518,8 @@ void f_05e0d8(void) {
   RET_N(4);                                                     // 05e0e4
 }
 
-/* f_05e0e8 @ 0x05e0e8 */
-void f_05e0e8(void) {
+/* sprite_recolor_abi @ 0x05e0e8 */
+void guest_sprite_recolor(void) {
   FN_ENTER(0x5e0e8u);
   ICOUNT(10);
   PUSH32(EBX);                                                  // 05e0e8
@@ -550,7 +550,7 @@ L_05e0f7:
   CX >>= 2;                                                     // 05e119
   if (EAX != 0) goto L_05e12a;                                  // 05e11f
   ICOUNT(2);
-  M16(0x90f0c) = CX;                                            // 05e121
+  M16(g_sprite_line) = CX;                                      // 05e121
   { IRQ_POLL_AT(0x5e128u); goto L_05e0f7; }                     // 05e128
 L_05e12a:
   ICOUNT(2);
@@ -561,7 +561,7 @@ L_05e12a:
   AX = BX;                                                      // 05e133
   DX = CX;                                                      // 05e136
   EAX += ESI;                                                   // 05e139
-  CALL(f_05d2d0, 0x5e140);                                      // 05e13b
+  CALL(colors_map_abi, 0x5e140);                                // 05e13b
   EBX += ECX;                                                   // 05e140
   { IRQ_POLL_AT(0x5e142u); goto L_05e0f7; }                     // 05e142
 L_05e144:

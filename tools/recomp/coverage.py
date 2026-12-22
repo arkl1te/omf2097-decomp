@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Run every scenario in scenarios.json with a tracing build and record which guest functions run.
+
+Each scenario gets a fresh copy of the game folder. Writes out_dir/coverage_<scenario>.txt
+("address calls"), log_<scenario>.txt and frames_<scenario>/ (every 5 s).
+
+Usage: coverage.py omf-trace game_dir out_dir [scenario ...]
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def main():
+    omf, game, out = (os.path.abspath(x) for x in sys.argv[1:4])
+    only = set(sys.argv[4:])
+    scenarios = {k: v for k, v in json.load(open(os.path.join(HERE, 'scenarios.json'))).items()
+                 if not k.startswith('_') and (not only or k in only)}
+    os.makedirs(out, exist_ok=True)
+    procs = []
+    for name, sc in scenarios.items():
+        g = os.path.join(out, f'game_{name}')
+        shutil.rmtree(g, ignore_errors=True)
+        shutil.copytree(game, g)
+        frames = os.path.join(out, f'frames_{name}')
+        shutil.rmtree(frames, ignore_errors=True)
+        os.makedirs(frames)
+        env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(sc['ms']), OMF_KEYS=sc['keys'],
+                   OMF_COVERAGE=os.path.join(out, f'coverage_{name}.txt'), OMF_DUMP_DIR=frames, OMF_DUMP_EVERY='350')
+        env.pop('SDL_AUDIO_DRIVER', None)
+        log = open(os.path.join(out, f'log_{name}.txt'), 'w')
+        procs.append((name, subprocess.Popen([omf, '--dir', g], env=env, stdout=log, stderr=log)))
+    total = set()
+    for name, p in procs:
+        rc = p.wait()
+        path = os.path.join(out, f'coverage_{name}.txt')
+        funcs = {l.split()[0] for l in open(path)} if os.path.exists(path) else set()
+        total |= funcs
+        print(f'{name:12s} exit {rc}  {len(funcs)} functions')
+    print(f'all scenarios: {len(total)} functions')
+
+
+if __name__ == '__main__':
+    main()

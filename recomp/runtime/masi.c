@@ -17,6 +17,9 @@
 #define MAX_SAMPLES 512
 #define MAX_SONGS 16
 #define VOICES 16
+#define FADE_IN 32           /* frames of ramp at a voice's start ... */
+#define FADE_OUT 256         /* ... and when it is stopped early (~6 ms), so cuts don't click */
+#define LIMIT 32000.0f       /* output limiter ceiling */
 #define HANDLE_MAGIC 0x4D534300u     /* "\0CSM" + id in the music handle the game keeps */
 
 /* Fields of the 0x60-byte sample descriptor the game passes to load/play. */
@@ -36,7 +39,10 @@ static struct voice {
     int vol;               /* 0..127 */
     int pan;               /* -124..124 */
     int active;
-} voices[VOICES];
+    int age;               /* frames played, for the fade-in */
+    int fade;              /* frames left of a fade-out; 0 = none */
+} voices[VOICES],
+  tails[VOICES];           /* stopped voices still fading out */
 
 static openmpt_module *songs[MAX_SONGS];
 static openmpt_module *playing;
@@ -67,6 +73,37 @@ static uint8_t *read_file(const char *dos_name, size_t *len) {
 }
 
 /* ---- mixer ------------------------------------------------------------------- */
+static void mix_voice(struct voice *vc, int32_t *acc, int n) {
+    int g = vc->vol * sfx_volume / 255;                  /* 0..127 */
+    int gl = g * (124 - vc->pan) / 124, gr = g * (124 + vc->pan) / 124;   /* 0..254 */
+    for (int i = 0; i < n; i++) {
+        uint32_t idx = (uint32_t)(vc->pos >> 32);
+        if (idx >= vc->s->len) { vc->active = 0; break; }
+        int x = (int)vc->s->pcm[idx] - 128;
+        if (vc->age < FADE_IN) x = x * vc->age++ / FADE_IN;
+        if (vc->fade) {
+            x = x * vc->fade / FADE_OUT;
+            if (!--vc->fade) { vc->active = 0; break; }
+        }
+        acc[2 * i] += x * gl;
+        acc[2 * i + 1] += x * gr;
+        vc->pos += vc->step;
+    }
+}
+
+/* Move a playing voice to the tails so it fades out instead of stopping dead. */
+static void stop_voice(int ch) {
+    if (!voices[ch].active) return;
+    int t = 0;
+    for (int i = 0; i < VOICES; i++) {
+        if (!tails[i].active) { t = i; break; }
+        if (tails[i].fade < tails[t].fade) t = i;
+    }
+    tails[t] = voices[ch];
+    tails[t].fade = FADE_OUT;
+    voices[ch].active = 0;
+}
+
 static void SDLCALL mix(void *ud, SDL_AudioStream *st, int additional, int total) {
     (void)ud; (void)total;
     static int16_t music[4096 * 2];
@@ -81,24 +118,23 @@ static void SDLCALL mix(void *ud, SDL_AudioStream *st, int additional, int total
             for (size_t i = 0; i < 2 * got; i++) acc[i] = music[i] * music_volume / 255;
         }
         for (int v = 0; v < VOICES; v++) {
-            struct voice *vc = &voices[v];
-            if (!vc->active) continue;
-            int g = vc->vol * sfx_volume / 255;                  /* 0..127 */
-            int gl = g * (124 - vc->pan) / 124, gr = g * (124 + vc->pan) / 124;   /* 0..254 */
-            for (int i = 0; i < n; i++) {
-                uint32_t idx = (uint32_t)(vc->pos >> 32);
-                if (idx >= vc->s->len) { vc->active = 0; break; }
-                int x = (int)vc->s->pcm[idx] - 128;
-                acc[2 * i] += x * gl;
-                acc[2 * i + 1] += x * gr;
-                vc->pos += vc->step;
-            }
+            if (voices[v].active) mix_voice(&voices[v], acc, n);
+            if (tails[v].active) mix_voice(&tails[v], acc, n);
         }
         SDL_UnlockMutex(lock);
+        /* A single effect at full volume already reaches about full scale, so overlapping ones
+           (a held menu key restarts the cursor sound every 80 ms) would clip hard and crackle.
+           Limit instead: the gain drops at once to fit a peak and recovers over ~50 ms. */
         static int16_t out[4096 * 2];
-        for (int i = 0; i < 2 * n; i++) {
-            int32_t v = acc[i];
-            out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        static float gain = 1.0f;
+        for (int i = 0; i < n; i++) {
+            float l = (float)acc[2 * i], r = (float)acc[2 * i + 1];
+            float peak = SDL_max(SDL_fabsf(l), SDL_fabsf(r));
+            if (peak * gain > LIMIT) gain = LIMIT / peak;
+            l *= gain; r *= gain;
+            gain += (1.0f - gain) * 0.00045f;
+            out[2 * i] = (int16_t)SDL_clamp(l, -32768.0f, 32767.0f);
+            out[2 * i + 1] = (int16_t)SDL_clamp(r, -32768.0f, 32767.0f);
         }
         SDL_PutAudioStreamData(st, out, n * 4);
         frames -= n;
@@ -121,12 +157,69 @@ void masi_hle_init(void) {
     logmsg("audio: %s", SDL_GetCurrentAudioDriver());
 }
 
+/* MENU.PSM sweeps the sample offset of a looped sample (effect 0x29) up to 0x6400, far past
+   the sample's 0x3290 bytes. MASI's mixer wraps such a start position into the loop, but
+   libopenmpt drops the note, leaving 31 silent rows in each of four patterns. Rewrite those
+   offsets in place to where the wrapped position lands. Instruments are tracked per channel
+   in pattern storage order, which is also the play order of the game's songs. */
+static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static void psm_wrap_offsets(uint8_t *d, size_t len) {
+    struct { uint32_t start, end; } loops[256] = {{0, 0}};     /* by sample number; end 0 = no loop */
+    if (len < 12 || memcmp(d, "PSM ", 4)) return;
+    for (size_t p = 12; p + 8 <= len; p += 8 + le32(d + p + 4)) {
+        const uint8_t *s = d + p + 8;
+        if (memcmp(d + p, "DSMP", 4) || p + 8 + 0x42 > len || !(s[0] & 0x80)) continue;
+        uint16_t n = s[0x34] | s[0x35] << 8;
+        if (n < 256) { loops[n].start = le32(s + 0x3A); loops[n].end = le32(s + 0x3E); }
+    }
+    int ins[256];
+    memset(ins, -1, sizeof ins);
+    for (size_t p = 12; p + 8 <= len; p += 8 + le32(d + p + 4)) {
+        size_t clen = le32(d + p + 4);
+        if (memcmp(d + p, "PBOD", 4) || p + 8 + clen > len || clen < 10) continue;
+        uint8_t *c = d + p + 8, *end = c + clen;
+        uint8_t *r = c + (memcmp(c + 4, "PATT", 4) ? 8 : 12);
+        unsigned rows = r[0] | r[1] << 8;
+        r += 2;
+        for (unsigned row = 0; row < rows && r + 2 <= end; row++) {
+            unsigned rs = r[0] | r[1] << 8;
+            if (rs < 2 || r + rs > end) break;
+            uint8_t *e = r + 2, *rend = r + rs;
+            while (e + 2 <= rend) {
+                uint8_t fl = e[0], ch = e[1];
+                e += 2;
+                if (fl & 0x80) e++;
+                if (fl & 0x40) { if (e >= rend) break; ins[ch] = *e++; }
+                if (fl & 0x20) e++;
+                if (fl & 0x10) {
+                    if (e + 2 > rend) break;
+                    uint8_t cmd = *e;
+                    e += 2;
+                    if (cmd != 0x29) continue;
+                    /* 24-bit offset: the param byte plus two more. */
+                    if (e + 2 > rend) break;
+                    uint32_t off = e[-1] | e[0] << 8 | e[1] << 16;
+                    if (ins[ch] >= 0 && loops[ins[ch]].end > loops[ins[ch]].start && off >= loops[ins[ch]].end) {
+                        uint32_t ls = loops[ins[ch]].start, ll = loops[ins[ch]].end - ls;
+                        off = ls + (off - ls) % ll;
+                        e[-1] = (uint8_t)off; e[0] = (uint8_t)(off >> 8); e[1] = (uint8_t)(off >> 16);
+                    }
+                    e += 2;
+                }
+            }
+            r += rs;
+        }
+    }
+}
+
 /* ---- MASI functions ------------------------------------------------------------- */
 static void load_music(void) {
     char name[96];
     guest_name(B + 2, name, sizeof name);
     size_t len;
     uint8_t *d = read_file(name, &len);
+    if (d) psm_wrap_offsets(d, len);
     openmpt_module *m = d ? openmpt_module_create_from_memory2(d, len, NULL, NULL, NULL, NULL, NULL, NULL, NULL) : NULL;
     free(d);
     int id = -1;
@@ -194,14 +287,25 @@ static uint64_t rate_step(uint32_t hz) { return ((uint64_t)hz << 32) / RATE; }
 static void play_sample(void) {
     uint32_t desc = B + 4;
     const struct sample *s = find_sample(RD32(desc + D_DATA));
+    /* Hand out channels round-robin. The game stops a voice's channel when its own estimate of
+       the play time runs out, which can be after the mixer has already finished the sample; a
+       freed channel reused at once would then cut off the new sound (e.g. "You Win" after an
+       explosion). Rotating keeps a stale stop on a long-idle channel. */
+    static int next_ch;
     int ch = -1;
     if (s) {
-        for (int v = 0; v < VOICES; v++)
+        for (int i = 0; i < VOICES; i++) {
+            int v = (next_ch + i) % VOICES;
             if (!voices[v].active) { ch = v; break; }
-        if (ch < 0) ch = 0;
+        }
+        if (ch < 0) ch = next_ch;
+        next_ch = (ch + 1) % VOICES;
+        stop_voice(ch);
         struct voice *vc = &voices[ch];
         vc->s = s;
         vc->pos = 0;
+        vc->age = 0;
+        vc->fade = 0;
         vc->step = rate_step(RD16(desc + D_RATE));
         vc->vol = RD8(desc + D_VOL);
         vc->pan = (int8_t)RD8(desc + D_PAN);
@@ -246,7 +350,7 @@ void masi_hle_call(uint8_t fn) {
     }
     case 0x10: playing = NULL; break;                    /* stop music */
     case 0x13: play_sample(); break;
-    case 0x14: if (a1 < VOICES) voices[a1].active = 0; break;
+    case 0x14: if (a1 < VOICES) stop_voice(a1); break;
     case 0x15: if (a1 < VOICES) voices[a1].vol = a2 > 127 ? 127 : a2; break;
     case 0x16: if (a1 < VOICES) voices[a1].pan = (int16_t)a2; break;
     case 0x18: if (a1 < VOICES && RD32(B + 4)) voices[a1].step = rate_step(RD32(B + 4)); break;

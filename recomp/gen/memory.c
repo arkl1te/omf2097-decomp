@@ -5,8 +5,8 @@
 #include "funcs.h"
 #include "symbols.h"
 
-/* f_06a300 @ 0x06a300 */
-void f_06a300(void) {
+/* dpmi_largest_free_block_abi @ 0x06a300 */
+void guest_dpmi_largest_free_block(void) {
   FN_ENTER(0x6a300u);
   ICOUNT(26);
   PUSH32(EBX);                                                  // 06a300
@@ -20,16 +20,16 @@ void f_06a300(void) {
   EDX = 0;                                                      // 06a317
   ECX = ESP + 0x1c;                                             // 06a319
   CALL(w_memset, 0x6a322);                                      // 06a31d
-  EAX = 0x91eb8;                                                // 06a322
+  EAX = g_dpmi_free_info;                                       // 06a322
   EDX = (uint16_t)cpu.ds;                                       // 06a327
-  EBX = 0x91eb8;                                                // 06a329
+  EBX = g_dpmi_free_info;                                       // 06a329
   EAX = 0x31;                                                   // 06a32e
   S16(ESP + 0x1c) = DX;                                         // 06a333
   S32(ESP + 0x14) = EBX;                                        // 06a338
   EBX = ESP;                                                    // 06a33c
   EDX = ESP;                                                    // 06a33e
   CALL(w_int386x, 0x6a345);                                     // 06a340
-  EAX = M32(0x91eb8);                                           // 06a345
+  EAX = M32(g_dpmi_free_info);                                  // 06a345
   { uint32_t a = ESP, b = 0x28; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 06a34a
   EDX = POP32();                                                // 06a34d
   ECX = POP32();                                                // 06a34e
@@ -37,8 +37,8 @@ void f_06a300(void) {
   RET();                                                        // 06a350
 }
 
-/* f_06a354 @ 0x06a354 */
-void f_06a354(void) {
+/* mem_alloc_abi @ 0x06a354: malloc, fatal when out of memory */
+void guest_mem_alloc(void) {
   FN_ENTER(0x6a354u);
   ICOUNT(8);
   PUSH32(EBX);                                                  // 06a354
@@ -56,7 +56,7 @@ void f_06a354(void) {
   EBX = 0x81224;                                                // 06a368 "memory.cpp"
   EDX = 0x59;                                                   // 06a36d
   EAX = 0xa7;                                                   // 06a372
-  CALL(f_039518, 0x6a37c);                                      // 06a377
+  CALL(fatal_message_abi, 0x6a37c);                             // 06a377
 L_06a37c:
   ICOUNT(5);
   EAX = ECX;                                                    // 06a37c

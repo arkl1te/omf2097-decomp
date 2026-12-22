@@ -4,10 +4,14 @@
 For every guest function listed in a coverage file (OMF_COVERAGE output of an OMF_TRACE build),
 snapshot one call during a scripted headless session and replay it with difftest.py.
 
-Usage: regress.py omf_binary game_dir coverage.txt out_dir [--keys KEYS] [--ms N] [--jobs N] [--only ADDR,...]
+Usage: regress.py omf_binary game_dir COVERAGE out_dir [--keys KEYS] [--ms N] [--jobs N] [--only ADDR,...]
+
+COVERAGE is a coverage file (used with --keys/--ms) or a directory written by coverage.py, in which
+case each function is tested in the shortest scenario from scenarios.json that calls it.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -17,18 +21,37 @@ DEFAULT_KEYS = ('3000:ESC,5000:ESC,6000:UP,6500:UP,7000:UP,7500:UP,8000:UP,8500:
                 '11000:ENTER,13000:ENTER,15000:ENTER,17000:ENTER,19000:ENTER,21000:ENTER,23000:ENTER')
 
 
-def run_one(args, addr, count):
-    nth = min(count, 3)
+def run_one(args, addr, count, keys, ms):
+    """Check several calls of the function (args.nths, those it reaches); all must match."""
+    worst = None
+    for nth in sorted({min(n, count) for n in args.nths}):
+        result = run_call(args, addr, nth, keys, ms)
+        if result[1] == 'NOT-REACHED' and worst:      # call counts vary between runs
+            break
+        if result[1] != 'MATCH':
+            return result
+        worst = result
+    return worst
+
+
+def run_call(args, addr, nth, keys, ms):
     d = os.path.join(args.out, f'{addr:06x}')
     os.makedirs(d, exist_ok=True)
-    for f in os.listdir(d):
-        os.remove(os.path.join(d, f))
-    env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(args.ms), OMF_KEYS=args.keys,
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    game = os.path.join(d, 'game')                      # a private copy: runs write to the game folder
+    shutil.copytree(args.game, game)
+    env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(ms), OMF_KEYS=keys,
                OMF_SNAP=f'{addr:x}:{nth}', OMF_SNAP_DIR=d)
     env.pop('SDL_AUDIO_DRIVER', None)
-    subprocess.run([args.omf, '--dir', args.game], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=args.ms / 1000 + 60)
+    try:
+        subprocess.run([args.omf, '--dir', game], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=ms / 1000 + 60)
+    finally:
+        shutil.rmtree(game, ignore_errors=True)
     before = os.path.join(d, f'snap_{addr:06x}_before.bin')
+    if not os.path.exists(before):
+        return addr, 'NOT-REACHED', ''
     if not os.path.exists(os.path.join(d, f'snap_{addr:06x}_after.bin')):
         return addr, 'NO-RETURN', ''
     extra = list(args.difftest_args)
@@ -62,19 +85,32 @@ def main():
     ap.add_argument('--jobs', type=int, default=16)
     ap.add_argument('--only', default='')
     ap.add_argument('--difftest-args', default='', help='extra arguments for difftest.py')
+    ap.add_argument('--nths', default='3', help='which calls of each function to check, e.g. 1,3,20,200')
     args = ap.parse_args()
     args.omf, args.game, args.out = map(os.path.abspath, (args.omf, args.game, args.out))
     args.difftest_args = args.difftest_args.split()
+    args.nths = [int(x) for x in args.nths.split(',')]
     args.replaced = {}
     rp = os.path.join(HERE, '..', '..', 'recomp', 'gen', 'replaced.txt')
     if os.path.exists(rp):
         for line in open(rp):
             a, bits = line.split()
             args.replaced[int(a, 16)] = int(bits)
-    funcs = []
-    for line in open(args.coverage):
-        a, c = line.split()
-        funcs.append((int(a, 16), int(c)))
+    funcs = {}
+    if os.path.isdir(args.coverage):
+        import json
+        scen = json.load(open(os.path.join(HERE, 'scenarios.json')))
+        for name, sc in sorted(((k, v) for k, v in scen.items() if not k.startswith('_')), key=lambda kv: -kv[1]['ms']):
+            path = os.path.join(args.coverage, f'coverage_{name}.txt')
+            if os.path.exists(path):
+                for line in open(path):
+                    a, c = line.split()
+                    funcs[int(a, 16)] = (int(c), sc['keys'], sc['ms'])     # shorter scenarios win
+    else:
+        for line in open(args.coverage):
+            a, c = line.split()
+            funcs[int(a, 16)] = (int(c), args.keys, args.ms)
+    funcs = [(a,) + v for a, v in sorted(funcs.items())]
     if args.only:
         keep = {int(x, 16) for x in args.only.split(',')}
         funcs = [f for f in funcs if f[0] in keep]

@@ -107,9 +107,9 @@ def main():
             off += 96
             writes = []
             for _ in range(rec[15]):
-                wa, wl = struct.unpack_from('<II', d, off)
-                writes.append((wa, d[off + 8:off + 8 + wl]))
-                off += 8 + wl
+                wa, wl, reg = struct.unpack_from('<III', d, off)
+                writes.append((wa, reg, d[off + 12:off + 12 + wl]))
+                off += 12 + wl
             events.append(('int', rec, writes, pre))
     except FileNotFoundError:
         pass
@@ -117,6 +117,9 @@ def main():
 
     def diverged(what):
         stop['int'] = (what, uc.reg_read(R.UC_X86_REG_EIP))
+        esp = uc.reg_read(R.UC_X86_REG_ESP)
+        words = struct.unpack('<16I', bytes(uc.mem_read(esp, 64)))
+        print('  reference stack:', ' '.join(f'{w:x}' for w in words if 0x10000 <= w < 0x80000))
         print(f'event sequence diverged at {uc.reg_read(R.UC_X86_REG_EIP):#x}: reference {what}, '
               f'recorded {events[0][:2] if events else "nothing"}')
         uc.emu_stop()
@@ -135,6 +138,8 @@ def main():
             diverged(f'int {intno:#x}')
             return
         _, rec, writes, pre = events.pop(0)
+        pre_ref = [uc.reg_read(r) for r in (R.UC_X86_REG_EAX, R.UC_X86_REG_ECX, R.UC_X86_REG_EDX, R.UC_X86_REG_EBX,
+                                            R.UC_X86_REG_ESP, R.UC_X86_REG_EBP, R.UC_X86_REG_ESI, R.UC_X86_REG_EDI)]
         # Apply only what the service changed: the caller's other registers may legitimately differ.
         for r, v, p in zip([R.UC_X86_REG_EAX, R.UC_X86_REG_ECX, R.UC_X86_REG_EDX, R.UC_X86_REG_EBX,
                             R.UC_X86_REG_ESP, R.UC_X86_REG_EBP, R.UC_X86_REG_ESI, R.UC_X86_REG_EDI], rec[2:10], pre):
@@ -144,7 +149,11 @@ def main():
         uc.reg_write(R.UC_X86_REG_EFLAGS, (fl & ~0x8C1) | (rec[10] & 0x8C1))     # CF ZF SF OF from the service
         for reg, sel in zip([R.UC_X86_REG_ES, R.UC_X86_REG_DS, R.UC_X86_REG_FS, R.UC_X86_REG_GS], rec[11:15]):
             uc.reg_write(reg, sel)
-        for wa, wb in writes:
+        regs_before = [R.UC_X86_REG_EAX, R.UC_X86_REG_ECX, R.UC_X86_REG_EDX, R.UC_X86_REG_EBX,
+                       R.UC_X86_REG_ESP, R.UC_X86_REG_EBP, R.UC_X86_REG_ESI, R.UC_X86_REG_EDI]
+        for wa, reg, wb in writes:
+            if reg < 8:     # the buffer the reference passed in that register
+                wa = (wa - pre[reg] + pre_ref[reg]) & 0xFFFFFFFF
             uc.mem_write(wa, wb)
 
     # Stop at the return address only once the call has really returned (it can be reached
@@ -172,6 +181,8 @@ def main():
         if abi and name == 'eax':
             mask = (1 << ret_bits) - 1
             ref, ours = ref & mask, ours & mask
+        elif abi and ref != before['regs'][REGS.index(name)]:
+            continue        # the original does not preserve this register: callers cannot rely on it
         if ref != ours:
             print(f'  {name}: reference {ref:08x}  recompiled {ours:08x}')
             bad += 1

@@ -54,6 +54,8 @@ void masi_hle_call(uint8_t fn);
 void io_init(void);
 uint64_t now_ns(void);
 void kbd_push_scancode(uint8_t sc);
+void kbd_key(int code, int down);
+void kbd_set_typematic(unsigned delay_ms, unsigned period_ms);
 void idle_until_next_tick(void);
 void vga_set_mode(int mode);
 int vga_mode(void);

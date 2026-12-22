@@ -61,7 +61,7 @@ void f_063a90(void) {
   EAX += EBX;                                                   // 063b2f
   EDX = 0x3cdd67c9;                                             // 063b31
   CALL(f_06b5da, 0x63b3b);                                      // 063b36
-  CALL(f_06b6f1, 0x63b40);                                      // 063b3b
+  CALL(w_float_mul, 0x63b40);                                   // 063b3b
   EBX = 0xa3d70a4;                                              // 063b40
   CALL(f_06b478, 0x63b4a);                                      // 063b45
   CALL(f_06ae22, 0x63b4f);                                      // 063b4a
@@ -80,7 +80,7 @@ void f_063a90(void) {
   ECX = EBP;                                                    // 063b6e
   CALL(f_06afd9, 0x63b75);                                      // 063b70
   ECX = EAX;                                                    // 063b75
-  EAX = M32(0x84978);                                           // 063b77
+  EAX = M32(g_pilot1);                                          // 063b77
   EBX = EDX;                                                    // 063b7c
   EDX = M32(EAX + 0x108);                                       // 063b7e
   EAX = M32(EAX + 0x106);                                       // 063b84
@@ -89,15 +89,15 @@ void f_063a90(void) {
   EDX -= EAX;                                                   // 063b90
   EAX = EDX;                                                    // 063b92
   EDX = 0x3f0ccccd;                                             // 063b94
-  CALL(f_06b605, 0x63b9e);                                      // 063b99
-  CALL(f_06b6f1, 0x63ba3);                                      // 063b9e
+  CALL(w_int_to_float, 0x63b9e);                                // 063b99
+  CALL(w_float_mul, 0x63ba3);                                   // 063b9e
   EBP = EAX;                                                    // 063ba3
   EDX = EBX;                                                    // 063ba5
   EAX = ECX;                                                    // 063ba7
   CALL(f_06b42c, 0x63bae);                                      // 063ba9
   EDX = EAX;                                                    // 063bae
   EAX = EBP;                                                    // 063bb0
-  CALL(f_06b6f1, 0x63bb7);                                      // 063bb2
+  CALL(w_float_mul, 0x63bb7);                                   // 063bb2
   CALL(f_06b882, 0x63bbc);                                      // 063bb7
   { uint32_t a = ESP, b = 0x2c; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 063bbc
   EBP = POP32();                                                // 063bbf
@@ -121,7 +121,7 @@ void f_063bc8(void) {
   PUSH32(EBP);                                                  // 063bcd
   ESP -= 0x3c;                                                  // 063bce
   EAX = 0xc9;                                                   // 063bd1
-  CALL(lang_string, 0x63bdb);                                   // 063bd6
+  CALL(lang_string_abi, 0x63bdb);                               // 063bd6
   EDI = EAX;                                                    // 063bdb
   EDX = 0;                                                      // 063bdd
   ECX = 0;                                                      // 063bdf
@@ -133,7 +133,7 @@ void f_063bc8(void) {
   AH = 0;                                                       // 063be9
   S32(ESP + 0x34) = EDX;                                        // 063beb
   S8(ESP + 0x38) = AH;                                          // 063bef
-  EAX = M32(0x84978);                                           // 063bf3
+  EAX = M32(g_pilot1);                                          // 063bf3
   S16(ESP + 0x28) = DX;                                         // 063bf8
   M16(0x847ca) = DX;                                            // 063bfd
   EDX = M32(EAX + 0x28);                                        // 063c04
@@ -153,14 +153,14 @@ L_063c15:
   EAX = EDX;                                                    // 063c2f
   EDX = (int32_t)EDX >> 31;                                     // 063c31
   op_idiv32(EBX, 0x63c34);                                      // 063c34
-  EDX = M32(0x84978);                                           // 063c36
+  EDX = M32(g_pilot1);                                          // 063c36
   EDX = M32(EDX + 0x104);                                       // 063c3c
   EDX -= EAX;                                                   // 063c42
   EAX = EDX - 0x1f4;                                            // 063c44
   S32(ESP + 0x10) = EAX;                                        // 063c4a
-  EAX = 0x8bb5c;                                                // 063c4e
-  CALL(f_05f2c4, 0x63c58);                                      // 063c53
-  EBX = M32(0x84978);                                           // 063c58
+  EAX = g_screen;                                               // 063c4e
+  CALL(palette_fade_out_abi, 0x63c58);                          // 063c53
+  EBX = M32(g_pilot1);                                          // 063c58
   EAX = M32(EBX + 0x106);                                       // 063c5e
   EAX = (int32_t)EAX >> 16;                                     // 063c64
   EDX = EAX * 4;                                                // 063c67
@@ -173,7 +173,7 @@ L_063c15:
   EAX = EDX;                                                    // 063c81
   EDX = (int32_t)EDX >> 31;                                     // 063c83
   op_idiv32(EBX, 0x63c86);                                      // 063c86
-  EBX = M32(0x8e614);                                           // 063c88
+  EBX = M32(g_buttons);                                         // 063c88
   ECX = EAX;                                                    // 063c8e
   { uint32_t a = EBX, b = EBX; uint32_t r = (uint32_t)(a & b); cpu.zf = (r == 0);  }  // 063c90
   if (cpu.zf) goto L_063ca4;                                    // 063c92
@@ -182,7 +182,7 @@ L_063c15:
   if (cpu.zf) goto L_063ca4;                                    // 063c96
   ICOUNT(3);
   EDX = 0;                                                      // 063c98
-  CALL(f_028138, 0x63c9f);                                      // 063c9a
+  CALL(backdrop_free_abi, 0x63c9f);                             // 063c9a
   CALL(w_operator_delete, 0x63ca4);                             // 063c9f
 L_063ca4:
   ICOUNT(4);
@@ -190,77 +190,77 @@ L_063ca4:
   CALL(w_operator_new, 0x63cae);                                // 063ca9
   if (EAX == 0) goto L_063cb7;                                  // 063cb0
   ICOUNT(1);
-  CALL(f_028024, 0x63cb7);                                      // 063cb2
+  CALL(backdrop_init_abi, 0x63cb7);                             // 063cb2
 L_063cb7:
   ICOUNT(3);
-  M32(0x8e614) = EAX;                                           // 063cb7
+  M32(g_buttons) = EAX;                                         // 063cb7
   if (EAX != 0) goto L_063cd4;                                  // 063cbe
   ICOUNT(4);
   EBX = 0x80fa8;                                                // 063cc0 "shop.cpp"
   EDX = 0x6c;                                                   // 063cc5
   EAX = 0xa7;                                                   // 063cca
-  CALL(f_039518, 0x63cd4);                                      // 063ccf
+  CALL(fatal_message_abi, 0x63cd4);                             // 063ccf
 L_063cd4:
   ICOUNT(32);
   EBX = 0x4830;                                                 // 063cd4
-  EAX = M32(0x8e4d4);                                           // 063cd9
+  EAX = M32(g_anim_table);                                      // 063cd9
   EDX = 0;                                                      // 063cde
   EAX += 0xc;                                                   // 063ce0
   CALL(w_memset, 0x63ce8);                                      // 063ce3
   EDX = 0x80fb1;                                                // 063ce8 "vs.bk"
-  EAX = M32(0x8e614);                                           // 063ced
+  EAX = M32(g_buttons);                                         // 063ced
   CALL(f_0281b0, 0x63cf7);                                      // 063cf2
-  EDX = M32(0x8e4d4);                                           // 063cf7
-  EAX = M32(0x8e614);                                           // 063cfd
+  EDX = M32(g_anim_table);                                      // 063cf7
+  EAX = M32(g_buttons);                                         // 063cfd
   CALL(f_021930, 0x63d07);                                      // 063d02
-  EAX = M32(0x8e4d4);                                           // 063d07
+  EAX = M32(g_anim_table);                                      // 063d07
   EDX = 0;                                                      // 063d0c
   CALL(f_05d0a0, 0x63d13);                                      // 063d0e
-  EAX = M32(0x84978);                                           // 063d13
+  EAX = M32(g_pilot1);                                          // 063d13
   AX = M16(EAX + 0x1a);                                         // 063d18
   AX = (int16_t)AX >> 8;                                        // 063d1c
   EAX = (int16_t)AX;                                            // 063d20
   EDI = 0;                                                      // 063d21
   EDX = EAX;                                                    // 063d23
-  EAX = M32(0x8e614);                                           // 063d25
+  EAX = M32(g_buttons);                                         // 063d25
   EDX <<= 4;                                                    // 063d2a
   EAX += 0xb70;                                                 // 063d2d
   EBX = 0;                                                      // 063d32
   EAX += EDX;                                                   // 063d34
   EDX = 0xa0;                                                   // 063d36
-  M16(0x8e494) = DI;                                            // 063d3b
-  CALL(f_05aa3c, 0x63d47);                                      // 063d42
+  M16(g_draw_flags) = DI;                                       // 063d3b
+  CALL(sprite_draw, 0x63d47);                                   // 063d42
   EAX = (int16_t)CX;                                            // 063d47
-  M16(0x8e494) = DI;                                            // 063d4a
+  M16(g_draw_flags) = DI;                                       // 063d4a
   if ((int32_t)EAX < 0) goto L_063d68;                          // 063d53
   ICOUNT(5);
-  EDX = M32(0x8497c);                                           // 063d55
+  EDX = M32(g_pilot2);                                          // 063d55
   EDX = M32(EDX + 0x106);                                       // 063d5b
   EDX = (int32_t)EDX >> 16;                                     // 063d61
   if ((int32_t)EDX < 0) goto L_063dc6;                          // 063d66
 L_063d68:
   ICOUNT(5);
-  EAX = M32(0x84978);                                           // 063d68
+  EAX = M32(g_pilot1);                                          // 063d68
   EAX = M32(EAX + 0x106);                                       // 063d6d
   EAX = (int32_t)EAX >> 16;                                     // 063d73
   if ((int32_t)EAX < 0) goto L_063d9c;                          // 063d78
   ICOUNT(9);
   EAX = 0x24d;                                                  // 063d7a
-  CALL(lang_string, 0x63d84);                                   // 063d7f
+  CALL(lang_string_abi, 0x63d84);                               // 063d7f
   PUSH32(EAX);                                                  // 063d84
   PUSH32(g_message_buffer);                                     // 063d85
   ECX = 0;                                                      // 063d8a
   CALL(w_sprintf, 0x63d91);                                     // 063d8c
   ESP += 8;                                                     // 063d91
-  M32(0x87250) = ECX;                                           // 063d94
+  M32(g_menu_strings + 560) = ECX;                              // 063d94
   goto L_063dbf;                                                // 063d9a
 L_063d9c:
   ICOUNT(9);
   EAX = 5;                                                      // 063d9c
-  CALL(f_05e2b0, 0x63da6);                                      // 063da1
+  CALL(random_below_abi, 0x63da6);                              // 063da1
   EAX += 0x24e;                                                 // 063da6
   EAX = (int16_t)AX;                                            // 063dab
-  CALL(lang_string, 0x63db1);                                   // 063dac
+  CALL(lang_string_abi, 0x63db1);                               // 063dac
   PUSH32(EAX);                                                  // 063db1
   PUSH32(g_message_buffer);                                     // 063db2
   CALL(w_sprintf, 0x63dbc);                                     // 063db7
@@ -274,10 +274,10 @@ L_063dc6:
   if ((int32_t)EAX >= 30) goto L_063df2;                        // 063dc9
   ICOUNT(11);
   EAX = 3;                                                      // 063dcb
-  CALL(f_05e2b0, 0x63dd5);                                      // 063dd0
+  CALL(random_below_abi, 0x63dd5);                              // 063dd0
   EAX += 0x253;                                                 // 063dd5
   EAX = (int16_t)AX;                                            // 063dda
-  CALL(lang_string, 0x63de0);                                   // 063ddb
+  CALL(lang_string_abi, 0x63de0);                               // 063ddb
   PUSH32(EAX);                                                  // 063de0
   PUSH32(g_message_buffer);                                     // 063de1
   CALL(w_sprintf, 0x63deb);                                     // 063de6
@@ -289,10 +289,10 @@ L_063df2:
   if ((int32_t)EAX >= 70) goto L_063e1e;                        // 063df5
   ICOUNT(11);
   EAX = 3;                                                      // 063df7
-  CALL(f_05e2b0, 0x63e01);                                      // 063dfc
+  CALL(random_below_abi, 0x63e01);                              // 063dfc
   EAX += 0x256;                                                 // 063e01
   EAX = (int16_t)AX;                                            // 063e06
-  CALL(lang_string, 0x63e0c);                                   // 063e07
+  CALL(lang_string_abi, 0x63e0c);                               // 063e07
   PUSH32(EAX);                                                  // 063e0c
   PUSH32(g_message_buffer);                                     // 063e0d
   CALL(w_sprintf, 0x63e17);                                     // 063e12
@@ -302,10 +302,10 @@ L_063df2:
 L_063e1e:
   ICOUNT(10);
   EAX = 3;                                                      // 063e1e
-  CALL(f_05e2b0, 0x63e28);                                      // 063e23
+  CALL(random_below_abi, 0x63e28);                              // 063e23
   EAX += 0x259;                                                 // 063e28
   EAX = (int16_t)AX;                                            // 063e2d
-  CALL(lang_string, 0x63e33);                                   // 063e2e
+  CALL(lang_string_abi, 0x63e33);                               // 063e2e
   PUSH32(EAX);                                                  // 063e33
   PUSH32(g_message_buffer);                                     // 063e34
   CALL(w_sprintf, 0x63e3e);                                     // 063e39
@@ -313,11 +313,11 @@ L_063e1e:
   ESP += 8;                                                     // 063e40
 L_063e43:
   ICOUNT(3);
-  EDX = M32(0x84978);                                           // 063e43
+  EDX = M32(g_pilot1);                                          // 063e43
   if ((M8(EDX + 0xb2) & 1) == 0) goto L_063e6c;                 // 063e50
   ICOUNT(7);
   EAX = 0x24c;                                                  // 063e52
-  CALL(lang_string, 0x63e5c);                                   // 063e57
+  CALL(lang_string_abi, 0x63e5c);                               // 063e57
   PUSH32(EAX);                                                  // 063e5c
   PUSH32(g_message_buffer);                                     // 063e5d
   CALL(w_sprintf, 0x63e67);                                     // 063e62
@@ -325,19 +325,19 @@ L_063e43:
   ESP += 8;                                                     // 063e69
 L_063e6c:
   ICOUNT(56);
-  EDX = M32(0x8e614);                                           // 063e6c
+  EDX = M32(g_buttons);                                         // 063e6c
   M8(EDX + 0x770) |= 1;                                         // 063e72
   M16(EDX + 0x57e) += 0x96;                                     // 063e79
   EDX = M32(EDX + 0x718);                                       // 063e82
   CL = M8(EDX + 2);                                             // 063e88
   CL += AL;                                                     // 063e8b
-  EAX = M32(0x84978);                                           // 063e8d
+  EAX = M32(g_pilot1);                                          // 063e8d
   M8(EDX + 2) = CL;                                             // 063e92
   CALL(f_063a90, 0x63e9a);                                      // 063e95
   S32(ESP + 0x14) = EAX;                                        // 063e9a
-  EAX = M32(0x8497c);                                           // 063e9e
+  EAX = M32(g_pilot2);                                          // 063e9e
   CALL(f_03c764, 0x63ea8);                                      // 063ea3
-  EAX = M32(0x84978);                                           // 063ea8
+  EAX = M32(g_pilot1);                                          // 063ea8
   S32(ESP + 0x20) = EAX;                                        // 063ead
   AX = M16(EAX + 0x1a);                                         // 063eb1
   AH = 0;                                                       // 063eb5
@@ -381,7 +381,7 @@ L_063e6c:
   S32(ESP + 0x24) = EDX;                                        // 063f41
   if ((int32_t)EAX < 0) goto L_06403e;                          // 063f47
   ICOUNT(29);
-  EBX = M32(0x8497c);                                           // 063f4d
+  EBX = M32(g_pilot2);                                          // 063f4d
   EDX = M32(EBX + 0x104);                                       // 063f53
   EDX += M32(EBX + 0x28);                                       // 063f59
   EDI = 0x2d;                                                   // 063f5c
@@ -414,7 +414,7 @@ L_063e6c:
   EAX = M32(EAX * 2 + 0x82394);                                 // 063fbd
   EAX = (int32_t)EAX >> 16;                                     // 063fc4
   EDX = S32(ESP + 0x20);                                        // 063fc7
-  CALL(f_06b605, 0x63fd0);                                      // 063fcb
+  CALL(w_int_to_float, 0x63fd0);                                // 063fcb
   EDX = M32(EDX + 0x68);                                        // 063fd0
   goto L_063fe1;                                                // 063fd3
 L_063fd5:
@@ -424,12 +424,12 @@ L_063fd5:
   EAX = M32(EAX + 0x68);                                        // 063fde
 L_063fe1:
   ICOUNT(21);
-  CALL(f_06b6f1, 0x63fe6);                                      // 063fe1
+  CALL(w_float_mul, 0x63fe6);                                   // 063fe1
   EDX = EAX;                                                    // 063fe6
   EAX = S32(ESP + 0xc);                                         // 063fe8
-  CALL(f_06b605, 0x63ff1);                                      // 063fec
+  CALL(w_int_to_float, 0x63ff1);                                // 063fec
   CALL(f_06b620, 0x63ff6);                                      // 063ff1
-  CALL(f_06b878, 0x63ffb);                                      // 063ff6
+  CALL(w_float_to_int, 0x63ffb);                                // 063ff6
   S32(ESP + 0xc) = EAX;                                         // 063ffb
   EAX = S32(ESP + 0xc);                                         // 063fff
   EBX = 0x66666666;                                             // 064003
@@ -437,12 +437,12 @@ L_063fe1:
   CALL(f_06addc, 0x64012);                                      // 06400d
   CALL(f_06afd9, 0x64017);                                      // 064012
   CALL(f_06b4d6, 0x6401c);                                      // 064017
-  EDX = M32(0x84978);                                           // 06401c
+  EDX = M32(g_pilot1);                                          // 06401c
   S32(ESP + 0xc) = EAX;                                         // 064022
-  CALL(f_06b605, 0x6402b);                                      // 064026
+  CALL(w_int_to_float, 0x6402b);                                // 064026
   EDX = M32(EDX + 0x6c);                                        // 06402b
-  CALL(f_06b6f1, 0x64033);                                      // 06402e
-  CALL(f_06b878, 0x64038);                                      // 064033
+  CALL(w_float_mul, 0x64033);                                   // 06402e
+  CALL(w_float_to_int, 0x64038);                                // 064033
   S32(ESP + 0xc) = EAX;                                         // 064038
   goto L_064044;                                                // 06403c
 L_06403e:
@@ -451,23 +451,23 @@ L_06403e:
   S32(ESP + 0xc) = EDI;                                         // 064040
 L_064044:
   ICOUNT(13);
-  EAX = M32(0x87250);                                           // 064044
+  EAX = M32(g_menu_strings + 560);                              // 064044
   EDX = EAX;                                                    // 064049
   EBX = 0x3e8;                                                  // 06404b
   EDX = (int32_t)EDX >> 31;                                     // 064050
   op_idiv32(EBX, 0x64053);                                      // 064053
   S32(ESP + 8) = EAX;                                           // 064055
-  EAX = M32(0x8497c);                                           // 064059
+  EAX = M32(g_pilot2);                                          // 064059
   EAX = M32(EAX + 0x106);                                       // 06405e
   ECX = 0;                                                      // 064064
   EAX = (int32_t)EAX >> 16;                                     // 064066
-  M32(0x87250) = ECX;                                           // 064069
+  M32(g_menu_strings + 560) = ECX;                              // 064069
   if ((int32_t)EAX < 0) goto L_064077;                          // 064071
   ICOUNT(1);
   S32(ESP + 0xc) = ECX;                                         // 064073
 L_064077:
   ICOUNT(11);
-  EAX = M32(0x84978);                                           // 064077
+  EAX = M32(g_pilot1);                                          // 064077
   EDX = S32(ESP + 0x14);                                        // 06407c
   EBP = M32(EAX + 0x28);                                        // 064080
   EBP -= EDX;                                                   // 064083
@@ -493,11 +493,11 @@ L_064077:
   if (S8(ESP + 0x38) == 0) goto L_06412e;                       // 0640df
   ICOUNT(19);
   EAX = 0x25d;                                                  // 0640e1
-  CALL(lang_string, 0x640eb);                                   // 0640e6
+  CALL(lang_string_abi, 0x640eb);                               // 0640e6
   PUSH32(EAX);                                                  // 0640eb
   PUSH32(g_message_buffer);                                     // 0640ec
   CALL(w_sprintf, 0x640f6);                                     // 0640f1
-  EAX = M32(0x84978);                                           // 0640f6
+  EAX = M32(g_pilot1);                                          // 0640f6
   EAX += 0x2f;                                                  // 0640fb
   EBX = 0xd;                                                    // 0640fe
   ESP += 8;                                                     // 064103
@@ -506,7 +506,7 @@ L_064077:
   M8(EAX - 0x15) = 0;                                           // 06410f
   CALL(w_memset, 0x64118);                                      // 064113
   EBX = 0x1f;                                                   // 064118
-  EAX = M32(0x84978);                                           // 06411d
+  EAX = M32(g_pilot1);                                          // 06411d
   EDX = 0;                                                      // 064122
   EAX += 0x3c;                                                  // 064124
   CALL(w_memset, 0x6412c);                                      // 064127
@@ -514,7 +514,7 @@ L_064077:
 L_06412e:
   ICOUNT(7);
   EAX = 0x25c;                                                  // 06412e
-  CALL(lang_string, 0x64138);                                   // 064133
+  CALL(lang_string_abi, 0x64138);                               // 064133
   PUSH32(EAX);                                                  // 064138
   PUSH32(g_message_buffer);                                     // 064139
   CALL(w_sprintf, 0x64143);                                     // 06413e
@@ -522,15 +522,15 @@ L_06412e:
   goto L_06417e;                                                // 064146
 L_064148:
   ICOUNT(13);
-  EAX = M32(0x84978);                                           // 064148
+  EAX = M32(g_pilot1);                                          // 064148
   CALL(f_03cbb0, 0x64152);                                      // 06414d
   PUSH32(EAX);                                                  // 064152
   EAX = 0x25e;                                                  // 064153
-  CALL(lang_string, 0x6415d);                                   // 064158
+  CALL(lang_string_abi, 0x6415d);                               // 064158
   PUSH32(EAX);                                                  // 06415d
   PUSH32(g_message_buffer);                                     // 06415e
   CALL(w_sprintf, 0x64168);                                     // 064163
-  EAX = M32(0x84978);                                           // 064168
+  EAX = M32(g_pilot1);                                          // 064168
   EBP = M32(EAX + 0x28);                                        // 06416d
   ESP += 0xc;                                                   // 064170
   if ((int32_t)EBP >= 0) goto L_06417e;                         // 064175
@@ -545,7 +545,7 @@ L_06417e:
   ECX = g_message_buffer;                                       // 064186
   PUSH32(0xff);                                                 // 06418b
   EBX = 0xaf;                                                   // 064190
-  EAX = M32(0x8e610);                                           // 064195
+  EAX = M32(g_font);                                            // 064195
   PUSH32(0xcf);                                                 // 06419a
   EDX = 0xa0;                                                   // 06419f
   M16(EAX + 0x16) = 0x80;                                       // 0641a4
@@ -566,7 +566,7 @@ L_06417e:
   PUSH32(0xcf);                                                 // 0641d7
   EDX = 0xc3;                                                   // 0641dc
   EBX -= EAX;                                                   // 0641e1
-  EAX = M32(0x8e610);                                           // 0641e3
+  EAX = M32(g_font);                                            // 0641e3
   EBX = (int16_t)BX;                                            // 0641e8
   EDI = 0;                                                      // 0641eb
   CALL(f_034f24, 0x641f2);                                      // 0641ed
@@ -574,21 +574,21 @@ L_06417e:
 L_0641f4:
   ICOUNT(22);
   EAX = 3;                                                      // 0641f4
-  CALL(f_05e2b0, 0x641fe);                                      // 0641f9
+  CALL(random_below_abi, 0x641fe);                              // 0641f9
   PUSH32(0x1e678);                                              // 0641fe &f_01e678
-  M16(0x8e494) = AX;                                            // 064203
+  M16(g_draw_flags) = AX;                                       // 064203
   EAX = 0x8c;                                                   // 064209
-  CALL(f_05e2b0, 0x64213);                                      // 06420e
+  CALL(random_below_abi, 0x64213);                              // 06420e
   EBX = EAX;                                                    // 064213
   EAX = 0xa0;                                                   // 064215
-  CALL(f_05e2b0, 0x6421f);                                      // 06421a
+  CALL(random_below_abi, 0x6421f);                              // 06421a
   EDX = EAX;                                                    // 06421f
-  EAX = M32(0x8e614);                                           // 064221
+  EAX = M32(g_buttons);                                         // 064221
   AL = M8(EAX + 0x134e);                                        // 064226
   EAX &= 0xff;                                                  // 06422c
-  CALL(f_05e2b0, 0x64236);                                      // 064231
+  CALL(random_below_abi, 0x64236);                              // 064231
   ECX = EAX;                                                    // 064236
-  EAX = M32(0x8e614);                                           // 064238
+  EAX = M32(g_buttons);                                         // 064238
   ECX <<= 4;                                                    // 06423d
   EAX += 0x1350;                                                // 064240
   EAX += ECX;                                                   // 064245
@@ -597,7 +597,7 @@ L_0641f4:
   CALL(f_05e0d8, 0x6424f);                                      // 06424a
 L_06424f:
   ICOUNT(14);
-  EAX = M32(0x84978);                                           // 06424f
+  EAX = M32(g_pilot1);                                          // 06424f
   EBX = M32(EAX + 0x108);                                       // 064254
   EAX = M32(EAX + 0x106);                                       // 06425a
   EBX = (int32_t)EBX >> 16;                                     // 064260
@@ -620,8 +620,8 @@ L_06424f:
   PUSH32(0xa7);                                                 // 064294
   EBX = 0xd;                                                    // 064299
   EDX = 0x9c;                                                   // 06429e
-  CALL(lang_string, 0x642a8);                                   // 0642a3
-  EDI = M32(0x8e610);                                           // 0642a8
+  CALL(lang_string_abi, 0x642a8);                               // 0642a3
+  EDI = M32(g_font);                                            // 0642a8
   ECX = EAX;                                                    // 0642ae
   EAX = EDI;                                                    // 0642b0
   CALL(f_035258, 0x642b7);                                      // 0642b2
@@ -634,7 +634,7 @@ L_06424f:
   EAX = 0x25f;                                                  // 0642c6
   PUSH32(0xa7);                                                 // 0642cb
   EDX = (int16_t)DX;                                            // 0642d0
-  CALL(lang_string, 0x642d8);                                   // 0642d3
+  CALL(lang_string_abi, 0x642d8);                               // 0642d3
   ECX = EAX;                                                    // 0642d8
   EAX = EDX;                                                    // 0642da
   EDX = (int32_t)EDX >> 31;                                     // 0642dc
@@ -645,7 +645,7 @@ L_06424f:
   EAX = EDX - 3;                                                // 0642ea
   EDX = 0xf0;                                                   // 0642ed
   EBX = (int16_t)AX;                                            // 0642f2
-  EAX = M32(0x8e610);                                           // 0642f5
+  EAX = M32(g_font);                                            // 0642f5
   CALL(f_034f24, 0x642ff);                                      // 0642fa
   PUSH32(0xff);                                                 // 0642ff
   EAX = S32(ESP + 0x2c);                                        // 064304
@@ -655,18 +655,18 @@ L_06424f:
   S16(ESP + 0x30) = AX;                                         // 064317
   EAX = 0x262;                                                  // 06431c
   EBP = S32(ESP + 0x2e);                                        // 064321
-  CALL(lang_string, 0x6432a);                                   // 064325
-  EDI = M32(0x8e610);                                           // 06432a
+  CALL(lang_string_abi, 0x6432a);                               // 064325
+  EDI = M32(g_font);                                            // 06432a
   EBP = (int32_t)EBP >> 16;                                     // 064330
   EDX = EAX;                                                    // 064333
   EBP += 0xd;                                                   // 064335
   EAX = EDI;                                                    // 064338
   ECX = EBP;                                                    // 06433a
-  CALL(f_03474c, 0x64341);                                      // 06433c
+  CALL(font_draw_text_abi, 0x64341);                            // 06433c
   PUSH32(0xff);                                                 // 064341
   PUSH32(0xa7);                                                 // 064346
   EAX = 0x262;                                                  // 06434b
-  CALL(lang_string, 0x64355);                                   // 064350
+  CALL(lang_string_abi, 0x64355);                               // 064350
   EDI = EAX;                                                    // 064355
   ECX = 0;                                                      // 064357
   ECX--;                                                        // 064359
@@ -681,10 +681,10 @@ L_06424f:
   EAX = S32(ESP + 0x14);                                        // 064372
   ECX = EBP;                                                    // 064376
   CALL(f_0557e8, 0x6437d);                                      // 064378
-  EDI = M32(0x8e610);                                           // 06437d
+  EDI = M32(g_font);                                            // 06437d
   EDX = EAX;                                                    // 064383
   EAX = EDI;                                                    // 064385
-  CALL(f_03474c, 0x6438c);                                      // 064387
+  CALL(font_draw_text_abi, 0x6438c);                            // 064387
   PUSH32(0xff);                                                 // 06438c
   EDX = S32(ESP + 0x2c);                                        // 064391
   EAX = 0x263;                                                  // 064395
@@ -692,19 +692,19 @@ L_06424f:
   EDX += 7;                                                     // 06439f
   EBX = 0x9c;                                                   // 0643a2
   S16(ESP + 0x30) = DX;                                         // 0643a7
-  CALL(lang_string, 0x643b1);                                   // 0643ac
+  CALL(lang_string_abi, 0x643b1);                               // 0643ac
   EBP = S32(ESP + 0x2e);                                        // 0643b1
-  EDI = M32(0x8e610);                                           // 0643b5
+  EDI = M32(g_font);                                            // 0643b5
   EBP = (int32_t)EBP >> 16;                                     // 0643bb
   EDX = EAX;                                                    // 0643be
   EBP += 0xd;                                                   // 0643c0
   EAX = EDI;                                                    // 0643c3
   ECX = EBP;                                                    // 0643c5
-  CALL(f_03474c, 0x643cc);                                      // 0643c7
+  CALL(font_draw_text_abi, 0x643cc);                            // 0643c7
   PUSH32(0xff);                                                 // 0643cc
   PUSH32(0xa7);                                                 // 0643d1
   EAX = 0x263;                                                  // 0643d6
-  CALL(lang_string, 0x643e0);                                   // 0643db
+  CALL(lang_string_abi, 0x643e0);                               // 0643db
   EDI = EAX;                                                    // 0643e0
   ECX = 0;                                                      // 0643e2
   ECX--;                                                        // 0643e4
@@ -719,18 +719,18 @@ L_06424f:
   EAX = S32(ESP + 0x10);                                        // 0643fd
   ECX = EBP;                                                    // 064401
   CALL(f_0557e8, 0x64408);                                      // 064403
-  EDI = M32(0x8e610);                                           // 064408
+  EDI = M32(g_font);                                            // 064408
   EDX = EAX;                                                    // 06440e
   EAX = EDI;                                                    // 064410
-  CALL(f_03474c, 0x64417);                                      // 064412
+  CALL(font_draw_text_abi, 0x64417);                            // 064412
   PUSH32(0xff);                                                 // 064417
   EBX = S32(ESP + 0x2c);                                        // 06441c
   PUSH32(0xa3);                                                 // 064420
   EAX = 0x261;                                                  // 064425
   EBX += 9;                                                     // 06442a
-  CALL(lang_string, 0x64432);                                   // 06442d
+  CALL(lang_string_abi, 0x64432);                               // 06442d
   S16(ESP + 0x30) = BX;                                         // 064432
-  EDI = M32(0x8e610);                                           // 064437
+  EDI = M32(g_font);                                            // 064437
   EBP = S32(ESP + 0x2e);                                        // 06443d
   EDX = EAX;                                                    // 064441
   EBP = (int32_t)EBP >> 16;                                     // 064443
@@ -738,11 +738,11 @@ L_06424f:
   EBP += 0xd;                                                   // 06444b
   EAX = EDI;                                                    // 06444e
   ECX = EBP;                                                    // 064450
-  CALL(f_03474c, 0x64457);                                      // 064452
+  CALL(font_draw_text_abi, 0x64457);                            // 064452
   PUSH32(0xff);                                                 // 064457
   PUSH32(0xa7);                                                 // 06445c
   EAX = 0x261;                                                  // 064461
-  CALL(lang_string, 0x6446b);                                   // 064466
+  CALL(lang_string_abi, 0x6446b);                               // 064466
   EDI = EAX;                                                    // 06446b
   ECX = 0;                                                      // 06446d
   ECX--;                                                        // 06446f
@@ -757,10 +757,10 @@ L_06424f:
   EAX = S32(ESP + 0x1c);                                        // 064488
   ECX = EBP;                                                    // 06448c
   CALL(f_0557e8, 0x64493);                                      // 06448e
-  EDI = M32(0x8e610);                                           // 064493
+  EDI = M32(g_font);                                            // 064493
   EDX = EAX;                                                    // 064499
   EAX = EDI;                                                    // 06449b
-  CALL(f_03474c, 0x644a2);                                      // 06449d
+  CALL(font_draw_text_abi, 0x644a2);                            // 06449d
   PUSH32(0xff);                                                 // 0644a2
   ECX = S32(ESP + 0x2c);                                        // 0644a7
   EAX = 0x260;                                                  // 0644ab
@@ -768,19 +768,19 @@ L_06424f:
   ECX += 9;                                                     // 0644b5
   EBX = 0x9c;                                                   // 0644b8
   S16(ESP + 0x30) = CX;                                         // 0644bd
-  CALL(lang_string, 0x644c7);                                   // 0644c2
+  CALL(lang_string_abi, 0x644c7);                               // 0644c2
   EBP = S32(ESP + 0x2e);                                        // 0644c7
-  EDI = M32(0x8e610);                                           // 0644cb
+  EDI = M32(g_font);                                            // 0644cb
   EBP = (int32_t)EBP >> 16;                                     // 0644d1
   EDX = EAX;                                                    // 0644d4
   EBP += 0xd;                                                   // 0644d6
   EAX = EDI;                                                    // 0644d9
   ECX = EBP;                                                    // 0644db
-  CALL(f_03474c, 0x644e2);                                      // 0644dd
+  CALL(font_draw_text_abi, 0x644e2);                            // 0644dd
   PUSH32(0xff);                                                 // 0644e2
   PUSH32(0xa7);                                                 // 0644e7
   EAX = 0x260;                                                  // 0644ec
-  CALL(lang_string, 0x644f6);                                   // 0644f1
+  CALL(lang_string_abi, 0x644f6);                               // 0644f1
   EDI = EAX;                                                    // 0644f6
   ECX = 0;                                                      // 0644f8
   ECX--;                                                        // 0644fa
@@ -798,11 +798,11 @@ L_06424f:
   EAX += EDX;                                                   // 06451f
   EAX -= ECX;                                                   // 064521
   CALL(f_0557e8, 0x64528);                                      // 064523
-  EDI = M32(0x8e610);                                           // 064528
+  EDI = M32(g_font);                                            // 064528
   ECX = EBP;                                                    // 06452e
   EDX = EAX;                                                    // 064530
   EAX = EDI;                                                    // 064532
-  CALL(f_03474c, 0x64539);                                      // 064534
+  CALL(font_draw_text_abi, 0x64539);                            // 064534
   PUSH32(0);                                                    // 064539
   PUSH32(8);                                                    // 06453b
   PUSH32(8);                                                    // 06453d
@@ -812,8 +812,8 @@ L_06424f:
   PUSH32(0xa7);                                                 // 06454b
   EBX = 0x47;                                                   // 064550
   EDX = 0x9c;                                                   // 064555
-  CALL(lang_string, 0x6455f);                                   // 06455a
-  EDI = M32(0x8e610);                                           // 06455f
+  CALL(lang_string_abi, 0x6455f);                               // 06455a
+  EDI = M32(g_font);                                            // 06455f
   ECX = EAX;                                                    // 064565
   EAX = EDI;                                                    // 064567
   CALL(f_035258, 0x6456e);                                      // 064569
@@ -826,7 +826,7 @@ L_06424f:
   EAX = 0x264;                                                  // 06457d
   PUSH32(0xa7);                                                 // 064582
   EDX = (int16_t)DX;                                            // 064587
-  CALL(lang_string, 0x6458f);                                   // 06458a
+  CALL(lang_string_abi, 0x6458f);                               // 06458a
   ECX = EAX;                                                    // 06458f
   EAX = EDX;                                                    // 064591
   EDX = (int32_t)EDX >> 31;                                     // 064593
@@ -837,19 +837,19 @@ L_06424f:
   EAX = EDX + 0x37;                                             // 0645a1
   EDX = 0xf0;                                                   // 0645a4
   EBX = (int16_t)AX;                                            // 0645a9
-  EAX = M32(0x8e610);                                           // 0645ac
+  EAX = M32(g_font);                                            // 0645ac
   CALL(f_034f24, 0x645b6);                                      // 0645b1
   PUSH32(0xff);                                                 // 0645b6
   EAX = 0x265;                                                  // 0645bb
   PUSH32(0xa3);                                                 // 0645c0
   ECX = 0x50;                                                   // 0645c5
   EBX = 0xb4;                                                   // 0645ca
-  CALL(lang_string, 0x645d4);                                   // 0645cf
-  EDI = M32(0x8e610);                                           // 0645d4
+  CALL(lang_string_abi, 0x645d4);                               // 0645cf
+  EDI = M32(g_font);                                            // 0645d4
   EDX = EAX;                                                    // 0645da
   EAX = EDI;                                                    // 0645dc
-  CALL(f_03474c, 0x645e3);                                      // 0645de
-  EAX = M32(0x84978);                                           // 0645e3
+  CALL(font_draw_text_abi, 0x645e3);                            // 0645de
+  EAX = M32(g_pilot1);                                          // 0645e3
   AX = M16(EAX + 0xa2);                                         // 0645e8
   AH &= 1;                                                      // 0645ef
   EAX &= 0xffff;                                                // 0645f2
@@ -861,7 +861,7 @@ L_06424f:
   PUSH32(0xff);                                                 // 06460a
   PUSH32(0xa7);                                                 // 06460f
   EAX = 0x265;                                                  // 064614
-  CALL(lang_string, 0x6461e);                                   // 064619
+  CALL(lang_string_abi, 0x6461e);                               // 064619
   EDI = EAX;                                                    // 06461e
   ECX = 0;                                                      // 064620
   ECX--;                                                        // 064622
@@ -875,21 +875,21 @@ L_06424f:
   EDX = g_message_buffer;                                       // 064635
   EBX = EAX + 0xba;                                             // 06463a
   ECX = 0x50;                                                   // 064640
-  EAX = M32(0x8e610);                                           // 064645
+  EAX = M32(g_font);                                            // 064645
   EDI = 0x4a;                                                   // 06464a
-  CALL(f_03474c, 0x64654);                                      // 06464f
+  CALL(font_draw_text_abi, 0x64654);                            // 06464f
   PUSH32(0xff);                                                 // 064654
   S16(ESP + 0x30) = DI;                                         // 064659
   EAX = 0x266;                                                  // 06465e
   PUSH32(0xa3);                                                 // 064663
   ECX = 0x57;                                                   // 064668
   EBX = 0xb4;                                                   // 06466d
-  CALL(lang_string, 0x64677);                                   // 064672
-  EDI = M32(0x8e610);                                           // 064677
+  CALL(lang_string_abi, 0x64677);                               // 064672
+  EDI = M32(g_font);                                            // 064677
   EDX = EAX;                                                    // 06467d
   EAX = EDI;                                                    // 06467f
-  CALL(f_03474c, 0x64686);                                      // 064681
-  EBX = M32(0x84978);                                           // 064686
+  CALL(font_draw_text_abi, 0x64686);                            // 064681
+  EBX = M32(g_pilot1);                                          // 064686
   if ((M16(EBX + 0xa2) & 0x1ff) == 0) goto L_0646e2;            // 064695
   ICOUNT(19);
   AX = M16(EBX + 0xa0);                                         // 064697
@@ -897,7 +897,7 @@ L_06424f:
   EAX &= 0xffff;                                                // 0646a1
   EDX = 0x3f0ccccd;                                             // 0646a6
   CALL(f_06b5da, 0x646b0);                                      // 0646ab
-  CALL(f_06b6f1, 0x646b5);                                      // 0646b0
+  CALL(w_float_mul, 0x646b5);                                   // 0646b0
   ECX = EAX;                                                    // 0646b5
   AX = M16(EBX + 0xa2);                                         // 0646b7
   AH &= 1;                                                      // 0646be
@@ -924,7 +924,7 @@ L_0646eb:
   PUSH32(0xff);                                                 // 0646f8
   PUSH32(0xa7);                                                 // 0646fd
   EAX = 0x266;                                                  // 064702
-  CALL(lang_string, 0x6470c);                                   // 064707
+  CALL(lang_string_abi, 0x6470c);                               // 064707
   EDI = EAX;                                                    // 06470c
   EDX = S32(ESP + 0x32);                                        // 06470e
   ECX = 0;                                                      // 064712
@@ -941,8 +941,8 @@ L_0646eb:
   ECX = EDX;                                                    // 06472d
   EBX = EAX + 0xba;                                             // 06472f
   EDX = g_message_buffer;                                       // 064735
-  EAX = M32(0x8e610);                                           // 06473a
-  CALL(f_03474c, 0x64744);                                      // 06473f
+  EAX = M32(g_font);                                            // 06473a
+  CALL(font_draw_text_abi, 0x64744);                            // 06473f
   PUSH32(0xff);                                                 // 064744
   EDX = S32(ESP + 0x30);                                        // 064749
   EAX = 0x267;                                                  // 06474d
@@ -950,16 +950,16 @@ L_0646eb:
   EDX += 7;                                                     // 064757
   EBX = 0xb4;                                                   // 06475a
   S16(ESP + 0x34) = DX;                                         // 06475f
-  CALL(lang_string, 0x64769);                                   // 064764
+  CALL(lang_string_abi, 0x64769);                               // 064764
   EBP = S32(ESP + 0x32);                                        // 064769
-  EDI = M32(0x8e610);                                           // 06476d
+  EDI = M32(g_font);                                            // 06476d
   EBP = (int32_t)EBP >> 16;                                     // 064773
   EDX = EAX;                                                    // 064776
   EBP += 0xd;                                                   // 064778
   EAX = EDI;                                                    // 06477b
   ECX = EBP;                                                    // 06477d
-  CALL(f_03474c, 0x64784);                                      // 06477f
-  EAX = M32(0x84978);                                           // 064784
+  CALL(font_draw_text_abi, 0x64784);                            // 06477f
+  EAX = M32(g_pilot1);                                          // 064784
   DX = M16(EAX + 0xa4);                                         // 064789
   DH &= 0xf;                                                    // 064790
   AX = M16(EAX + 0xa2);                                         // 064793
@@ -975,7 +975,7 @@ L_0646eb:
   PUSH32(0xff);                                                 // 0647bd
   PUSH32(0xa7);                                                 // 0647c2
   EAX = 0x267;                                                  // 0647c7
-  CALL(lang_string, 0x647d1);                                   // 0647cc
+  CALL(lang_string_abi, 0x647d1);                               // 0647cc
   EDI = EAX;                                                    // 0647d1
   ECX = 0;                                                      // 0647d3
   ECX--;                                                        // 0647d5
@@ -989,15 +989,15 @@ L_0646eb:
   EDX = g_message_buffer;                                       // 0647e8
   EBX = EAX + 0xba;                                             // 0647ed
   ECX = EBP;                                                    // 0647f3
-  EAX = M32(0x8e610);                                           // 0647f5
-  CALL(f_03474c, 0x647ff);                                      // 0647fa
+  EAX = M32(g_font);                                            // 0647f5
+  CALL(font_draw_text_abi, 0x647ff);                            // 0647fa
   PUSH32(0xff);                                                 // 0647ff
   EBX = S32(ESP + 0x30);                                        // 064804
   PUSH32(0xa3);                                                 // 064808
   EAX = 0x268;                                                  // 06480d
   EBX += 7;                                                     // 064812
-  CALL(lang_string, 0x6481a);                                   // 064815
-  EDI = M32(0x8e610);                                           // 06481a
+  CALL(lang_string_abi, 0x6481a);                               // 064815
+  EDI = M32(g_font);                                            // 06481a
   S16(ESP + 0x34) = BX;                                         // 064820
   EDX = EAX;                                                    // 064825
   ECX = S32(ESP + 0x32);                                        // 064827
@@ -1005,8 +1005,8 @@ L_0646eb:
   ECX = (int32_t)ECX >> 16;                                     // 064830
   EAX = EDI;                                                    // 064833
   ECX += 0xd;                                                   // 064835
-  CALL(f_03474c, 0x6483d);                                      // 064838
-  EBX = M32(0x84978);                                           // 06483d
+  CALL(font_draw_text_abi, 0x6483d);                            // 064838
+  EBX = M32(g_pilot1);                                          // 06483d
   CX = M16(EBX + 0xa4);                                         // 064843
   if ((CX & 0xfff) == 0) goto L_06488a;                         // 06484f
   ICOUNT(18);
@@ -1040,7 +1040,7 @@ L_064891:
   PUSH32(0xff);                                                 // 06489e
   PUSH32(0xa7);                                                 // 0648a3
   EAX = 0x268;                                                  // 0648a8
-  CALL(lang_string, 0x648b2);                                   // 0648ad
+  CALL(lang_string_abi, 0x648b2);                               // 0648ad
   EDI = EAX;                                                    // 0648b2
   EDX = S32(ESP + 0x32);                                        // 0648b4
   ECX = 0;                                                      // 0648b8
@@ -1057,8 +1057,8 @@ L_064891:
   ECX = EDX;                                                    // 0648d3
   EBX = EAX + 0xba;                                             // 0648d5
   EDX = g_message_buffer;                                       // 0648db
-  EAX = M32(0x8e610);                                           // 0648e0
-  CALL(f_03474c, 0x648ea);                                      // 0648e5
+  EAX = M32(g_font);                                            // 0648e0
+  CALL(font_draw_text_abi, 0x648ea);                            // 0648e5
   PUSH32(0);                                                    // 0648ea
   PUSH32(8);                                                    // 0648ec
   EDI = S32(ESP + 0x34);                                        // 0648ee
@@ -1074,8 +1074,8 @@ L_064891:
   PUSH32(0xa7);                                                 // 064913
   EBX = (int16_t)DX;                                            // 064918
   EDX = 0xf0;                                                   // 06491b
-  CALL(lang_string, 0x64925);                                   // 064920
-  EDI = M32(0x8e610);                                           // 064925
+  CALL(lang_string_abi, 0x64925);                               // 064920
+  EDI = M32(g_font);                                            // 064925
   ECX = EAX;                                                    // 06492b
   EAX = EDI;                                                    // 06492d
   EBP = (int32_t)EBP >> 16;                                     // 06492f
@@ -1086,12 +1086,12 @@ L_064891:
   PUSH32(0xa3);                                                 // 064944
   EBX = 0xb4;                                                   // 064949
   ECX = EBP;                                                    // 06494e
-  CALL(lang_string, 0x64955);                                   // 064950
-  EDI = M32(0x8e610);                                           // 064955
+  CALL(lang_string_abi, 0x64955);                               // 064950
+  EDI = M32(g_font);                                            // 064955
   EDX = EAX;                                                    // 06495b
   EAX = EDI;                                                    // 06495d
-  CALL(f_03474c, 0x64964);                                      // 06495f
-  EAX = M32(0x8497c);                                           // 064964
+  CALL(font_draw_text_abi, 0x64964);                            // 06495f
+  EAX = M32(g_pilot2);                                          // 064964
   AX = M16(EAX + 0xa2);                                         // 064969
   AH &= 1;                                                      // 064970
   EAX &= 0xffff;                                                // 064973
@@ -1103,7 +1103,7 @@ L_064891:
   PUSH32(0xff);                                                 // 06498b
   PUSH32(0xa7);                                                 // 064990
   EAX = 0x26b;                                                  // 064995
-  CALL(lang_string, 0x6499f);                                   // 06499a
+  CALL(lang_string_abi, 0x6499f);                               // 06499a
   EDI = EAX;                                                    // 06499f
   ECX = 0;                                                      // 0649a1
   ECX--;                                                        // 0649a3
@@ -1117,8 +1117,8 @@ L_064891:
   EDX = g_message_buffer;                                       // 0649b6
   EBX = EAX + 0xba;                                             // 0649bb
   ECX = EBP;                                                    // 0649c1
-  EAX = M32(0x8e610);                                           // 0649c3
-  CALL(f_03474c, 0x649cd);                                      // 0649c8
+  EAX = M32(g_font);                                            // 0649c3
+  CALL(font_draw_text_abi, 0x649cd);                            // 0649c8
   PUSH32(0xff);                                                 // 0649cd
   EAX = S32(ESP + 0x30);                                        // 0649d2
   EBX = 0xb4;                                                   // 0649d6
@@ -1127,14 +1127,14 @@ L_064891:
   S16(ESP + 0x34) = AX;                                         // 0649e5
   EAX = 0x26c;                                                  // 0649ea
   ECX = S32(ESP + 0x32);                                        // 0649ef
-  CALL(lang_string, 0x649f8);                                   // 0649f3
-  EDI = M32(0x8e610);                                           // 0649f8
+  CALL(lang_string_abi, 0x649f8);                               // 0649f3
+  EDI = M32(g_font);                                            // 0649f8
   ECX = (int32_t)ECX >> 16;                                     // 0649fe
   EDX = EAX;                                                    // 064a01
   ECX += 0xd;                                                   // 064a03
   EAX = EDI;                                                    // 064a06
-  CALL(f_03474c, 0x64a0d);                                      // 064a08
-  EBX = M32(0x8497c);                                           // 064a0d
+  CALL(font_draw_text_abi, 0x64a0d);                            // 064a08
+  EBX = M32(g_pilot2);                                          // 064a0d
   if ((M16(EBX + 0xa2) & 0x1ff) == 0) goto L_064a69;            // 064a1c
   ICOUNT(19);
   AX = M16(EBX + 0xa0);                                         // 064a1e
@@ -1142,7 +1142,7 @@ L_064891:
   EAX &= 0xffff;                                                // 064a28
   EDX = 0x3f0ccccd;                                             // 064a2d
   CALL(f_06b5da, 0x64a37);                                      // 064a32
-  CALL(f_06b6f1, 0x64a3c);                                      // 064a37
+  CALL(w_float_mul, 0x64a3c);                                   // 064a37
   ECX = EAX;                                                    // 064a3c
   AX = M16(EBX + 0xa2);                                         // 064a3e
   AH &= 1;                                                      // 064a45
@@ -1169,7 +1169,7 @@ L_064a72:
   PUSH32(0xff);                                                 // 064a7f
   PUSH32(0xa7);                                                 // 064a84
   EAX = 0x26c;                                                  // 064a89
-  CALL(lang_string, 0x64a93);                                   // 064a8e
+  CALL(lang_string_abi, 0x64a93);                               // 064a8e
   EDI = EAX;                                                    // 064a93
   EDX = S32(ESP + 0x32);                                        // 064a95
   ECX = 0;                                                      // 064a99
@@ -1186,16 +1186,16 @@ L_064a72:
   ECX = EDX;                                                    // 064ab4
   EBX = EAX + 0xba;                                             // 064ab6
   EDX = g_message_buffer;                                       // 064abc
-  EAX = M32(0x8e610);                                           // 064ac1
-  CALL(f_03474c, 0x64acb);                                      // 064ac6
+  EAX = M32(g_font);                                            // 064ac1
+  CALL(font_draw_text_abi, 0x64acb);                            // 064ac6
   PUSH32(0xff);                                                 // 064acb
   EBX = S32(ESP + 0x30);                                        // 064ad0
   PUSH32(0xa3);                                                 // 064ad4
   EAX = 0x26d;                                                  // 064ad9
   EBX += 7;                                                     // 064ade
-  CALL(lang_string, 0x64ae6);                                   // 064ae1
+  CALL(lang_string_abi, 0x64ae6);                               // 064ae1
   S16(ESP + 0x34) = BX;                                         // 064ae6
-  EDI = M32(0x8e610);                                           // 064aeb
+  EDI = M32(g_font);                                            // 064aeb
   EBP = S32(ESP + 0x32);                                        // 064af1
   EDX = EAX;                                                    // 064af5
   EBP = (int32_t)EBP >> 16;                                     // 064af7
@@ -1203,8 +1203,8 @@ L_064a72:
   EBP += 0xd;                                                   // 064aff
   EAX = EDI;                                                    // 064b02
   ECX = EBP;                                                    // 064b04
-  CALL(f_03474c, 0x64b0b);                                      // 064b06
-  EAX = M32(0x8497c);                                           // 064b0b
+  CALL(font_draw_text_abi, 0x64b0b);                            // 064b06
+  EAX = M32(g_pilot2);                                          // 064b0b
   DX = M16(EAX + 0xa4);                                         // 064b10
   DH &= 0xf;                                                    // 064b17
   AX = M16(EAX + 0xa2);                                         // 064b1a
@@ -1220,7 +1220,7 @@ L_064a72:
   PUSH32(0xff);                                                 // 064b44
   PUSH32(0xa7);                                                 // 064b49
   EAX = 0x26d;                                                  // 064b4e
-  CALL(lang_string, 0x64b58);                                   // 064b53
+  CALL(lang_string_abi, 0x64b58);                               // 064b53
   EDI = EAX;                                                    // 064b58
   ECX = 0;                                                      // 064b5a
   ECX--;                                                        // 064b5c
@@ -1234,24 +1234,24 @@ L_064a72:
   EDX = g_message_buffer;                                       // 064b6f
   EBX = EAX + 0xba;                                             // 064b74
   ECX = EBP;                                                    // 064b7a
-  EAX = M32(0x8e610);                                           // 064b7c
-  CALL(f_03474c, 0x64b86);                                      // 064b81
+  EAX = M32(g_font);                                            // 064b7c
+  CALL(font_draw_text_abi, 0x64b86);                            // 064b81
   PUSH32(0xff);                                                 // 064b86
   ECX = S32(ESP + 0x30);                                        // 064b8b
   EAX = 0x26e;                                                  // 064b8f
   PUSH32(0xa3);                                                 // 064b94
   EBX = 0xb4;                                                   // 064b99
   ECX += 7;                                                     // 064b9e
-  CALL(lang_string, 0x64ba6);                                   // 064ba1
+  CALL(lang_string_abi, 0x64ba6);                               // 064ba1
   S16(ESP + 0x34) = CX;                                         // 064ba6
-  EDI = M32(0x8e610);                                           // 064bab
+  EDI = M32(g_font);                                            // 064bab
   ECX = S32(ESP + 0x32);                                        // 064bb1
   EDX = EAX;                                                    // 064bb5
   ECX = (int32_t)ECX >> 16;                                     // 064bb7
   EAX = EDI;                                                    // 064bba
   ECX += 0xd;                                                   // 064bbc
-  CALL(f_03474c, 0x64bc4);                                      // 064bbf
-  EBX = M32(0x8497c);                                           // 064bc4
+  CALL(font_draw_text_abi, 0x64bc4);                            // 064bbf
+  EBX = M32(g_pilot2);                                          // 064bc4
   DI = M16(EBX + 0xa4);                                         // 064bca
   if ((DI & 0xfff) == 0) goto L_064c11;                         // 064bd6
   ICOUNT(18);
@@ -1285,7 +1285,7 @@ L_064c18:
   PUSH32(0xff);                                                 // 064c25
   PUSH32(0xa7);                                                 // 064c2a
   EAX = 0x26e;                                                  // 064c2f
-  CALL(lang_string, 0x64c39);                                   // 064c34
+  CALL(lang_string_abi, 0x64c39);                               // 064c34
   EDI = EAX;                                                    // 064c39
   EDX = S32(ESP + 0x32);                                        // 064c3b
   ECX = 0;                                                      // 064c3f
@@ -1302,30 +1302,30 @@ L_064c18:
   ECX = EDX;                                                    // 064c5a
   EBX = EAX + 0xba;                                             // 064c5c
   EDX = g_message_buffer;                                       // 064c62
-  EAX = M32(0x8e610);                                           // 064c67
-  CALL(f_03474c, 0x64c71);                                      // 064c6c
-  EAX = M32(0x8e614);                                           // 064c71
-  CALL(f_0294d0, 0x64c7b);                                      // 064c76
-  EAX = 0x8bb5c;                                                // 064c7b
+  EAX = M32(g_font);                                            // 064c67
+  CALL(font_draw_text_abi, 0x64c71);                            // 064c6c
+  EAX = M32(g_buttons);                                         // 064c71
+  CALL(frame_save_abi, 0x64c7b);                                // 064c76
+  EAX = g_screen;                                               // 064c7b
   EDX = 0;                                                      // 064c80
-  CALL(f_05f274, 0x64c87);                                      // 064c82
-  EAX = M32(0x84978);                                           // 064c87
-  CALL(f_0559c8, 0x64c91);                                      // 064c8c
+  CALL(screen_present_all_abi, 0x64c87);                        // 064c82
+  EAX = M32(g_pilot1);                                          // 064c87
+  CALL(robot_palette_build_abi, 0x64c91);                       // 064c8c
   PUSH32(0xf);                                                  // 064c91
   PUSH32(0);                                                    // 064c93
   ECX = 0xb;                                                    // 064c95
   EBX = 0;                                                      // 064c9a
   PUSH32(0);                                                    // 064c9c
-  EAX = M32(0x8e614);                                           // 064c9e
+  EAX = M32(g_buttons);                                         // 064c9e
   EDX = 0;                                                      // 064ca3
-  CALL(f_024080, 0x64caa);                                      // 064ca5
+  CALL(arena_object_add, 0x64caa);                              // 064ca5
   if (AX == 0) goto L_064cd5;                                   // 064cad
   ICOUNT(10);
   EDX = (int16_t)AX;                                            // 064caf
   EAX = EDX;                                                    // 064cb2
   EAX <<= 4;                                                    // 064cb4
   EAX += EDX;                                                   // 064cb7
-  EDX = M32(0x8e614);                                           // 064cb9
+  EDX = M32(g_buttons);                                         // 064cb9
   CL = M8(EDX + EAX * 4 + 0x642c);                              // 064cbf
   CL &= 0xc0;                                                   // 064cc6
   CH = CL;                                                      // 064cc9
@@ -1334,7 +1334,7 @@ L_064c18:
 L_064cd5:
   ICOUNT(5);
   EAX = 3;                                                      // 064cd5
-  CALL(f_05e2b0, 0x64cdf);                                      // 064cda
+  CALL(random_below_abi, 0x64cdf);                              // 064cda
   EAX = (int16_t)AX;                                            // 064cdf
   if (EAX != 2) goto L_064cec;                                  // 064ce3
   ICOUNT(2);
@@ -1356,7 +1356,7 @@ L_064cfd:
   EAX = 0x50;                                                   // 064d02
   S16(ESP + 0x30) = DX;                                         // 064d07
   EDX = EBX;                                                    // 064d0c
-  CALL(f_066100, 0x64d13);                                      // 064d0e
+  CALL(vs_random_dark_x_abi, 0x64d13);                          // 064d0e
   PUSH32(0xb);                                                  // 064d13
   DL = S8(ESP + 0x34);                                          // 064d15
   PUSH32(0);                                                    // 064d19
@@ -1365,8 +1365,8 @@ L_064cfd:
   PUSH32(0);                                                    // 064d20
   CL = DL;                                                      // 064d22
   EDX = (int16_t)AX;                                            // 064d24
-  EAX = M32(0x8e614);                                           // 064d27
-  CALL(f_024080, 0x64d31);                                      // 064d2c
+  EAX = M32(g_buttons);                                         // 064d27
+  CALL(arena_object_add, 0x64d31);                              // 064d2c
   EDX = EAX;                                                    // 064d31
   if (AX == 0) goto L_064d5e;                                   // 064d36
   ICOUNT(10);
@@ -1374,7 +1374,7 @@ L_064cfd:
   EAX = EBX;                                                    // 064d3b
   EAX <<= 4;                                                    // 064d3d
   EAX += EBX;                                                   // 064d40
-  EBX = M32(0x8e614);                                           // 064d42
+  EBX = M32(g_buttons);                                         // 064d42
   CL = M8(EBX + EAX * 4 + 0x642c);                              // 064d48
   CL &= 0xc0;                                                   // 064d4f
   CH = CL;                                                      // 064d52
@@ -1392,7 +1392,7 @@ L_064d65:
   if (EBX != EAX) goto L_064d7b;                                // 064d6e
   ICOUNT(4);
   EAX = EDI;                                                    // 064d70
-  CALL(f_05e2b0, 0x64d77);                                      // 064d72
+  CALL(random_below_abi, 0x64d77);                              // 064d72
   EDX = EAX;                                                    // 064d77
   { IRQ_POLL_AT(0x64d79u); goto L_064d65; }                     // 064d79
 L_064d7b:
@@ -1416,7 +1416,7 @@ L_064d98:
   EAX = 0x50;                                                   // 064d9b
   EDX = ECX;                                                    // 064da0
   EDI = S32(ESP + 0x30);                                        // 064da2
-  CALL(f_066100, 0x64dab);                                      // 064da6
+  CALL(vs_random_dark_x_abi, 0x64dab);                          // 064da6
   if (DI != 0) goto L_064dc2;                                   // 064dae
   ICOUNT(3);
   EAX = 0x28;                                                   // 064db0
@@ -1435,15 +1435,15 @@ L_064dc2:
   PUSH32(0);                                                    // 064dd5
   CL = DL;                                                      // 064dd7
   EDX = (int16_t)AX;                                            // 064dd9
-  EAX = M32(0x8e614);                                           // 064ddc
-  CALL(f_024080, 0x64de6);                                      // 064de1
+  EAX = M32(g_buttons);                                         // 064ddc
+  CALL(arena_object_add, 0x64de6);                              // 064de1
   if (AX == 0) goto L_064e11;                                   // 064de9
   ICOUNT(10);
   EDX = (int16_t)AX;                                            // 064deb
   EAX = EDX;                                                    // 064dee
   EAX <<= 4;                                                    // 064df0
   EAX += EDX;                                                   // 064df3
-  EDX = M32(0x8e614);                                           // 064df5
+  EDX = M32(g_buttons);                                         // 064df5
   BL = M8(EDX + EAX * 4 + 0x642c);                              // 064dfb
   BL &= 0xc0;                                                   // 064e02
   BH = BL;                                                      // 064e05
@@ -1452,16 +1452,16 @@ L_064dc2:
 L_064e11:
   ICOUNT(14);
   CALL(f_01e5d8, 0x64e16);                                      // 064e11
-  EAX = 0x8bb5c;                                                // 064e16
-  CALL(f_05f274, 0x64e20);                                      // 064e1b
-  EAX = M32(0x8e618);                                           // 064e20
-  CALL(f_0588b0, 0x64e2a);                                      // 064e25
-  EAX = 0x8bb5c;                                                // 064e2a
+  EAX = g_screen;                                               // 064e16
+  CALL(screen_present_all_abi, 0x64e20);                        // 064e1b
+  EAX = M32(g_controls);                                        // 064e20
+  CALL(wait_key_release_abi, 0x64e2a);                          // 064e25
+  EAX = g_screen;                                               // 064e2a
   EDX = 0;                                                      // 064e2f
-  CALL(f_05f298, 0x64e36);                                      // 064e31
-  EAX = 0x8bb5c;                                                // 064e36
+  CALL(palette_fade_in_abi, 0x64e36);                           // 064e31
+  EAX = g_screen;                                               // 064e36
   CALL(ticks_since_last_frame, 0x64e40);                        // 064e3b
-  CALL(get_ticks, 0x64e45);                                     // 064e40
+  CALL(get_ticks_abi, 0x64e45);                                 // 064e40
   ECX = EAX;                                                    // 064e45
   if (S16(ESP + 0x34) != 0) goto L_064fcd;                      // 064e4d
   ICOUNT(1);
@@ -1469,32 +1469,32 @@ L_064e11:
 L_064e58:
   ICOUNT(7);
   CALL(f_01e5d8, 0x64e5d);                                      // 064e58
-  EAX = M32(0x8e4d4);                                           // 064e5d
-  CALL(f_05cea8, 0x64e67);                                      // 064e62
-  EAX = M32(0x8e4d4);                                           // 064e67
-  CALL(f_05cd48, 0x64e71);                                      // 064e6c
+  EAX = M32(g_anim_table);                                      // 064e5d
+  CALL(frame_present_abi, 0x64e67);                             // 064e62
+  EAX = M32(g_anim_table);                                      // 064e67
+  CALL(anim_table_new_frame_abi, 0x64e71);                      // 064e6c
   if (SI == 0) goto L_064e82;                                   // 064e74
   ICOUNT(3);
-  EAX = 0x8bb5c;                                                // 064e76
-  CALL(f_05f274, 0x64e80);                                      // 064e7b
+  EAX = g_screen;                                               // 064e76
+  CALL(screen_present_all_abi, 0x64e80);                        // 064e7b
   ESI = 0;                                                      // 064e80
 L_064e82:
   ICOUNT(6);
   EDX = 0xff;                                                   // 064e82
-  EAX = M32(0x8e618);                                           // 064e87
-  CALL(f_057d68, 0x64e91);                                      // 064e8c
+  EAX = M32(g_controls);                                        // 064e87
+  CALL(menu_input_read_abi, 0x64e91);                           // 064e8c
   EBX = EAX;                                                    // 064e91
   if (M8(0x8494b) == 0) goto L_064ebd;                          // 064e9a
   ICOUNT(4);
   EDX = ECX + 0x1f4;                                            // 064e9c
-  CALL(get_ticks, 0x64ea7);                                     // 064ea2
+  CALL(get_ticks_abi, 0x64ea7);                                 // 064ea2
   if (EAX <= EDX) goto L_064eb2;                                // 064ea9
   ICOUNT(2);
   EBX = 0xca;                                                   // 064eab
   goto L_064ebd;                                                // 064eb0
 L_064eb2:
   ICOUNT(3);
-  CALL(get_ticks, 0x64eb7);                                     // 064eb2
+  CALL(get_ticks_abi, 0x64eb7);                                 // 064eb2
   if (EAX >= ECX) goto L_064ebd;                                // 064eb9
   ICOUNT(1);
   ECX = 0;                                                      // 064ebb
@@ -1549,17 +1549,17 @@ L_064f28:
   if (EAX != 0xd3) goto L_064f6e;                               // 064f30
   ICOUNT(12);
   CALL(f_01e5d8, 0x64f37);                                      // 064f32
-  EAX = 0x8bb5c;                                                // 064f37
+  EAX = g_screen;                                               // 064f37
   EDX = 8;                                                      // 064f3c
-  CALL(f_05f274, 0x64f46);                                      // 064f41
+  CALL(screen_present_all_abi, 0x64f46);                        // 064f41
   EAX = 0x1e5d8;                                                // 064f46 &f_01e5d8
   CALL(f_037b80, 0x64f50);                                      // 064f4b
   CALL(f_01e5d8, 0x64f55);                                      // 064f50
-  EAX = M32(0x8e4d4);                                           // 064f55
-  CALL(f_05cd48, 0x64f5f);                                      // 064f5a
-  EAX = 0x8bb5c;                                                // 064f5f
+  EAX = M32(g_anim_table);                                      // 064f55
+  CALL(anim_table_new_frame_abi, 0x64f5f);                      // 064f5a
+  EAX = g_screen;                                               // 064f5f
   ESI = 1;                                                      // 064f64
-  CALL(f_05f274, 0x64f6e);                                      // 064f69
+  CALL(screen_present_all_abi, 0x64f6e);                        // 064f69
 L_064f6e:
   ICOUNT(3);
   EAX = (int16_t)BX;                                            // 064f6e
@@ -1574,7 +1574,7 @@ L_064f6e:
   M8(0x8494c) = 1;                                              // 064f8e
 L_064f95:
   ICOUNT(4);
-  EAX = M32(0x8e618);                                           // 064f95
+  EAX = M32(g_controls);                                        // 064f95
   DL = M8(EAX + 0x432);                                         // 064f9a
   if ((DL & 1) != 0) goto L_064fb9;                             // 064fa3
   ICOUNT(2);
