@@ -59,6 +59,11 @@ def main():
         if size:
             uc.mem_map(start, size)
             uc.mem_write(start, data)
+    # A call made from hand-written code returns to an address that stands for it: give it a page.
+    try:
+        uc.mem_map(before['ra'] & ~0xFFF, 0x1000)
+    except UcError:
+        pass                                 # an address in the game's own code
     # Descriptor table shared by GDT and LDT so every selector the runtime knows resolves the same way.
     TABLE = 0x7F000000
     uc.mem_map(TABLE, 1024 * 8)

@@ -442,7 +442,7 @@ L_02f1ee:
   EAX = M32(g_anim_table);                                      // 02f1ee
   CALL(anim_table_new_frame_abi, 0x2f1f8);                      // 02f1f3
   EAX = M32(g_buttons);                                         // 02f1f8
-  CALL(f_023c5c, 0x2f202);                                      // 02f1fd
+  CALL(arena_update_hazards_abi, 0x2f202);                      // 02f1fd
   { uint8_t a = M8(0x83754), b = 0; uint8_t r = (uint8_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 7) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 7) & 1;  }  // 02f202
   if (!cpu.zf) goto L_02f21d;                                   // 02f209
   ICOUNT(4);
@@ -658,7 +658,7 @@ L_02f484:
   ECX = 0x4a;                                                   // 02f4a3
   EAX = M32(g_buttons);                                         // 02f4a8
   ESI = ESP;                                                    // 02f4ad
-  CALL(f_0293f8, 0x2f4b4);                                      // 02f4af
+  CALL(players_leave_abi, 0x2f4b4);                             // 02f4af
   BH = M8(g_screen_busy);                                       // 02f4b4
   EDI = g_settings_speed;                                       // 02f4ba
   BH &= 0xfe;                                                   // 02f4bf

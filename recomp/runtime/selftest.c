@@ -16,6 +16,7 @@
  *           colours 0..M)
  *   xV      the constant V
  *   mADDR   the value of the dword at ADDR (pointers to the game's own objects)
+ *   tTEXT   pointer to TEXT (up to the next comma; ~ stands for a space)
  *   fN      DOS handle of a file of N random bytes (fN..M: bytes 0..M)
  * and, to vary globals rather than pass arguments:
  *   bADDR=A..B   set the byte at ADDR to a random value in [A, B] before each run
@@ -23,6 +24,7 @@
  *   gADDR=N      point the dword at ADDR to N random bytes
  *   hADDR=N      the same, in a block from the game's own malloc, for functions that free it
  *   rADDR=N      fill the N bytes at ADDR with random bytes (rADDR=N..M: bytes 0..M)
+ *   TADDR=TEXT   put TEXT at ADDR
  * and, for the fields of the structure the last pN/zN/gADDR (not @OFF) before them made:
  *   @OFF=N       point the dword at offset OFF to N random bytes (@OFF=N..M: bytes 0..M)
  *   oOFF=A..B    set the byte at offset OFF to a random value in [A, B]
@@ -41,7 +43,14 @@
  *   cA..B   a BIOS clock that starts in [A, B] and moves on by one each time it is read, for
  *           functions that wait (set g_timer_installed to 0 so that the game reads it)
  *   kA..B   the scan code at the keyboard port
+ *   KN      someone types: about every Nth look at the BIOS keyboard finds a key
+ *   XADDR=N don't compare the N bytes at ADDR, for what the original computes from variables it never
+ *           set
  * OMF_SELFTEST_N sets the number of runs (default 500), OMF_SELFTEST_SEED the random seed.
+ * OMF_SELFTEST_MS=T waits T ms before the test, so that OMF_KEYS can bring the game somewhere first,
+ * such as into a fight. The test starts at the next frame of a menu or scene; a fight's loop never
+ * gets there, so there give OMF_SELFTEST_IN=ADDR too: the test starts when the game next calls the
+ * function at ADDR (with fight_frame_draw, 0x1e5c8, once per frame of a fight).
  */
 #define _GNU_SOURCE
 #include <setjmp.h>
@@ -63,7 +72,7 @@ uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...);
 #define FLOAT_ROUTINES 0x82598u  /* three pointers the C library sets at its first float operation */
 #define HOST_RETURN 0xFFFD0000u   /* as in src/guest.c */
 
-struct arg { char kind; uint32_t a, b, buf, addr, owner; };   /* owner: buffer that @, o and w write into */
+struct arg { char kind; uint32_t a, b, buf, addr, owner; const char *text; };   /* owner: buffer that @, o and w write into */
 
 static uint64_t rng = 0x9E3779B97F4A7C15ull;
 static uint32_t rnd(void) {
@@ -99,6 +108,8 @@ void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, u
 
 static uint32_t malloc_fails, open_fails, joysticks;
 static uint8_t axes_moving, axes_stuck;
+static uint32_t key_every;
+static uint16_t key_waiting;
 
 static uint32_t answer(void) { return answers = answers * 1664525 + 1013904223, answers >> 8; }
 
@@ -137,6 +148,18 @@ uint8_t selftest_joystick(int start) {
     for (int i = 0; i < 4; i++)
         if (answer() % 100 == 0) axes_moving &= (uint8_t)~(1 << i);
     return (uint8_t)(axes_moving | axes_stuck | answer() % 16 << 4);
+}
+
+/* The BIOS keyboard: `take` removes the key (and waits for one). Returns 1 with a key, 0 without
+   one, -1 when the test doesn't type. */
+int selftest_key(int take, uint16_t *key) {
+    static const uint16_t keys[] = {0x1C0D, 0x1C0D, 0x011B, 0x4800, 0x5000, 0x4B00, 0x4D00, 0x3B00, 0x4900, 0x5100, 0x3920,
+                                    0x1579, 0x314E, 0x1E61, 0x0E08, 0x5300};
+    if (!key_every) return -1;
+    if (!key_waiting && (take || answer() % key_every == 0)) key_waiting = keys[answer() % (sizeof keys / sizeof *keys)];
+    *key = key_waiting;
+    if (take) key_waiting = 0;
+    return *key != 0;
 }
 
 int selftest_clock(uint32_t *ticks) {
@@ -197,9 +220,16 @@ static int parse_spec(const char *spec, struct arg *args) {
         struct arg *g = &args[n++];
         char *end;
         g->kind = *spec++;
-        if (strchr("bdghHr@owae", g->kind)) {
+        if (strchr("bdghHr@owaeTX", g->kind)) {
             g->addr = (uint32_t)strtoul(spec, &end, 0);
             spec = *end == '=' ? end + 1 : end;
+        }
+        if (g->kind == 't' || g->kind == 'T') {
+            g->a = (uint32_t)strcspn(spec, ",");
+            g->text = spec;
+            g->buf = g->kind == 't' ? heap_alloc(g->a + 16) : g->addr;
+            spec += g->a + (spec[g->a] == ',');
+            continue;
         }
         g->a = (uint32_t)strtoll(spec, &end, 0);
         g->b = g->a;
@@ -296,6 +326,10 @@ static uint32_t make_arg(struct arg *g) {
         mem[g->buf + len] = 0;
         return g->buf;
     }
+    case 't': case 'T':
+        for (uint32_t i = 0; i < g->a; i++) mem[g->buf + i] = g->text[i] == '~' ? ' ' : (uint8_t)g->text[i];
+        mem[g->buf + g->a] = 0;
+        return g->buf;
     case 'q':
         make_sprite(g->buf, g->a, g->b != g->a ? g->b + 1 : 256);
         return g->buf;
@@ -343,6 +377,7 @@ static int call_fn(guest_fn_t fn, int side, int interrupt) {
     noting->hash = 1469598103934665603ull;
     clock_now = clock_start;
     answers = answers_start;
+    key_waiting = 0;
     axes_moving = axes_stuck = 0;
     if (file_fd >= 0) {
         if (ftruncate(file_fd, 0) || pwrite(file_fd, file_data, file_len, 0) != (ssize_t)file_len) fatal("self-test file");
@@ -387,6 +422,20 @@ static int ascending(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
+/* called on every function entry of the tracing build */
+void selftest_enter(uint32_t addr) {
+    static uint32_t in;
+    static uint64_t at;
+    static int known;
+    if (!known) {
+        const char *a = getenv("OMF_SELFTEST_IN"), *ms = getenv("OMF_SELFTEST_MS");
+        known = 1;
+        if (a) in = (uint32_t)strtoul(a, NULL, 16);
+        if (ms) at = strtoull(ms, NULL, 10);
+    }
+    if (in && addr == in && !SELFTEST && host_elapsed_ms() >= at) selftest_run();
+}
+
 void selftest_run(void) {
     static int done;
     const char *spec = getenv("OMF_SELFTEST");
@@ -414,6 +463,7 @@ void selftest_run(void) {
         if (args[i].kind == 'y') malloc_fails = args[i].a;
         if (args[i].kind == 'l') open_fails = args[i].a;
         if (args[i].kind == 'j') joysticks = 1;
+        if (args[i].kind == 'K') key_every = args[i].a;
         if (args[i].kind == 'v') {
             uint32_t block = call_guest(w_malloc, args[i].a, 0, 0, 0);
             if (block) call_guest(w_free, block, 0, 0, 0);
@@ -445,7 +495,7 @@ void selftest_run(void) {
         for (int i = 0; i < nargs; i++) {
             uint32_t x = make_arg(&args[i]);
             if (args[i].kind == 'b') mem[args[i].addr] = (uint8_t)x;
-            else if (strchr("rnuvylj", args[i].kind)) continue;
+            else if (strchr("rnuvyljTKX", args[i].kind)) continue;
             else if (args[i].kind == 'c') clock_on = 1, clock_start = x;
             else if (args[i].kind == 'k') keys = 1, key = (uint8_t)x;
             else if (args[i].kind == 'e')
@@ -535,6 +585,8 @@ void selftest_run(void) {
                 fprintf(stderr, "  run %d: %s not preserved\n", run, names[r]);
                 bad = 1;
             }
+        for (int i = 0; i < nargs; i++)
+            if (args[i].kind == 'X') memcpy(low1 + args[i].addr, mem + args[i].addr, args[i].a);
         int shown = 0;
         uint32_t args_end = before.r[4] + 4 * (uint32_t)(n - in_regs);     /* the callee may change its stack arguments */
         for (uint32_t a = 0; a < LOW_SIZE; a++)

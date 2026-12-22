@@ -21,6 +21,8 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import children
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # From the menu, ESC moves the cursor to QUIT; UP x9 from there reaches ONE PLAYER GAME.
@@ -96,7 +98,7 @@ def play(a, plan, seed):
             env['OMF_EASY_WINS'] = '1'
         begin = time.monotonic()
         with open(log, 'w') as f:
-            p = subprocess.Popen([a.omf, '--dir', game], env=env, stdout=f, stderr=f)
+            p = children.start([a.omf, '--dir', game], env=env, stdout=f, stderr=f)
             try:
                 rc = p.wait(ms / 1000 / a.speed * 2 + 30)
             except subprocess.TimeoutExpired:
@@ -138,6 +140,7 @@ def main():
     ap.add_argument('--plan', action='append', choices=PLANS)
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
+    children.clean_up_when_stopped()
     a.omf, a.game, a.out = map(os.path.abspath, (a.omf, a.game, a.out))
     os.makedirs(a.out, exist_ok=True)
     a.shim = os.path.join(a.out, 'fasttime.so')

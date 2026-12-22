@@ -232,7 +232,18 @@ func 0x5e500 palette_set_all replace void(gptr screen, gptr rgb)
 func 0x5f0c4 palette_present replace void(gptr screen)         # uploads changed palette entries (with retrace wait)
 data 0x8e484 4 g_frame_buffer        # 320x200 frame the screens draw into
 func 0x60310 load_menu_strings replace void(int32_t first, int32_t count)
-data 0x87020 1000 g_menu_strings     # 43-byte entries
+data 0x87020 568 g_menu_strings      # 43-byte entries
+data 0x87258 1 g_text_color          # style of help texts, see src/font.c
+data 0x87259 1 g_text_size
+data 0x8725a 1 g_text_spacing
+data 0x8725b 1 g_text_shadow
+data 0x8725c 1 g_text_default_color
+data 0x8725e 2 g_text_center
+data 0x87260 2 g_text_width
+data 0x87262 2 g_text_margin
+data 0x87264 2 g_text_offset_y
+data 0x87266 2 g_text_page_width
+data 0x8363c 194 g_text_piece
 func 0x2cf70 netmsg_init replace void(gptr msg)
 func 0x56334 settings_apply replace void(void)
 data 0x8e560 8 g_settings_joy_a
@@ -278,7 +289,7 @@ func 0x59fc8 dirty_mark replace stack void(int32_t y1, int32_t x1, int32_t y0, i
 func 0x5a138 dirty_mark_rect replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 func 0x5cea8 frame_present replace void(void)
 func 0x5f274 screen_present_all replace void(void)
-func 0x5cd80 draw_message_box        # (box=EAX)
+func 0x5cd80 draw_message_box replace void(gptr text)
 data 0x8728c 2000 g_dirty_cells
 data 0x899a4 8000 g_cell_src
 data 0x87a60 8000 g_cell_dst
@@ -333,7 +344,7 @@ func 0x39f8c mechlab_flag replace uint32_t(uint32_t bit)
 data 0x90abc 4 g_mechlab_flags
 func 0x3a0c4 pilot_value replace uint32_t(gptr p)
 func 0x39fcc pilot_value_total replace uint32_t(gptr p)
-func 0x2f558 str_first_line replace void(gptr s)
+func 0x2f558 str_first_line replace gptr(gptr s)
 func 0x68888 voice_set_volume_target replace void(int32_t voice, uint32_t volume)
 func 0x688b8 voice_set_pan_source replace void(int32_t voice, uint32_t player)
 data 0x915d4 12 g_voice_volume_target
@@ -606,3 +617,45 @@ data 0x915c8 12 g_voice_pan
 data 0x915e0 12 g_voice_duration     # hundredths of a second
 data 0x915f8 12 g_voice_volume
 data 0x91610 12 g_voice_pitch
+func 0x6c3a6 w_itoa                  # (value=EAX, buffer=EDX, radix=EBX) -> buffer
+func 0x6c214 w_register_destructor   # C++ runtime: run the destructor block at EAX on exit
+func 0x1e610 mechlab_draw            # redraws the mech lab's frame (jumps to 0x3d850 with EAX = 0)
+func 0x3bf30 mechlab_panel_fade_out replace void(void)
+func 0x3bf88 mechlab_panel_fade_in replace void(void)
+func 0x3bed8 mechlab_fade_out replace void(void)
+func 0x3d718 mechlab_press_button replace void(int32_t index, uint32_t letter)
+func 0x3ba50 mechlab_draw_disabled replace void(int32_t button, int32_t count)
+func 0x3c0f0 mechlab_draw_labels replace void(void)
+func 0x3eecc mechlab_draw_panel replace void(void)
+func 0x43e68 gauge_draw replace void(int32_t x, int32_t y, int32_t value, int32_t max)
+func 0x43c70 gauge_draw_small replace void(int32_t x, int32_t y, int32_t value, int32_t count)
+func 0x3c764 pilot_update_prices replace void(gptr p)
+func 0x3d5e4 pilot_drop_unaffordable replace void(gptr p)
+func 0x4816c part_slot_read replace void(gptr slot, int32_t fd)
+func 0x45670 pilot_load_photo replace void(gptr slot)
+func 0x4536c photo_draw replace int16_t(int32_t x, int32_t y, int32_t number, uint32_t step)
+func 0x48130 part_slot_draw replace void(gptr slot, int32_t x, int32_t y)
+func 0x44bd8 pilot_load replace int32_t(gptr p, gptr name)
+func 0x34424 text_draw_styled replace void(gptr font, gptr text, int32_t x, int32_t y)
+func 0x34038 text_apply_tag replace int16_t(gptr s)
+func 0x345e8 text_draw_tagged replace void(gptr font, gptr text, int32_t x, int32_t y, uint32_t unused1, uint32_t unused2)
+func 0x34bb0 text_line_break_pixels replace int16_t(gptr text, gptr next, int32_t width)
+func 0x355e0 text_draw_page replace void(gptr font, int32_t id, int32_t x, int32_t y, uint32_t color, uint32_t piece_color, uint32_t page_width, uint32_t lines)
+func 0x36938 text_draw_shaded replace void(gptr font, gptr text, int32_t x, int32_t y, uint32_t shade, uint32_t background)
+func 0x4d82c text_draw_outlined replace void(gptr text, int32_t x, int32_t y, uint32_t unused1, uint32_t unused2)
+func 0x305b8 number_format replace void(gptr buf, int32_t n)
+func 0x557e8 money_format replace gptr(int32_t n)
+func 0x2a26c menu_run replace uint16_t(gptr m, uint32_t callback)
+func 0x2a7ec menu_popup replace int32_t(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t line_height, uint32_t unused, gptr choice, gptr title, uint32_t callback)
+func 0x29f24 yes_no_box replace int32_t(int32_t x0, int32_t y0, int32_t x1, int32_t y1, gptr text, int32_t answer, uint32_t save, uint32_t callback)
+func 0x2ae10 text_box_show replace void(gptr text, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x55d00 fight_pause replace uint16_t(void)
+func 0x293f8 players_leave replace void(void)
+func 0x5fdc4 scores_show              # (entry=EAX): shows the high scores; the name of the entry is typed there, -1 = none
+func 0x600f8 scores_enter replace void(gptr pilot)
+func 0x49db0 melee_pulse_colors replace void(void)
+func 0x245b8 arena_object_move replace void(gptr o)
+func 0x23a6c arena_hit_objects replace void(gptr arena, int32_t x, int32_t y, uint32_t kind, uint32_t player)
+func 0x23c5c arena_update_hazards replace void(gptr arena)
+func 0x1e5c8 fight_frame_draw replace void(void)
+func 0x30908 fight_frame_show replace void(void)

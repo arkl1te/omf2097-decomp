@@ -366,14 +366,14 @@ L_06653e:
   EAX = M32(g_pilot1);                                          // 066543
   EDX = 0xfffffff8u;                                            // 066548
   EAX += 0x114;                                                 // 06654d
-  CALL(f_048130, 0x66557);                                      // 066552
+  CALL(part_slot_draw_abi, 0x66557);                            // 066552
   EDX = 1;                                                      // 066557
   EBX = 0x96;                                                   // 06655c
   EAX = M32(g_pilot2);                                          // 066561
   M16(g_draw_flags) = DX;                                       // 066566
   EAX += 0x114;                                                 // 06656d
   EDX = 0x148;                                                  // 066572
-  CALL(f_048130, 0x6657c);                                      // 066577
+  CALL(part_slot_draw_abi, 0x6657c);                            // 066577
 L_06657c:
   ICOUNT(20);
   EAX = M32(g_buttons);                                         // 06657c
@@ -857,7 +857,7 @@ L_066b3a:
   PUSH32(0x74);                                                 // 066be5
   EAX = g_message_buffer;                                       // 066be7
   M32(0x8727c) = EBP;                                           // 066bec
-  CALL(f_02ae10, 0x66bf7);                                      // 066bf2
+  CALL(text_box_show_abi, 0x66bf7);                             // 066bf2
   if (M8(0x8494b) != 0) goto L_0677d8;                          // 066bfe
   ICOUNT(686);
   EDX = M32(g_pilot1);                                          // 066c04
@@ -1543,7 +1543,7 @@ L_066b3a:
   EDI |= EAX;                                                   // 0677c0
   EAX = ESP;                                                    // 0677c2
   S16(ESP + 0x1aa) = DI;                                        // 0677c4
-  CALL(f_0600f8, 0x677d1);                                      // 0677cc
+  CALL(scores_enter_abi, 0x677d1);                              // 0677cc
   EAX = ESP;                                                    // 0677d1
   CALL(robot_clear_abi, 0x677d8);                               // 0677d3
 L_0677d8:
@@ -1576,7 +1576,7 @@ L_0677e4:
   PUSH32(EAX);                                                  // 067839
   EBX = 0xf0;                                                   // 06783a
   EAX = EDX;                                                    // 06783f
-  CALL(f_029f24, 0x67846);                                      // 067841
+  CALL(yes_no_box_abi, 0x67846);                                // 067841
   if (AX == 0) goto L_067854;                                   // 067849
   ICOUNT(2);
   M8(0x8494c) = 1;                                              // 06784b

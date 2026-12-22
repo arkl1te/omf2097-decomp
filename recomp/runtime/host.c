@@ -25,6 +25,8 @@ static uint64_t start_ns;
 static const char *dump_dir;
 static int dump_every = 35, frame_no;
 
+uint64_t host_elapsed_ms(void) { return (now_ns() - start_ns) / 1000000; }
+
 void logmsg(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);

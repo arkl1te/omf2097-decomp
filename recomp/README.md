@@ -91,14 +91,26 @@ Functions the scenarios never reach (network code, parts of the mech lab) are ch
 self-test: the tracing build runs the generated original and the hand-written version on the same
 random inputs and compares the results: registers, memory, and everything they do outside it (ports,
 interrupts, DOS files, sound driver calls, allocations, fatal errors). A spec can also hand out files,
-moving joysticks, failing allocations and a running clock (syntax in `runtime/selftest.c`):
+moving joysticks, failing allocations, a running clock and simulated typing, for menus that wait for a
+key (syntax in `runtime/selftest.c`). A spec that starts with `fight/` is tested in a running fight, one with `lab/` in the mech lab:
 
 ```
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace 3a0c4:p64 2eb3c:p64,i0..2,b0x84385=0..2
+GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace fight/30908:n40,u
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace $(grep -v "^#" ../tools/recomp/selftests.txt)   # all saved specs
 ```
 
-Two more checks:
+`OMF_SELFTEST_MS=T` starts a test T ms into the run, so that `OMF_KEYS` can bring the game to some
+screen first; `OMF_SELFTEST_IN=ADDR` starts it when the game next calls the function at ADDR.
+
+One difference from the original remains on purpose: when a sprite sticks out above the area it is drawn
+into, the original works out which cells to refresh, up to the sprite's first visible row, from two variables
+it never set. It refreshes a few cells too many, and which ones is chance; `sprite_draw` starts the
+variables at 0. The cells drawn into are always refreshed, so nothing on the screen differs, but a replay
+of a function that draws such a sprite (`photo_draw`, for example) can report a MISMATCH in
+`g_dirty_cells`. The specs for fights leave those cells out (`X0x8728c=10`).
+
+Three more checks:
 
 - `../.venv/bin/python ../tools/recomp/soak.py ./omf-trace work/game_ref OUT --minutes 40` plays hours
   of the game with random keys at 30 times the speed (fights, tournaments, mech lab, menus, all the
@@ -106,7 +118,13 @@ Two more checks:
   songs or memory piling up. Kept logs are in OUT. `--plan endings --seed 0 --runs 44 --speed 15` shows
   every tournament ending with every robot.
 - `../.venv/bin/python ../tools/recomp/linecover.py build|selftests|report` lists the lines of `src/`
-  that no matching self-test or replay has run (give the replay `--lines`).
+  that no matching self-test or replay has run (give the replay `--lines`). Build again after changing `src/`.
+- `../.venv/bin/python ../tools/recomp/returncheck.py ../C/OMF/MASTER.DAT` finds original code that uses a
+  result a hand-written function does not declare in `symbols.txt` (declared `void`, for example). The
+  self-test and replays can't see that mistake, so run it after replacing functions.
+
+A tool that is stopped halfway stops its games and deletes its temporary copies of the game. What it
+has written to its OUT folder so far stays.
 
 Not tested: network play. The runtime has no modem or network, so only its single functions are checked.
 
@@ -129,6 +147,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | A blank file name opened the game folder: crash after losing a tournament match without money for repairs | `int21` (open), `runtime/dos.c` |
 | Memory the game freed was never given back | `heap_free`, `heap_resize`, `runtime/dos.c` |
 | Waits ended more than a timer tick late | `POLL_INTERVAL`, `runtime/io.c` |
+| The ending of the one-player game got stuck: a key press moved its text on by one letter, not one line (only in the rewrite of `str_first_line`, never committed) | `str_first_line`, `src/strings.c` |
 | Fights ran 3-4% too fast, as not all code counted its instructions | `ICOUNT` in all of `src/` |
 | Network play sent the wrong robot health (read 2 bytes too early) | `net_send_health`, `src/com.c` |
 | Registers the original keeps were changed (no visible effect known) | `get_ticks`, `src/timing.c`; `music_play`, `src/masicall.c` |
@@ -161,6 +180,7 @@ Build with `make EXTRA_CFLAGS=-DOMF_TRACE`, then:
 
 - `OMF_TRACE_FN=0x39524,...` logs calls to those guest functions.
 - `OMF_TRACE_RET=1` logs returns that don't go back to their call site.
-- `OMF_SNAP=addr[:n] OMF_SNAP_DIR=dir` snapshots the machine before/after the nth call of a
+- `OMF_SNAP=addr[:n] OMF_SNAP_DIR=dir [OMF_SNAP_EXIT=T]` snapshots the machine before/after the nth call of a
   function; `../.venv/bin/python ../tools/recomp/difftest.py dir/snap_XXXXXX_before.bin`
   replays it in the Unicorn reference CPU and diffs registers and memory.
+  With `OMF_SNAP_EXIT` the game ends once that is done, or T seconds after the call began.

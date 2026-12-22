@@ -130,6 +130,7 @@ int ret_mismatch(uint32_t expected);
 #ifdef OMF_TRACE
 void fn_returned(void);
 int snap_active(void);
+void snap_check_time(void);               /* OMF_SNAP_EXIT */
 void snap_int_end(int n, uint32_t (*wr)[2], unsigned nwr, const uint32_t *pre_regs);
 void snap_port_read(uint16_t port, int size, uint32_t value);
 #define FN_RETURNED() fn_returned()

@@ -1925,8 +1925,8 @@ L_05cd5c:
   { IRQ_POLL_AT(0x5cd7eu); goto L_05cd5c; }                     // 05cd7e
 }
 
-/* draw_message_box @ 0x05cd80: (box=EAX) */
-void draw_message_box(void) {
+/* draw_message_box_abi @ 0x05cd80 */
+void guest_draw_message_box(void) {
   FN_ENTER(0x5cd80u);
   ICOUNT(29);
   PUSH32(EBX);                                                  // 05cd80
@@ -2076,7 +2076,7 @@ L_05cedc:
 L_05cee4:
   ICOUNT(2);
   EAX = g_message_box;                                          // 05cee4
-  CALL(draw_message_box, 0x5ceee);                              // 05cee9
+  CALL(draw_message_box_abi, 0x5ceee);                          // 05cee9
 L_05ceee:
   ICOUNT(3);
   EDX = 0;                                                      // 05ceee

@@ -4,7 +4,6 @@
 
 #include "guest.h"
 #include "runtime.h"
-#include "structs.h"
 
 #define PIXELS(screen) U32((screen) + SCREEN_PIXELS)
 #define PIXEL_AT(screen, x, y) ((screen) ? PIXELS(screen) + (x) + (y) * SCREEN_PITCH : 0)
@@ -444,7 +443,7 @@ void frame_present(void) {
     if (U32(g_message_duration)) {
         uint32_t ends = U32(g_message_duration) + U32(g_message_start);
         if (ends < (uint32_t)get_ticks() || (uint32_t)get_ticks() < U32(g_message_start)) U32(g_message_duration) = 0;
-        call_guest(draw_message_box, g_message_box, EDX, EBX, ECX);
+        draw_message_box(g_message_box);
     }
     ICOUNT(17 + 6 * 2000);
     for (uint32_t i = 0; i < 2000; i++) {
@@ -650,12 +649,18 @@ void screen_set_scroll(uint32_t unused, int32_t x_arg, int32_t page_arg) {
     if (x >= 32) x = 31;
     if (x < 0) x = 0;
     uint32_t start = ((uint32_t)x >> 2) + (uint32_t)(int16_t)page * 80;
+    cpu.iflag = 0;                               /* no interrupt between the two halves of the address */
     io_out16(0x3D4, (uint16_t)((start & 0xFF00) | 0x0C));
     io_out16(0x3D4, (uint16_t)((start << 8) | 0x0D));
+    cpu.iflag = 1;
+    IRQ_POLL();
     U16(g_retrace_wait_start) = U16(g_timer_ticks);
     while (!(io_in8(0x3DA) & 8) && (int32_t)U16(g_timer_ticks) - (int32_t)U16(g_retrace_wait_start) <= 2) {}
+    cpu.iflag = 0;
     io_out8(0x3C0, 0x33);
     io_out8(0x3C0, (uint8_t)((x & 3) << 1));
+    cpu.iflag = 1;
+    IRQ_POLL();
 }
 
 /* Blend the non-zero pixels of src onto dst through the table at g_blend_ptr

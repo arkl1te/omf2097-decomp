@@ -6,6 +6,7 @@
 
 #include "cpu.h"
 #include "funcs.h"
+#include "structs.h"
 #include "symbols.h"
 
 /* Hand-written code has fewer loop turns that check for interrupts (IRQ_POLL) than the original,

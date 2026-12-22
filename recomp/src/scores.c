@@ -37,3 +37,23 @@ void scores_clear_blank(void) {
     for (uint32_t e = g_scores; e < g_scores + 4 * 0x1E0; e += 0x18)
         if (str_is_blank(e + 4)) memset(mem + e, 0, 0x18);
 }
+
+/* Enter a pilot's winnings (+0x28) in the high score list of the current difficulty, if they are
+   high enough, and show the list with the new entry, whose name is typed there. An entry holds the
+   score, the name (+4), and in +0x14 the robot (bits 0..5) and the pilot's picture (bits 6..11). */
+void scores_enter(gptr pilot) {
+    enum { LAST = 19 };
+    ICOUNT(57);
+    int32_t page = (U16(g_options2) >> 1) & 3, score = I32(pilot + 0x28);
+    U16(g_scores_page + 2) = (uint16_t)page;
+    if (score <= I32(SCORE_ENTRY(page, LAST))) return;
+    int32_t pos = LAST;
+    while (pos > 0 && score > I32(SCORE_ENTRY(page, pos - 1))) pos--, ICOUNT(16);
+    for (int32_t i = LAST; i > pos; i--) ICOUNT(15), gmemcpy(SCORE_ENTRY(page, i), SCORE_ENTRY(page, i - 1), 0x18);
+    ICOUNT(30);
+    gptr entry = SCORE_ENTRY(page, pos);
+    memset(mem + entry, 0, 0x18);
+    U32(entry) = (uint32_t)score;
+    U16(entry + 0x14) = (uint16_t)((U8(pilot + 0x1B) & 0x3F) | (U8(pilot + 0x98) & 0x3F) << 6);
+    call_guest(scores_show, (uint32_t)pos, 0, 0, 0);
+}

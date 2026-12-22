@@ -12260,7 +12260,7 @@ L_01a616:
   EDX = S32(ESP);                                               // 01a626
   EAX += ECX;                                                   // 01a629
   EDI = g_message_buffer;                                       // 01a62b
-  CALL(f_0305b8, 0x1a635);                                      // 01a630
+  CALL(number_format_abi, 0x1a635);                             // 01a630
   ECX = 0;                                                      // 01a635
   ECX--;                                                        // 01a637
   EAX = 0;                                                      // 01a638

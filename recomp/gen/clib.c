@@ -3977,8 +3977,8 @@ void f_06c209(void) {
   RET();                                                        // 06c213
 }
 
-/* f_06c214 @ 0x06c214 */
-void f_06c214(void) {
+/* w_register_destructor @ 0x06c214: C++ runtime: run the destructor block at EAX on exit */
+void w_register_destructor(void) {
   FN_ENTER(0x6c214u);
   ICOUNT(1);
   { f_06c01a(); return; }                                       // 06c214
@@ -4185,8 +4185,8 @@ L_06c392:
   RET();                                                        // 06c3a5
 }
 
-/* f_06c3a6 @ 0x06c3a6 */
-void f_06c3a6(void) {
+/* w_itoa @ 0x06c3a6: (value=EAX, buffer=EDX, radix=EBX) -> buffer */
+void w_itoa(void) {
   FN_ENTER(0x6c3a6u);
   ICOUNT(4);
   PUSH32(ECX);                                                  // 06c3a6
@@ -7935,7 +7935,7 @@ L_06dde4:
   ICOUNT(3);
   EAX = EBP;                                                    // 06dde4
   EDX = EDI;                                                    // 06dde6
-  CALL(f_06c3a6, 0x6dded);                                      // 06dde8
+  CALL(w_itoa, 0x6dded);                                        // 06dde8
 L_06dded:
   ICOUNT(2);
   if (M32(ESI + 8) != 0) goto L_06ddfc;                         // 06ddf1
@@ -7964,7 +7964,7 @@ L_06de0f:
   EAX = S32(EBP - 4);                                           // 06de1f
 L_06de22:
   ICOUNT(2);
-  CALL(f_06c3a6, 0x6de27);                                      // 06de22
+  CALL(w_itoa, 0x6de27);                                        // 06de22
   { IRQ_POLL_AT(0x6de27u); goto L_06dded; }                     // 06de27
 L_06de29:
   ICOUNT(2);

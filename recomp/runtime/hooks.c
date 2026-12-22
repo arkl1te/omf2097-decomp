@@ -7,11 +7,11 @@
 
 /* Frame loop tick query: returns the number of timer ticks since the last call in AX.
    When none have passed the game spins; sleep until the next tick instead. */
-void selftest_run(void);
-
 void ticks_since_last_frame(void) {
     static int frames;
-    if (++frames == 100) selftest_run();      /* OMF_SELFTEST, once the game is running */
+    static uint64_t test_at;                  /* OMF_SELFTEST: once the game is running, or later with OMF_SELFTEST_MS */
+    if (!frames) test_at = getenv("OMF_SELFTEST_MS") ? strtoull(getenv("OMF_SELFTEST_MS"), NULL, 10) : 0;
+    if (++frames >= 100 && !SELFTEST && !getenv("OMF_SELFTEST_IN") && host_elapsed_ms() >= test_at) selftest_run();
     guest_ticks_since_last_frame();
     if (AX == 0) idle_until_next_tick();
 }

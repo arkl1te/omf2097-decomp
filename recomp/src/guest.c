@@ -18,6 +18,7 @@ uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, 
     shadow_stack[shadow_sp++] = HOST_RETURN;
     fn();
     shadow_sp--;
+    FN_RETURNED();
     if (cpu.ret != HOST_RETURN) fatal("guest function called from host code returned to 0x%x", cpu.ret);
     uint32_t result = EAX;
     call_guest_edx = EDX;
@@ -60,5 +61,6 @@ void chain_interrupt(gptr far_vector) {
     shadow_stack[shadow_sp++] = HOST_RETURN;
     call_indirect(target);
     shadow_sp--;
+    FN_RETURNED();
     if (cpu.ret != HOST_RETURN) fatal("chained interrupt handler returned to 0x%x", cpu.ret);
 }

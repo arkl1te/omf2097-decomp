@@ -357,8 +357,8 @@ L_03692c:
   RET_N(20);                                                    // 036935
 }
 
-/* f_036938 @ 0x036938 */
-void f_036938(void) {
+/* text_draw_shaded_abi @ 0x036938 */
+void guest_text_draw_shaded(void) {
   FN_ENTER(0x36938u);
   ICOUNT(11);
   PUSH32(ESI);                                                  // 036938

@@ -486,6 +486,12 @@ static void kbuf_pop(void) {
 
 static void int16(void) {
     uint16_t key;
+    int typed = selftest_active && (AH & 0xEE) == 0 ? selftest_key(!(AH & 1), &key) : -1;
+    if (typed >= 0) {
+        if (AH & 1) cpu.zf = !typed;
+        if (typed) AX = key;
+        return;
+    }
     switch (AH) {
     case 0x00:
     case 0x10:

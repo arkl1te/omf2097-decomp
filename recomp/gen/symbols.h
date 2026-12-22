@@ -21,6 +21,7 @@
 #define g_net_out_len 0x8356cu   /* 4 bytes */
 #define g_net_out_count 0x83574u   /* 4 bytes */
 #define g_glyph_bits 0x8362cu   /* 1 bytes */
+#define g_text_piece 0x8363cu   /* 194 bytes */
 #define g_old_keyboard_vector 0x8375cu   /* 6 bytes */
 #define g_old_timer_vector 0x83764u   /* 6 bytes */
 #define g_last_scancode 0x8376au   /* 1 bytes */
@@ -56,7 +57,17 @@
 #define g_music_loaded 0x86aa4u   /* 4 bytes */
 #define g_message_buffer 0x86aa8u   /* 256 bytes */
 #define g_text_buffer 0x86f58u   /* 200 bytes */
-#define g_menu_strings 0x87020u   /* 1000 bytes */
+#define g_menu_strings 0x87020u   /* 568 bytes */
+#define g_text_color 0x87258u   /* 1 bytes */
+#define g_text_size 0x87259u   /* 1 bytes */
+#define g_text_spacing 0x8725au   /* 1 bytes */
+#define g_text_shadow 0x8725bu   /* 1 bytes */
+#define g_text_default_color 0x8725cu   /* 1 bytes */
+#define g_text_center 0x8725eu   /* 2 bytes */
+#define g_text_width 0x87260u   /* 2 bytes */
+#define g_text_margin 0x87262u   /* 2 bytes */
+#define g_text_offset_y 0x87264u   /* 2 bytes */
+#define g_text_page_width 0x87266u   /* 2 bytes */
 #define g_timer_ticks 0x87268u   /* 2 bytes */
 #define g_advanced_mode 0x87280u   /* 1 bytes */
 #define g_cheat_level 0x87288u   /* 1 bytes */

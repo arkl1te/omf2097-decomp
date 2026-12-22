@@ -336,7 +336,7 @@ L_063e6c:
   CALL(f_063a90, 0x63e9a);                                      // 063e95
   S32(ESP + 0x14) = EAX;                                        // 063e9a
   EAX = M32(g_pilot2);                                          // 063e9e
-  CALL(f_03c764, 0x63ea8);                                      // 063ea3
+  CALL(pilot_update_prices_abi, 0x63ea8);                       // 063ea3
   EAX = M32(g_pilot1);                                          // 063ea8
   S32(ESP + 0x20) = EAX;                                        // 063ead
   AX = M16(EAX + 0x1a);                                         // 063eb1
@@ -680,7 +680,7 @@ L_06424f:
   EBX = EAX + 0xa2;                                             // 06436c
   EAX = S32(ESP + 0x14);                                        // 064372
   ECX = EBP;                                                    // 064376
-  CALL(f_0557e8, 0x6437d);                                      // 064378
+  CALL(money_format_abi, 0x6437d);                              // 064378
   EDI = M32(g_font);                                            // 06437d
   EDX = EAX;                                                    // 064383
   EAX = EDI;                                                    // 064385
@@ -718,7 +718,7 @@ L_06424f:
   EBX = EAX + 0xa2;                                             // 0643f7
   EAX = S32(ESP + 0x10);                                        // 0643fd
   ECX = EBP;                                                    // 064401
-  CALL(f_0557e8, 0x64408);                                      // 064403
+  CALL(money_format_abi, 0x64408);                              // 064403
   EDI = M32(g_font);                                            // 064408
   EDX = EAX;                                                    // 06440e
   EAX = EDI;                                                    // 064410
@@ -756,7 +756,7 @@ L_06424f:
   EBX = EAX + 0xa2;                                             // 064482
   EAX = S32(ESP + 0x1c);                                        // 064488
   ECX = EBP;                                                    // 06448c
-  CALL(f_0557e8, 0x64493);                                      // 06448e
+  CALL(money_format_abi, 0x64493);                              // 06448e
   EDI = M32(g_font);                                            // 064493
   EDX = EAX;                                                    // 064499
   EAX = EDI;                                                    // 06449b
@@ -797,7 +797,7 @@ L_06424f:
   ECX = S32(ESP + 0x1c);                                        // 06451b
   EAX += EDX;                                                   // 06451f
   EAX -= ECX;                                                   // 064521
-  CALL(f_0557e8, 0x64528);                                      // 064523
+  CALL(money_format_abi, 0x64528);                              // 064523
   EDI = M32(g_font);                                            // 064528
   ECX = EBP;                                                    // 06452e
   EDX = EAX;                                                    // 064530

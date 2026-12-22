@@ -12,8 +12,9 @@ but nothing is mixed or ever finishes playing.
 import json
 import os
 import shutil
-import subprocess
 import sys
+
+import children
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -27,6 +28,7 @@ def set_sound(env, on):
 
 
 def main():
+    children.clean_up_when_stopped()
     args = [x for x in sys.argv[1:] if x != '--sound']
     omf, game, out = (os.path.abspath(x) for x in args[:3])
     only = set(args[3:])
@@ -45,7 +47,7 @@ def main():
                    OMF_COVERAGE=os.path.join(out, f'coverage_{name}.txt'), OMF_DUMP_DIR=frames, OMF_DUMP_EVERY='350')
         set_sound(env, '--sound' in sys.argv)
         log = open(os.path.join(out, f'log_{name}.txt'), 'w')
-        procs.append((name, subprocess.Popen([omf, '--dir', g], env=env, stdout=log, stderr=log)))
+        procs.append((name, children.start([omf, '--dir', g], env=env, stdout=log, stderr=log)))
     total = set()
     for name, p in procs:
         rc = p.wait()

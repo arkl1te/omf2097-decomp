@@ -60,8 +60,11 @@ extern int selftest_active;
 #else
 #define SELFTEST 0
 #endif
+void selftest_run(void);                  /* the test named by OMF_SELFTEST, once */
+void selftest_enter(uint32_t addr);      /* the game enters a function: OMF_SELFTEST_IN */
 void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, uint32_t len);
 void selftest_masi(uint8_t fn);          /* stands in for the sound driver */
+int selftest_key(int take, uint16_t *key);
 int selftest_clock(uint32_t *ticks);     /* the BIOS tick count, if the test has its own; else returns 0 */
 int selftest_malloc_fails(uint32_t size);
 int selftest_open_fails(void);
@@ -93,5 +96,6 @@ extern volatile int quit_requested;
 /* host front end (host.c) */
 void host_present(void);
 void guard_check(void);                 /* OMF_GUARD: runtime/hooks.c */
+uint64_t host_elapsed_ms(void);          /* since the start of the program */
 void host_pump(void);
 void host_idle_wait(void);

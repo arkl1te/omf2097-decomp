@@ -151,7 +151,7 @@ L_0639de:
   PUSH32(0x74);                                                 // 063a30
   ECX = 0x118;                                                  // 063a32
   EAX = g_message_buffer;                                       // 063a37
-  CALL(f_02ae10, 0x63a41);                                      // 063a3c
+  CALL(text_box_show_abi, 0x63a41);                             // 063a3c
 L_063a41:
   ICOUNT(4);
   AX = M16(g_player1_input);                                    // 063a41

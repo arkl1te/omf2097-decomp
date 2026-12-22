@@ -20,6 +20,7 @@ costs, and use --runs to compare the average number of frames presented. Functio
 """
 import argparse, json, os, re, shutil, statistics, subprocess, sys, time
 
+import children
 from coverage import set_sound
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -84,6 +85,7 @@ def main():
     ap.add_argument('--top', type=int, default=40)
     ap.add_argument('--sound', action='store_true', help='run with sound (silent output); the default is without')
     a = ap.parse_args()
+    children.clean_up_when_stopped()
     keys = json.load(open(os.path.join(ROOT, 'tools', 'recomp', 'scenarios.json')))[a.scenario]['keys']
 
     src = os.path.join(a.work, 'src_tree')
@@ -100,10 +102,11 @@ def main():
     open(os.path.join(gen, 'adapters.c'), 'w').write(text)
     count_frames(src)
     for variant, flags in (('hand', ''), ('orig', '-DUSE_ORIG')):
-        r = subprocess.run(['make', '-j', str(os.cpu_count()), f'B=b_{variant}', f'OUT=omf_{variant}',
-                            f'EXTRA_CFLAGS={flags}'], cwd=src, capture_output=True, text=True)
-        if r.returncode:
-            sys.exit(r.stdout[-3000:] + r.stderr[-3000:])
+        make = children.start(['make', '-j', str(os.cpu_count()), f'B=b_{variant}', f'OUT=omf_{variant}',
+                               f'EXTRA_CFLAGS={flags}'], cwd=src, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        out, errors = make.communicate()
+        if make.returncode:
+            sys.exit(out[-3000:] + errors[-3000:])
 
     procs = []
     for run in range(a.runs):
@@ -116,8 +119,8 @@ def main():
             env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(a.ms), OMF_KEYS=keys,
                        PROF_OUT=os.path.join(a.work, f'prof_{variant}_{run}.txt'))
             set_sound(env, a.sound)
-            procs.append(subprocess.Popen([os.path.join(src, f'omf_{variant}'), '--dir', game], env=env,
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            procs.append(children.start([os.path.join(src, f'omf_{variant}'), '--dir', game], env=env,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     for p in procs:
         p.wait()
 

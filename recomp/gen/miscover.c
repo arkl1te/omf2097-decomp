@@ -5,8 +5,8 @@
 #include "funcs.h"
 #include "symbols.h"
 
-/* f_0557e8 @ 0x0557e8 */
-void f_0557e8(void) {
+/* money_format_abi @ 0x0557e8 */
+void guest_money_format(void) {
   FN_ENTER(0x557e8u);
   ICOUNT(12);
   PUSH32(EBX);                                                  // 0557e8
@@ -18,13 +18,13 @@ void f_0557e8(void) {
   ESI = EAX;                                                    // 0557f0
   EBX = 0xa;                                                    // 0557f2
   EDX = ESP;                                                    // 0557f7
-  CALL(f_06c3a6, 0x557fe);                                      // 0557f9
+  CALL(w_itoa, 0x557fe);                                        // 0557f9
   if ((int32_t)ESI >= 0) goto L_055811;                         // 055800
   ICOUNT(4);
   EAX = (uint32_t)ESI * 0xffffffffu;                            // 055802
   EBX = 0xa;                                                    // 055805
   EDX = ESP;                                                    // 05580a
-  CALL(f_06c3a6, 0x55811);                                      // 05580c
+  CALL(w_itoa, 0x55811);                                        // 05580c
 L_055811:
   ICOUNT(10);
   EDI = ESP;                                                    // 055811

@@ -401,7 +401,8 @@ int32_t sound_play(gptr s, int32_t volume, int32_t pan, int32_t priority, int32_
     gptr desc = U32(s + SOUND_DESC);
     int32_t rate = I32(desc + DESC_RATE), id = I32(s + SOUND_ID);
     uint8_t tags = U8(g_sound_tags);
-    ICOUNT(60);
+    ICOUNT(28);
+    get_ticks();                                         /* unused, as in the original */
     if (pitch < -20) pitch = -20;
     int32_t chosen = (tags & SOUND_VOICE) >> 3;
     if (chosen > VOICES) chosen = 1;

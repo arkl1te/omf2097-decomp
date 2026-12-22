@@ -861,8 +861,8 @@ L_049da3:
   RET();                                                        // 049dae
 }
 
-/* f_049db0 @ 0x049db0 */
-void f_049db0(void) {
+/* melee_pulse_colors_abi @ 0x049db0 */
+void guest_melee_pulse_colors(void) {
   FN_ENTER(0x49db0u);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 049db0
@@ -2492,7 +2492,7 @@ L_04a7b0:
   ECX |= EAX;                                                   // 04b398
   EAX = ESP;                                                    // 04b39a
   S16(ESP + 0x1aa) = CX;                                        // 04b39c
-  CALL(f_0600f8, 0x4b3a9);                                      // 04b3a4
+  CALL(scores_enter_abi, 0x4b3a9);                              // 04b3a4
   EAX = ESP;                                                    // 04b3a9
   CALL(robot_clear_abi, 0x4b3b0);                               // 04b3ab
 L_04b3b0:
@@ -2531,7 +2531,7 @@ void f_04b3dc(void) {
   PUSH32(EAX);                                                  // 04b3fc
   EDX = 0x4b;                                                   // 04b3fd
   EAX = 0x50;                                                   // 04b402
-  CALL(f_029f24, 0x4b40c);                                      // 04b407
+  CALL(yes_no_box_abi, 0x4b40c);                                // 04b407
   EDX = POP32();                                                // 04b40c
   ECX = POP32();                                                // 04b40d
   EBX = POP32();                                                // 04b40e
@@ -4143,7 +4143,7 @@ L_04bf05:
   ESI |= EAX;                                                   // 04cafc
   EAX = ESP;                                                    // 04cafe
   S16(ESP + 0x1aa) = SI;                                        // 04cb00
-  CALL(f_0600f8, 0x4cb0d);                                      // 04cb08
+  CALL(scores_enter_abi, 0x4cb0d);                              // 04cb08
   EAX = ESP;                                                    // 04cb0d
   CALL(robot_clear_abi, 0x4cb14);                               // 04cb0f
   EAX = 0;                                                      // 04cb14
@@ -4838,7 +4838,7 @@ L_04cb29:
   ECX |= EAX;                                                   // 04d783
   EAX = ESP + 0x1ac;                                            // 04d785
   S16(ESP + 0x356) = CX;                                        // 04d78c
-  CALL(f_0600f8, 0x4d799);                                      // 04d794
+  CALL(scores_enter_abi, 0x4d799);                              // 04d794
   EAX = ESP + 0x1ac;                                            // 04d799
   CALL(robot_clear_abi, 0x4d7a5);                               // 04d7a0
 L_04d7a5:
@@ -4884,8 +4884,8 @@ L_04d800:
   { IRQ_POLL_AT(0x4d825u); goto L_04bcf4; }                     // 04d825
 }
 
-/* f_04d82c @ 0x04d82c */
-void f_04d82c(void) {
+/* text_draw_outlined_abi @ 0x04d82c */
+void guest_text_draw_outlined(void) {
   FN_ENTER(0x4d82cu);
   ICOUNT(55);
   PUSH32(ESI);                                                  // 04d82c
@@ -4905,28 +4905,28 @@ void f_04d82c(void) {
   EBP = (int32_t)EBP >> 16;                                     // 04d853
   EBX = EDI;                                                    // 04d856
   ECX = EBP + 1;                                                // 04d858
-  CALL(f_036938, 0x4d860);                                      // 04d85b
+  CALL(text_draw_shaded_abi, 0x4d860);                          // 04d85b
   PUSH32(0xff);                                                 // 04d860
   EAX = M32(g_font);                                            // 04d865
   EBX = EDI + 1;                                                // 04d86a
   PUSH32(4);                                                    // 04d86d
   ECX = EBP;                                                    // 04d86f
   EDX = ESI;                                                    // 04d871
-  CALL(f_036938, 0x4d878);                                      // 04d873
+  CALL(text_draw_shaded_abi, 0x4d878);                          // 04d873
   PUSH32(0xff);                                                 // 04d878
   EAX = M32(g_font);                                            // 04d87d
   EBX = EDI - 1;                                                // 04d882
   PUSH32(1);                                                    // 04d885
   ECX = EBP;                                                    // 04d887
   EDX = ESI;                                                    // 04d889
-  CALL(f_036938, 0x4d890);                                      // 04d88b
+  CALL(text_draw_shaded_abi, 0x4d890);                          // 04d88b
   PUSH32(0xff);                                                 // 04d890
   EAX = M32(g_font);                                            // 04d895
   ECX = EBP - 1;                                                // 04d89a
   PUSH32(1);                                                    // 04d89d
   EBX = EDI;                                                    // 04d89f
   EDX = ESI;                                                    // 04d8a1
-  CALL(f_036938, 0x4d8a8);                                      // 04d8a3
+  CALL(text_draw_shaded_abi, 0x4d8a8);                          // 04d8a3
   PUSH32(0xff);                                                 // 04d8a8
   ECX = S32(ESP + 4);                                           // 04d8ad
   EAX = M32(g_font);                                            // 04d8b1
@@ -7500,7 +7500,7 @@ L_04f824:
   EBX = 0x2c;                                                   // 04f882
   EDX = 0x28;                                                   // 04f887
   CALL(lang_string_abi, 0x4f891);                               // 04f88c
-  CALL(f_02ae10, 0x4f896);                                      // 04f891
+  CALL(text_box_show_abi, 0x4f896);                             // 04f891
   M16(0x90e64) = 2;                                             // 04f896
   goto L_04f9c1;                                                // 04f89f
 L_04f8a4:
@@ -7519,7 +7519,7 @@ L_04f8a4:
   EBX = 0x2c;                                                   // 04f8c8
   EDX = 0x28;                                                   // 04f8cd
   CALL(lang_string_abi, 0x4f8d7);                               // 04f8d2
-  CALL(f_02ae10, 0x4f8dc);                                      // 04f8d7
+  CALL(text_box_show_abi, 0x4f8dc);                             // 04f8d7
   M16(0x90e64) = 2;                                             // 04f8dc
   goto L_04f9c1;                                                // 04f8e5
 L_04f8ea:
@@ -7623,7 +7623,7 @@ L_04f9e4:
   EBX = 0x2c;                                                   // 04fa44
   EDX = 0x28;                                                   // 04fa49
   CALL(lang_string_abi, 0x4fa53);                               // 04fa4e
-  CALL(f_02ae10, 0x4fa58);                                      // 04fa53
+  CALL(text_box_show_abi, 0x4fa58);                             // 04fa53
   M16(0x90e64) = 2;                                             // 04fa58
   goto L_04fb6b;                                                // 04fa61
 L_04fa66:
@@ -7642,7 +7642,7 @@ L_04fa66:
   EBX = 0x2c;                                                   // 04fa8a
   EDX = 0x28;                                                   // 04fa8f
   CALL(lang_string_abi, 0x4fa99);                               // 04fa94
-  CALL(f_02ae10, 0x4fa9e);                                      // 04fa99
+  CALL(text_box_show_abi, 0x4fa9e);                             // 04fa99
   M16(0x90e64) = 2;                                             // 04fa9e
   goto L_04fb6b;                                                // 04faa7
 L_04faac:
@@ -7713,7 +7713,7 @@ L_04fb6b:
   M32(0x90e2c) = EAX;                                           // 04fb84
   CALL(get_ticks_abi, 0x4fb8e);                                 // 04fb89
   M32(0x90e30) = EAX;                                           // 04fb8e
-  CALL(f_049db0, 0x4fb98);                                      // 04fb93
+  CALL(melee_pulse_colors_abi, 0x4fb98);                        // 04fb93
   EAX = 0;                                                      // 04fb98
   AL = M8(g_melee_screen_kind);                                 // 04fb9a
   if (EAX != 0) goto L_04fbaa;                                  // 04fba1
@@ -12421,8 +12421,8 @@ L_055c82:
   RET();                                                        // 055c86
 }
 
-/* f_055d00 @ 0x055d00 */
-void f_055d00(void) {
+/* fight_pause_abi @ 0x055d00 */
+void guest_fight_pause(void) {
   FN_ENTER(0x55d00u);
   ICOUNT(32);
   PUSH32(EBX);                                                  // 055d00
@@ -12477,7 +12477,7 @@ L_055d70:
   { IRQ_POLL_AT(0x55da8u); goto L_055d70; }                     // 055da8
 L_055daa:
   ICOUNT(15);
-  CALL(f_01e5c8, 0x55daf);                                      // 055daa
+  CALL(fight_frame_draw_abi, 0x55daf);                          // 055daa
   EAX = g_screen;                                               // 055daf
   CALL(screen_present_all_abi, 0x55db9);                        // 055db4
   EAX = M32(g_anim_table);                                      // 055db9

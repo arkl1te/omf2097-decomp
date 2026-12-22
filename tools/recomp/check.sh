@@ -9,4 +9,4 @@ if ! make -j16 trace > build-trace.log 2>&1; then grep -E 'error' build-trace.lo
 S=${CHECK_DIR:-/tmp/omf-check}
 mkdir -p "$S"; cp omf-trace "$S/omf"
 rm -rf "$S/out"
-../.venv/bin/python ../tools/recomp/regress.py "$S/omf" "${GAME:-../C/OMF}" "${COVERAGE:?set COVERAGE to a coverage.py output dir}" "$S/out" --only "$1" --nths "${NTHS:-1,3,20,200}"
+exec ../.venv/bin/python ../tools/recomp/regress.py "$S/omf" "${GAME:-../C/OMF}" "${COVERAGE:?set COVERAGE to a coverage.py output dir}" "$S/out" --only "$1" --nths "${NTHS:-1,3,20,200}"

@@ -281,6 +281,9 @@ static uint8_t in8(uint16_t port) {
         else if (++spins > 64) {
             spins = 0;
             uint64_t t = now_ns(), until = t + until_next_retrace(t);
+#ifdef OMF_TRACE
+            if (!snap_active() && !SELFTEST)             /* those hold the timer back */
+#endif
             if (pit.next_tick_ns < until) until = pit.next_tick_ns;
             if (until > t + 200000) {
                 struct timespec ts = {(time_t)((until - t) / 1000000000ull), (long)((until - t) % 1000000000ull)};
@@ -402,7 +405,7 @@ void idle_until_next_tick(void) {
 static uint64_t vclock, vcount;          /* guest time implied by instructions run so far */
 
 static void cpu_throttle(void) {
-    if (!cycles_per_ms) return;
+    if (!cycles_per_ms || SELFTEST) return;      /* a self-test needs no pace */
     uint64_t t = now_ns();
     vclock += (icount - vcount) * 1000000ull / cycles_per_ms;
     vcount = icount;
@@ -454,6 +457,7 @@ void irq_check(void) {
     if (quit_requested) { logmsg("quit requested"); _exit(0); }
 
 #ifdef OMF_TRACE
+    if (snap_active()) snap_check_time();
     if (snap_active() || SELFTEST) { in_check = 0; return; }    /* keep snapshot windows deterministic */
 #endif
     kbd_typematic(t);

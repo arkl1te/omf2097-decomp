@@ -14,13 +14,6 @@ enum {
     SC_ALT = 56, SC_F10 = 68, SC_HOME = 71, SC_UP = 72, SC_LEFT = 75, SC_RIGHT = 77, SC_END = 79, SC_DOWN = 80,
 };
 
-/* Menu key codes stored in a menu input record (alongside plain ASCII 32..126). */
-enum {
-    KEY_ESCAPE = 0xE0, KEY_ENTER = 0xCA, KEY_UP = 0xCB, KEY_PAGE_UP = 0xCC, KEY_RIGHT = 0xCD, KEY_PAGE_DOWN = 0xCE,
-    KEY_DOWN = 0xCF, KEY_END = 0xD0, KEY_LEFT = 0xD1, KEY_HOME = 0xD2, KEY_F1 = 0xD3, /* .. KEY_F10 = 0xDC */
-    KEY_TAB = 0xDD, KEY_INSERT = 0xDE, KEY_DELETE = 0xDF, KEY_BACKSPACE = 0xE1,
-};
-
 /* Cheat codes: keys held together. */
 enum {
     CHEAT_OMF = 1000,          /* O M F */

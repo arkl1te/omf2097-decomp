@@ -145,3 +145,26 @@ void net_robots_init(gptr r1, gptr r2) {
     memset(mem + r1 + 0xA6, level, 11);
     memset(mem + r2 + 0xA6, level, 11);
 }
+
+/* Brightness of something that has been pulsing since `start` (in ticks): 0..31 and back in 128
+   ticks. */
+static int32_t pulse_level(int32_t now, uint32_t start) {
+    int32_t t = (now - (int32_t)start) & 0x7F;
+    ICOUNT(t < 64 ? 14 : 17);
+    return (t < 64 ? t : 127 - t) >> 1;
+}
+
+/* Pulse the melee screen's colours: 0xF6 and 0xF7 for the first and second player unless they have
+   chosen (0x847C2, 0x847C4), and 0xF8. */
+void melee_pulse_colors(void) {
+    ICOUNT(18);
+    int32_t now = get_ticks();
+    if (U8(0x90E08)) return;
+    ICOUNT(40);
+    U8(g_replay_flags) &= 0xFB;
+    int32_t first = pulse_level(now, U16(0x90E2C));
+    palette_tint(g_screen, 0, 0, 0, U16(0x847C2) ? 0 : first, 0xF6, 1, 0);
+    int32_t second = pulse_level(now, U16(0x90E30));
+    palette_tint(g_screen, 0, 0, 0, U16(0x847C4) ? 0 : second, 0xF7, 1, 0);
+    palette_tint(g_screen, 0, 0, 0, pulse_level(now, U16(0x90E2C)), 0xF8, 1, 0);
+}

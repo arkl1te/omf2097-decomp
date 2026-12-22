@@ -18,8 +18,9 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
+
+import children
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECOMP = os.path.join(HERE, '..', '..', 'recomp')
@@ -64,17 +65,23 @@ def merge(total, lines):
 
 
 def selftests(n):
+    children.clean_up_when_stopped()
     game = os.environ.get('GAME', os.path.join(RECOMP, 'work', 'game_ref'))
     specs = [l.strip() for l in open(os.path.join(HERE, 'selftests.txt')) if l.strip() and l[0] != '#']
+    keys = json.load(open(os.path.join(HERE, 'scenarios.json')))['fight']['keys']
+    places = {'fight': dict(OMF_KEYS=keys, OMF_SELFTEST_MS='23000', OMF_SELFTEST_IN='0x1e5c8'),      # as in selftest.sh
+              'lab': dict(OMF_KEYS=keys[:keys.index(',9500')] + ',11000:ENTER', OMF_SELFTEST_MS='16000', OMF_SELFTEST_IN='0x3bdbc')}
 
     def one(spec):
-        with tempfile.TemporaryDirectory() as tmp:
+        with children.temporary_folder() as tmp:
             g = os.path.join(tmp, 'game')
             shutil.copytree(game, g)
-            env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS='300000', OMF_SELFTEST=spec, OMF_SELFTEST_N=str(n),
-                       **environment(os.path.join(tmp, 'gcov')))
-            r = subprocess.run([os.path.join(COVER, 'omf'), '--dir', g], env=env, capture_output=True, text=True, errors='replace')
-            ok = re.search(r'^selftest .*: MATCH', r.stdout, re.M)
+            env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS='300000', OMF_SELFTEST=spec.split('/')[-1],
+                       OMF_SELFTEST_N=str(n), **environment(os.path.join(tmp, 'gcov')),
+                       **(places[spec.split('/')[0]] if '/' in spec else {}))
+            text, _ = children.run([os.path.join(COVER, 'omf'), '--dir', g], env=env, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, text=True, errors='replace')
+            ok = re.search(r'^selftest .*: MATCH', text, re.M)
             return spec, bool(ok), collect(os.path.join(tmp, 'gcov')) if ok else {}
 
     total, bad = {}, 0
@@ -137,7 +144,7 @@ def main():
     if a.what == 'build':
         shutil.rmtree(COVER, ignore_errors=True)
         os.makedirs(COVER)
-        sys.exit(subprocess.run(['make', '-j16', 'B=work/cover/build', 'OUT=work/cover/omf', 'EXTRA_CFLAGS=-DOMF_TRACE',
+        sys.exit(subprocess.run(['make', '-j16', 'B=work/cover/build', 'OUT=work/cover/omf', 'EXTRA_CFLAGS=-DOMF_TRACE -DOMF_LINES',
                                  'SRC_CFLAGS=--coverage -O0'], cwd=RECOMP, stdout=subprocess.DEVNULL).returncode)
     if a.what == 'selftests':
         selftests(a.n)

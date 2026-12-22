@@ -816,7 +816,7 @@ L_037bfd:
   PUSH32(0xfd);                                                 // 037c3d
   DX = AX;                                                      // 037c42
   EAX = M32(g_font);                                            // 037c45
-  CALL(f_0355e0, 0x37c4f);                                      // 037c4a
+  CALL(text_draw_page_abi, 0x37c4f);                            // 037c4a
   PUSH32(0);                                                    // 037c4f
   PUSH32(6);                                                    // 037c51
   PUSH32(0x16);                                                 // 037c53
@@ -1007,7 +1007,7 @@ L_037e8e:
   EAX = M32(g_anim_table);                                      // 037e8e
   CALL(anim_table_new_frame_abi, 0x37e98);                      // 037e93
   EAX = M32(g_buttons);                                         // 037e98
-  CALL(f_023c5c, 0x37ea2);                                      // 037e9d
+  CALL(arena_update_hazards_abi, 0x37ea2);                      // 037e9d
   { uint8_t a = M8(0x83754), b = 0; uint8_t r = (uint8_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 7) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 7) & 1;  }  // 037ea2
   if (!cpu.zf) goto L_037ebd;                                   // 037ea9
   ICOUNT(4);
@@ -1217,7 +1217,7 @@ L_038130:
   ECX = 0x4a;                                                   // 038130
   EAX = M32(g_buttons);                                         // 038135
   ESI = ESP;                                                    // 03813a
-  CALL(f_0293f8, 0x38141);                                      // 03813c
+  CALL(players_leave_abi, 0x38141);                             // 03813c
   DH = M8(g_screen_busy);                                       // 038141
   EDI = g_settings_speed;                                       // 038147
   DH &= 0xfe;                                                   // 03814c

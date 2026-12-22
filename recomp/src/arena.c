@@ -1,6 +1,8 @@
 /* Arena objects and the robots fighting in it, rewritten from the recompiled code (in progress).
  *
  * The arena holds 200 objects of 0x44 bytes starting at +0x63FC. */
+#include <stdlib.h>
+
 #include "guest.h"
 
 #define ARENA_OBJECTS 200
@@ -572,4 +574,267 @@ void arena_send_checksum(gptr arena, gptr name) {
     U32(data) = U32(arena) = screen_checksum(arena);
     if (!U8(g_playing)) event_send(0x12, U8(g_local_player), data);
     stack_free(8);
+}
+
+/* ---- a frame of the arena -------------------------------------------------------------------
+   These functions take a pointer to the object itself, 0x63FC into its slot in the arena. */
+enum {
+    OBJECT_X = 0x00,            /* int32, 24.8 fixed point, as are the speeds */
+    OBJECT_Y = 0x04,
+    OBJECT_SPEED_X = 0x10,
+    OBJECT_SPEED_Y = 0x14,
+    OBJECT_MOVE_X = 0x18,       /* added to the position too */
+    OBJECT_MOVE_Y = 0x1C,
+    OBJECT_GRAVITY = 0x20,      /* uint8, percent of a pixel per tick */
+    OBJECT_AGE = 0x24,
+    OBJECT_LAYER = 0x28,        /* bits 0..1: player whose colours it uses; bit 4: stops at the ground */
+    OBJECT_FLAGS = 0x2A,        /* bit 0 active, 2 on the first robot, 4 on the second, 6 stopped by the walls */
+    OBJECT_BOUNCE = 0x2D,       /* bit 1: stops at the ground and the top, bit 3: bounces off the walls */
+    OBJECT_TIMING = 0x32,       /* uint16, bit 7: its frame doesn't advance; bit 8: held still;
+                                   bits 10..12: how rarely it skips a frame */
+    OBJECT_SCRIPT = 0x34,       /* gptr: the move it belongs to */
+    OBJECT_FRAME = 0x3C,        /* int16: ticks into its animation */
+};
+enum { WALL_LEFT = 10, WALL_RIGHT = 310, GROUND = 190 };
+
+/* Keep an object on the robot it belongs to. Returns the robot's current sprite. */
+static int32_t object_follow(gptr o, gptr har, uint8_t second) {
+    ICOUNT(38);
+    uint8_t move = U8(har + 0x4C);
+    U32(o + OBJECT_X) = U32(har + 0xA8);
+    U32(o + OBJECT_Y) = U32(har + 0xAC);
+    U16(o + OBJECT_TIMING) = (uint16_t)((U16(o + OBJECT_TIMING) & 0xFF7F) | (U16(har + 0x6C) & 1) << 7);
+    if (move != 9 || U8(har + 0x941) & 0x80) U8(o + OBJECT_FLAGS) &= 0xFE;
+    U8(0x8726A) = second;
+    har_run_move_script(har, move, I16(har + 0x98));
+    return U16(har + 0x970 + U8(har + 0x4C) * 0x230u + 0x1DC) & 0x1F;
+}
+
+/* Sound of an object hitting something, louder the faster it is. */
+static void object_hit_sound(gptr o, int32_t pitch) {
+    int32_t x = I32(o + OBJECT_X) >> 8;
+    screen_play_sound(U32(g_buttons), 10, x, (uint32_t)(abs(I32(o + OBJECT_SPEED_X) >> 8) * 3), 5, pitch);
+}
+
+/* Move an arena object by one tick: its speed, gravity, the walls and the ground. */
+void arena_object_move(gptr o) {
+    ICOUNT(18);
+    if (U8(g_replay_flags) & 2) return;
+    U32(o + OBJECT_AGE)++;
+    if (U8(o + OBJECT_TIMING + 1) & 1) return;
+    ICOUNT(75);
+    U32(o + OBJECT_X) += U32(o + OBJECT_SPEED_X) + U32(o + OBJECT_MOVE_X);
+    U32(o + OBJECT_Y) += U32(o + OBJECT_SPEED_Y) + U32(o + OBJECT_MOVE_Y);
+    if (!(U8(o + OBJECT_TIMING) & 0x80)) U16(o + OBJECT_FRAME)++;
+    if ((U8(o + OBJECT_TIMING + 1) & 0x1C) && random_below(U16(o + OBJECT_TIMING) >> 10 & 7) == 1) U16(o + OBJECT_FRAME)++;
+    if (U8(o + OBJECT_GRAVITY)) ICOUNT(100), U32(o + OBJECT_SPEED_Y) += U8(o + OBJECT_GRAVITY) * 256u / 100;
+
+    /* on a robot: the first ten ticks of the animation repeat, or the next ones for some sprites */
+    int32_t sprite = 0;
+    if (U8(o + OBJECT_FLAGS) & 4) sprite = object_follow(o, U32(g_player1), 0);
+    if (U8(o + OBJECT_FLAGS) & 0x10) sprite = object_follow(o, U32(g_player2), 1);
+    if (U8(o + OBJECT_FLAGS) & 0x14) {
+        int32_t from = sprite == 11 ? 10 : sprite >= 12 && sprite <= 14 ? 20 : 0;
+        while (I16(o + OBJECT_FRAME) >= from + 10) U16(o + OBJECT_FRAME) -= 10, ICOUNT(6);
+        if (I16(o + OBJECT_FRAME) < from) U16(o + OBJECT_FRAME) += 10;
+    }
+
+    for (int side = 0; side < 2; side++) {               /* the walls */
+        int32_t x = I32(o + OBJECT_X) >> 8;
+        if (side ? x <= WALL_RIGHT : x >= WALL_LEFT) continue;
+        if (!(U8(o + OBJECT_FLAGS) & 0x40) || !U16(o + OBJECT_FRAME)) continue;
+        ICOUNT(29);
+        U32(o + OBJECT_X) = (side ? WALL_RIGHT : WALL_LEFT) << 8;
+        if (U8(o + OBJECT_BOUNCE) & 8) {
+            object_hit_sound(o, 0);
+            U32(o + OBJECT_SPEED_X) = -U32(o + OBJECT_SPEED_X);
+        } else {
+            arena_object_end(o);
+        }
+    }
+
+    if (I32(o + OBJECT_Y) >> 8 > GROUND && (U8(o + OBJECT_BOUNCE) & 2 || U8(o + OBJECT_LAYER) & 0x10) && U16(o + OBJECT_FRAME)) {
+        if (U8(o + OBJECT_GRAVITY) && I32(o + OBJECT_SPEED_Y) > 1075) {
+            ICOUNT(250);
+            U32(o + OBJECT_Y) = U8(g_cheat_8b93e) ? 0 : GROUND << 8;
+            I32(o + OBJECT_SPEED_Y) = -(I32(o + OBJECT_SPEED_Y) / 2);
+            I32(o + OBJECT_SPEED_X) = I32(o + OBJECT_SPEED_X) / 2;
+            if (I32(o + OBJECT_X) >= 0 && I32(o + OBJECT_X) >> 8 < 320) object_hit_sound(o, (int32_t)random_below(40) - 20);
+        } else {
+            ICOUNT(17);
+            U32(o + OBJECT_Y) = GROUND << 8;
+            if (!(U8(o + OBJECT_BOUNCE) & 8)) {
+                arena_object_end(o);
+            } else if (U32(o + OBJECT_SCRIPT)) {         /* comes to rest */
+                U8(o + OBJECT_GRAVITY) = 0;
+                U32(o + OBJECT_SPEED_Y) = 0;
+                U32(o + OBJECT_SPEED_X) = 0;
+                U8(o + OBJECT_BOUNCE) &= 0xF7;
+                if (U8(U32(o + OBJECT_SCRIPT) + 0x1F4)) arena_object_end(o);
+                else U16(o + OBJECT_FRAME) = 25;
+            }
+        }
+    }
+    if (I32(o + OBJECT_Y) < 0 && U8(o + OBJECT_BOUNCE) & 2) {
+        U32(o + OBJECT_Y) = 1 << 8;
+        U32(o + OBJECT_SPEED_Y) = 0;
+        arena_object_end(o);
+    }
+}
+
+/* A robot touches the arena at (x, y) in the way `kind`: every object of that kind there which
+   belongs to no robot takes the colours of `player` (1, 2; 0 = keeps its own), and leaves another
+   object behind or turns into one, as its animation says (+0x37D, +0x37E). */
+void arena_hit_objects(gptr arena, int32_t x_arg, int32_t y_arg, uint32_t kind_arg, uint32_t player_arg) {
+    uint32_t kind = (uint8_t)kind_arg;
+    uint8_t player = (uint8_t)player_arg;
+    ICOUNT(25);
+    for (int32_t i = 0; i < ARENA_OBJECTS; i++) {
+        gptr o = ARENA_OBJECT(arena, i), button = arena + kind * 0x1F8;
+        ICOUNT(8);
+        if (!(U8(o + OBJ_FLAGS) & 1)) continue;
+        ICOUNT(3);
+        if (U32(o + OBJ_OWNER)) continue;
+        ICOUNT(7);
+        if (object_kind(o) != kind) continue;
+        ICOUNT(30);
+        gptr sprite = button + 0x18C + 0x0C + (U16(button + 0x368) & 0x1Fu) * 16;
+        if (!sprite_hit_test(sprite, (int16_t)x_arg - (I32(o + 0x63FC) >> 8), (int16_t)y_arg - (I32(o + 0x6400) >> 8))) continue;
+        ICOUNT(37);
+        if (player) U16(o + 0x6424) = (uint16_t)((U16(o + 0x6424) & 0xFFFC) | (player & 3));
+        if (U8(button + 0x37D)) {
+            ICOUNT(17);
+            int32_t added = (int16_t)arena_object_add(arena, (int16_t)(I32(o + 0x63FC) >> 8), (int16_t)(I32(o + 0x6400) >> 8),
+                                                      U8(button + 0x37D), 0, 0, 15);
+            gptr new = ARENA_OBJECT(arena, added);
+            if (added) ICOUNT(10), U16(new + 0x6424) = (uint16_t)((U16(new + 0x6424) & 0xFFFC) | (player & 3));
+        }
+        if (U8(button + 0x37E)) {
+            ICOUNT(10);
+            U16(o + 0x6438) = 0;
+            U16(o + OBJ_KIND) = (uint16_t)((U16(o + OBJ_KIND) & 0xC03F) | U8(button + 0x37E) << 6);
+        }
+    }
+}
+
+/* Start the animation of screen button `b` over; style 0xFE picks one of its ten scripts. */
+static void hazard_start(gptr b) {
+    ICOUNT(12);
+    U8(b + 0x380) = (U8(b + 0x380) | 1) & 0xF7;
+    U16(b + 0x374) = 0;
+    if (U8(b + 0x376) != 0xFE) return;
+    gptr script;
+    do {
+        ICOUNT(17);
+        script = U32(b + 0x32C + random_below(10) * 4);
+    } while (strlen(gstr(script)) <= 2);
+    anim_set_script(b + 0x18C, script);
+}
+
+/* Once a frame: the arena's music and sound, robots touching its objects, and its 50 animated
+   buttons, of which those in a group (+0x37C) are hazards. They start at random, one time in
+   +0x37A, and hurt a robot they touch. */
+void arena_update_hazards(gptr arena) {
+    ICOUNT(18);
+    if (U8(g_replay_flags) & 2) return;
+    screen_music_start();
+    sound_update();
+    gptr har1 = U32(g_player1), har2 = U32(g_player2);
+    if (har1 && har2) {                                  /* the second test reads har1, too, as in the original */
+        ICOUNT(25);
+        uint8_t kind1 = U8(har1 + 0x910);
+        if (kind1 && !(kind1 & 0x80)) arena_hit_objects(arena, I16(har1 + 0x914), I16(har1 + 0x918), kind1, 1);
+        uint8_t kind2 = U8(har2 + 0x910);
+        if (kind2 && !(U8(har1 + 0x910) & 0x80)) arena_hit_objects(arena, I16(har2 + 0x914), I16(har2 + 0x918), kind2, 2);
+    }
+    for (int32_t i = 0; i < 50; i++) {
+        gptr b = arena + (uint32_t)i * 0x1F8, anim = b + 0x18C;
+        ICOUNT(50);
+        if (U8(b + 0x380) & 1) {
+            ICOUNT(6);
+            if (++I16(b + 0x374) >= I16(b + 0x354)) {
+                ICOUNT(9);
+                U8(b + 0x379) = 0;
+                U8(b + 0x380) &= 0xFE;
+                U16(b + 0x374) = 0;
+                if (U8(b + 0x376) == 0xFF) U8(b + 0x380) |= 1;       /* repeats for ever */
+            }
+        }
+        bool lucky = random_below(U16(b + 0x37A)) == 0, over = U32(0x8E4BC) || U32(0x8E4C0);
+        bool allowed = U8(b + 0x37C) ? (U8(g_options) & 0x10) && !over : (U8(g_options) & 0x80) && (i || !over);
+        if (allowed && !(U8(b + 0x380) & 1) && U16(b + 0x37A) && lucky) hazard_start(b);
+
+        if (!(U8(b + 0x380) & 1) || !U8(b + 0x37C) || U8(b + 0x380) & 8) continue;
+        ICOUNT(24);
+        U32(0x84988) = (uint32_t)(int32_t)I16(b + 0x18C);
+        U32(0x8498C) = (uint32_t)(int32_t)I16(b + 0x18E);
+        anim_run_script(anim, I16(b + 0x374));
+        int32_t hit = anim_hit_test(anim, I16(b + 0x18C), I16(b + 0x18E), U16(b + 0x374), 0, 0);
+        if (!hit || U32(0x8E4C0) || U32(0x8E4BC)) continue;
+        ICOUNT(18);
+        gptr har = U32(g_player1 + (uint32_t)(hit - 1) * 4), opponent = U32(har + 0xF8);
+        I32(opponent + 0x80) = I16(0x8E4E4);
+        I32(opponent + 0x84) = I16(0x8E4E6);
+        hazard_hit(anim, har);
+    }
+}
+
+/* ---- drawing a frame of the fight ------------------------------------------------------------ */
+
+/* Show how long a frame takes in the border colour, for the developers. */
+static void debug_border(uint8_t r, uint8_t g, uint8_t b) {
+    if (!U16(0x8B8F6)) return;
+    ICOUNT(10);
+    io_out8(0x3C8, 0);
+    io_out8(0x3C9, r);
+    io_out8(0x3C9, g);
+    io_out8(0x3C9, b);
+}
+
+/* Light a robot's colours by where it is: brightest on the ground in the middle of the arena,
+   darker towards the walls and in the air. */
+static void tint_by_place(gptr har, uint32_t first, uint32_t count) {
+    ICOUNT(50);
+    int32_t from_wall = abs(160 - abs(160 - (I32(har + 0xA8) >> 8))), height = abs(GROUND - (I32(har + 0xAC) >> 8));
+    int32_t level = (from_wall >> 1) - (height >> 1) - 30;
+    if (level < -41) level = -41;
+    uint32_t light = level > 0 ? 0x35 : 1;
+    palette_tint(g_screen, light, light, light, abs(level), first, count, 1);
+}
+
+/* Draw a frame of the fight: background, both robots and all objects. The random numbers start
+   from the frame number, so that both sides of a network game see the same. */
+void fight_frame_draw(void) {
+    ICOUNT(45);
+    debug_border(0x3F, 0, 0x3F);
+    uint8_t mode = U8(0x8E5D5);
+    if (mode == 3) U8(g_replay_flags) &= 0xFB;
+    random_seed(U32(g_net_frame) - 1);
+    call_guest(f_021930, U32(g_buttons), U32(g_anim_table), 0, 0);
+    call_guest(f_013d44, U32(g_player1), 30, 0, 0);
+    call_guest(f_013d44, U32(g_player2), 31, 0, 0);
+    debug_border(0, 0, 0x3F);
+    if (U8(g_video_options) & 1) {
+        if (mode && (mode != 3 || !(U8(g_options) & 0x80))) {
+            ICOUNT(18);
+            palette_tint(g_screen, 0, 0, 1, 1, 0x01, 0x30, 1);
+            palette_tint(g_screen, 0, 0, 1, 1, 0x30, 0x30, 1);
+        } else if (!mode && U8(g_options) & 0x80) {
+            tint_by_place(U32(g_player1), 0x01, 0x2F);
+            tint_by_place(U32(g_player2), 0x30, 0x30);
+        }
+    }
+    draw_list_draw(U32(g_anim_table), 0x1E5C0);
+    random_seed(U32(g_net_frame) - 2);
+    arena_update_hazards(U32(g_buttons));
+    debug_border(0x3F, 0, 0);
+}
+
+/* Draw a frame of the fight and show it. */
+void fight_frame_show(void) {
+    ICOUNT(7);
+    fight_frame_draw();
+    screen_present_all();
+    frame_present();
+    anim_table_new_frame(U32(g_anim_table));
 }

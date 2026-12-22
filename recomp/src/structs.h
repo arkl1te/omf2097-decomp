@@ -36,3 +36,10 @@ enum {
     SPRITE_FLAG_E = 0x0E,
     SPRITE_SHARED = 0x0F,           /* nonzero: data is not owned, do not free */
 };
+
+/* Menu key codes stored in a menu input record (alongside plain ASCII 32..126). */
+enum {
+    KEY_ESCAPE = 0xE0, KEY_ENTER = 0xCA, KEY_UP = 0xCB, KEY_PAGE_UP = 0xCC, KEY_RIGHT = 0xCD, KEY_PAGE_DOWN = 0xCE,
+    KEY_DOWN = 0xCF, KEY_END = 0xD0, KEY_LEFT = 0xD1, KEY_HOME = 0xD2, KEY_F1 = 0xD3, /* .. KEY_F10 = 0xDC */
+    KEY_TAB = 0xDD, KEY_INSERT = 0xDE, KEY_DELETE = 0xDF, KEY_BACKSPACE = 0xE1,
+};

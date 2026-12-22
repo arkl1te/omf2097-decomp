@@ -313,3 +313,277 @@ void backdrop_draw_sprite(gptr o, int32_t x, int32_t y, gptr sprite) {
     frame_save(o);
     sprite_present(sprite, (int16_t)x, (int16_t)y);
 }
+
+/* ---- menus that wait for a choice ----------------------------------------------------------- */
+
+/* Copy a menu item's rectangle of the frame buffer to the screen. */
+static void menu_item_present(gptr item) {
+    screen_copy_rect(g_screen, I16(item + ITEM_X0), I16(item + ITEM_Y0), I16(item + ITEM_X1) + 1, I16(item + ITEM_Y1) + 1);
+}
+
+/* Run a menu until a key is pressed and return the key. A letter shown highlighted in an item
+   selects the item and counts as Enter, and so does Down on an item of type 10. `callback` (0 =
+   none) runs every turn, for what goes on behind the menu. */
+uint16_t menu_run(gptr m, uint32_t callback) {
+    ICOUNT(27);
+    uint16_t result = 0;
+    bool redraw = true, changed = false;
+    gptr box = U32(MENU_ITEM(m, 0));
+    if (box && !(U8(g_options_hi) & 0x10)) U8(box + ITEM_FLAGS) |= 4;
+    while (!result) {
+        ICOUNT(50);
+        palette_pulse(g_screen, 0xFF);
+        if (redraw || callback) {
+            if (callback) call_guest_at(callback, 0, 0, 0, 0);
+            ICOUNT(400);
+            for (int16_t i = 0; i < MENU_ITEMS; i++) {
+                gptr item = U32(MENU_ITEM(m, i));
+                if (!item) continue;
+                ICOUNT(6);
+                if (i == I16(m)) U16(item + ITEM_STATE) = 8;
+                menu_item_draw(item);
+            }
+            redraw = false;
+        }
+        uint16_t key = menu_input_read(U32(g_controls), 0xFF);
+        if (!key) delay_ticks(30);
+        if (key) {
+            changed = true;
+            ICOUNT(400);
+            if (key == KEY_ENTER) {
+                palette_pulse(g_screen, 0);
+                palette_pulse(g_screen, 0);
+                redraw = true;
+                result = key;
+            }
+            if (key == KEY_DOWN && (U16(U32(MENU_ITEM(m, I16(m))) + ITEM_FLAGS) >> 4 & 0xF) == 10) {
+                palette_pulse(g_screen, 0);
+                redraw = true;
+                result = KEY_ENTER;
+            }
+            int16_t letter = (int16_t)(key >= 'a' && key <= 'z' ? key - 0x20 : key);
+            for (int16_t i = 0; i < MENU_ITEMS; i++) {
+                gptr item = U32(MENU_ITEM(m, i));
+                if (!item || !U8(item + ITEM_HOTKEY)) continue;
+                ICOUNT(18);
+                if (I8(U32(item + ITEM_TEXT) + U8(item + ITEM_HOTKEY) - 1) != letter) continue;
+                U16(m) = (uint16_t)i;
+                if (!result) result = KEY_ENTER;
+            }
+            if (!result) result = key;
+        }
+        box = U32(MENU_ITEM(m, 0));
+        if (U8(g_options_hi) & 0x10) {
+            menu_item_present(box);
+        } else {
+            frame_present();
+            if ((box && U8(box + ITEM_FLAGS) & 4) || changed) {
+                menu_item_present(box);
+                U8(box + ITEM_FLAGS) &= 0xFB;
+                changed = false;
+            }
+        }
+        anim_table_new_frame(U32(g_anim_table));
+    }
+    return result;
+}
+
+#define MENU_TEXTS 0x2B                     /* size of an entry of g_menu_strings */
+#define MENU_SIZE (4 + 4 * MENU_ITEMS)
+#define MENU_UNCHOSEN 100
+#define MENU_FRAME U16(0x84824)             /* set to 14 by every key */
+
+/* A pop-up menu in the box (x0, y0)-(x1, y1), entries `line_height` apart: those of
+   g_menu_strings that end in 'a' (which isn't shown). *choice is the number of the selected
+   one; Escape puts the old number back. Returns the key that closed the menu: Enter, Escape, Left,
+   Right or F1. */
+int32_t menu_popup(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t line_height, uint32_t unused, gptr choice,
+                   gptr title, uint32_t callback) {
+    (void)unused;
+    ICOUNT(210);
+    gptr m = stack_alloc(MENU_SIZE), text = stack_alloc(0x34);
+    gptr labels[30];
+    uint8_t numbers[30];
+    int16_t count = 0;
+    uint16_t before = U16(choice);
+    menu_items_reset(m);
+    U16(m) = MENU_UNCHOSEN;
+    for (int16_t i = 0;; i++) {
+        gptr s = g_menu_strings + (uint32_t)i * MENU_TEXTS;
+        uint32_t len = (uint32_t)strlen(gstr(s));
+        ICOUNT(35 + len / 2);
+        if (!len) break;
+        if (U8(s + len - 1) != 'a') continue;
+        labels[count] = s;
+        numbers[count] = (uint8_t)i;
+        if (i == I32(choice)) U16(m) = (uint16_t)(count + 1);
+        count++;
+    }
+    if (U16(m) == MENU_UNCHOSEN) U16(m) = 1;
+
+    menu_item_add(m, 0, (int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1, 2, title);
+    U8(U32(MENU_ITEM(m, 0)) + ITEM_FLAGS) &= 0xFE;       /* the box can't be selected */
+    if (U8(g_net_mode) == 2 && strlen(gstr(title)) < 2) {
+        gptr s = g_menu_strings + 5 * MENU_TEXTS;
+        ICOUNT(18);
+        if (U8(s + (uint32_t)strlen(gstr(s)) - 2) != 'a') y0 += 5;
+    }
+    int32_t top = y0 + 5;
+    if (title && strlen(gstr(title)) > 3) top += y1 - y0 - 9 - line_height * count;     /* below the title */
+    for (int16_t i = 0; i < count; i++, top += line_height) {
+        ICOUNT(100);
+        gstrcpy(text, labels[i]);
+        U8(text + (uint32_t)strlen(gstr(text)) - 1) = 0;
+        menu_item_add(m, i + 1, (int16_t)(x0 + 5), (int16_t)top, (int16_t)(x1 - 5), (int16_t)(top + 10), 1, text);
+        U8(U32(MENU_ITEM(m, i + 1)) + ITEM_FLAGS) &= 0xFD;
+    }
+
+    if (!(U8(U32(MENU_ITEM(m, I16(m))) + ITEM_FLAGS) & 1)) menu_select_next(m);
+    menu_select(m, I16(m));
+    int32_t key;
+    for (bool open = true; open;) {
+        ICOUNT(50);
+        if (I16(m) && choice) U32(choice) = numbers[I16(m) - 1];
+        U8(U32(MENU_ITEM(m, I16(m))) + ITEM_FLAGS) |= 4;
+        key = (int16_t)menu_run(m, callback);
+        if (key == KEY_ENTER && I16(m) - 1 < count) break;
+        switch (key) {
+        case KEY_UP: case KEY_DOWN:
+            palette_pulse(g_screen, 0);
+            (key == KEY_UP ? menu_select_previous : menu_select_next)(m);
+            MENU_FRAME = 14;
+            screen_play_menu_sound(U32(g_buttons), 0xA0, 1);
+            break;
+        case KEY_ESCAPE:
+            MENU_FRAME = 14;
+            U32(choice) = (uint32_t)(int32_t)(int16_t)before;
+            open = false;
+            break;
+        case KEY_LEFT: case KEY_RIGHT:
+            palette_pulse(g_screen, 0);
+            MENU_FRAME = 14;
+            open = false;
+            break;
+        case KEY_F1:
+            open = false;
+            break;
+        }
+    }
+    wait_key_release(U32(g_controls));
+    menu_items_free(m);
+    stack_free(0x34);
+    stack_free(MENU_SIZE);
+    return key;
+}
+
+/* Ask a question with the answers Yes (left) and No in the box (x0, y0)-(x1, y1); `answer` is
+   the one selected first (1 = Yes, 0 = No, -1 = neither). With `save` the box saves what is behind
+   it. Returns the answer. The keys Y and N answer directly. */
+int32_t yes_no_box(int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_arg, gptr text, int32_t answer, uint32_t save,
+                   uint32_t callback) {
+    ICOUNT(97);
+    int32_t x0 = (int16_t)x0_arg, y0 = (int16_t)y0_arg, x1 = (int16_t)x1_arg, y1 = (int16_t)y1_arg;
+    gptr box = stack_alloc(0x18), m = stack_alloc(MENU_SIZE);
+    menu_item_init(box, x0, y0, x1, y1, 2, text, (uint8_t)save);
+    menu_items_reset(m);
+    U8(box + ITEM_FLAGS) = (U8(box + ITEM_FLAGS) | 2) & 0xFE;
+    menu_item_draw(box);
+
+    menu_item_add(m, 0, x0, y0, x1, y1, 2, text);
+    U8(U32(MENU_ITEM(m, 0)) + ITEM_FLAGS) &= 0xFE;
+    int32_t middle = x0 + (x1 - x0) / 2, top = (int16_t)(y1 - 17), bottom = (int16_t)(y1 - 6);
+    enum { NO = 1, YES = 2 };
+    menu_item_add(m, YES, (int16_t)(middle - 40), top, (int16_t)(middle - 5), bottom, 1, lang_string(0xE6));
+    menu_item_add(m, NO, (int16_t)(middle + 5), top, (int16_t)(middle + 40), bottom, 1, lang_string(0xE5));
+    wait_key_release(U32(g_controls));
+    if ((int16_t)answer != -1) U16(m) = (uint16_t)(answer + 1);
+    menu_items_set_state(m);
+    menu_draw(m);
+
+    int32_t result = -1;
+    while (result < 0) {
+        int16_t key = (int16_t)menu_run(m, callback);
+        ICOUNT(20);
+        if (key == KEY_ENTER && I16(m) == YES) result = 1;
+        else if (key == KEY_ENTER && I16(m) == NO) result = 0;
+        else if (key == KEY_LEFT || key == KEY_RIGHT) {
+            palette_pulse(g_screen, 0);
+            int16_t i = I16(m);
+            menu_items_set_state(m);
+            do {
+                ICOUNT(13);
+                if (++i >= MENU_ITEMS) i = 0;
+            } while (!selectable(m, i));
+            menu_select(m, i);
+        } else if (key == 'y' || key == 'Y') result = 1;
+        else if (key == 'n' || key == 'N') result = 0;
+    }
+    menu_items_free(m);
+    menu_item_destroy(box);
+    stack_free(MENU_SIZE);
+    stack_free(0x18);
+    return result;
+}
+
+/* Show `text` in a box from (x0, y0), at least as high as to y1 and enlarged to fit, and wait for a
+   key. In a network game with 0x905ED clear the text is shown as a message instead. */
+void text_box_show(gptr text, int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_arg) {
+    int32_t x0 = (int16_t)x0_arg, x1 = (int16_t)x1_arg;
+    int16_t y0 = (int16_t)y0_arg, y1 = (int16_t)y1_arg;
+    ICOUNT(26);
+    if (U8(g_net_mode) == 1 && !U8(0x905ED)) {
+        message_show(text, 0);
+        U8(g_message_hidden) = 1;
+        return;
+    }
+    ICOUNT(105);
+    gptr font = U32(g_font);
+    int32_t middle = x0 + (x1 - x0) / 2;
+    uint32_t width = (uint8_t)((x1 - x0) / 8);
+    int32_t height = text_wrapped_height(font, middle, y0 + 4, text, 0xFD, 0, width, 20, 10, 0);
+    while ((int16_t)height + 7 > y1 - y0) y0--, y1++, ICOUNT(10);
+    wait_key_release(U32(g_controls));
+    menu_input_read(U32(g_controls), 1);
+    U32(U32(g_controls) + 4) = 0;
+    int32_t bottom = (int16_t)(y0 + height + 7);
+    draw_bevel_box(x0, y0, x1, bottom);
+    U8(font + 0x16) |= 0x80;                             /* centred */
+    text_draw_wrapped8(font, (int16_t)middle, (int16_t)(y0 + 5), text, 0xFD, 0, width, 10, 0);
+    screen_copy_rect(g_screen, x0, y0, x1 + 1, bottom + 1);
+    while (!menu_input_read(U32(g_controls), 1)) ICOUNT(5);
+    wait_key_release(U32(g_controls));
+    U32(U32(g_controls) + 4) = 0;
+}
+
+/* Pause the fight ("GAME PAUSED", message 0xD4) until a key is pressed or a robot has bit 0 of +0x34
+   set. Returns the key, 0 without one. */
+uint16_t fight_pause(void) {
+    ICOUNT(50);
+    gptr box = stack_alloc(0x18);
+    uint16_t key = 0;
+    menu_item_init(box, 0x5A, 0x46, 0xE6, 0x74, 2, lang_string(0xD4), 0);
+    U8(box + ITEM_FLAGS) = (U8(box + ITEM_FLAGS) & 0xFC) | 2;
+    menu_item_draw(box);
+    screen_present_all();
+    delay_ticks(500);
+    menu_input_read(U32(g_controls), 100);
+    while (!key && !(U8(U32(g_player1) + 0x34) & 1) && !(U8(U32(g_player2) + 0x34) & 1)) {
+        ICOUNT(16);
+        delay_ticks(50);
+        key = menu_input_read(U32(g_controls), 100);
+    }
+    fight_frame_draw();
+    screen_present_all();
+    anim_table_new_frame(U32(g_anim_table));
+    menu_item_destroy(box);
+    stack_free(0x18);
+    return key;
+}
+
+/* Called for both robots when a fight, the intro or the credits end; the function it calls is empty. */
+void players_leave(void) {
+    ICOUNT(7);
+    if (!U8(g_sound_ready)) return;
+    if (U32(g_player1)) empty_function3();
+    if (U32(g_player2)) empty_function3();
+}

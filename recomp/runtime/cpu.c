@@ -1,6 +1,7 @@
 /* Guest CPU state, indirect dispatch, selectors, flags and x87 helpers. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "cpu.h"
 #include "runtime.h"
@@ -57,10 +58,14 @@ int ret_mismatch(uint32_t expected) {
 }
 
 /* Line coverage of src/ (linecover.py builds with gcov): count only inside verified calls. */
-extern void __gcov_reset(void) __attribute__((weak));
-extern void __gcov_dump(void) __attribute__((weak));
-void lines_reset(void) { if (__gcov_reset) __gcov_reset(); }
-void lines_dump(void) { if (__gcov_dump) __gcov_dump(); }
+#ifdef OMF_LINES
+#include <gcov.h>
+void lines_reset(void) { __gcov_reset(); }
+void lines_dump(void) { __gcov_dump(); }
+#else
+void lines_reset(void) {}
+void lines_dump(void) {}
+#endif
 
 #ifdef OMF_TRACE
 void snap_check_enter(uint32_t addr);
@@ -102,6 +107,7 @@ void fn_enter(uint32_t addr) {
         logmsg("call %06x from %06x  EAX=%08x EBX=%08x ECX=%08x EDX=%08x ESI=%08x EDI=%08x", addr, RD32(ESP), EAX,
                EBX, ECX, EDX, ESI, EDI);
     snap_check_enter(addr);
+    selftest_enter(addr);
 }
 
 /* Software interrupts executed inside a snapshot window, replayed by difftest.py. */
@@ -136,7 +142,8 @@ void snap_port_read(uint16_t port, int size, uint32_t value) {
 }
 
 /* OMF_SNAP="addr[:nth]": dump machine state at entry to and return from the nth call of addr,
-   for tools/recomp/difftest.py to replay in a reference emulator. */
+   for tools/recomp/difftest.py to replay in a reference emulator. With OMF_SNAP_EXIT=T the program
+   ends right after that, or T seconds after the entry if the call hasn't returned by then. */
 static uint32_t snap_addr, snap_nth = 1, snap_count, snap_esp, snap_ra;
 static int snap_pending, snap_init;
 
@@ -196,7 +203,17 @@ void fn_returned(void) {
         lines_dump();
         snap_dump("after");
         if (intlog) { fclose(intlog); intlog = NULL; }
+        if (getenv("OMF_SNAP_EXIT")) _exit(0);
     }
+}
+
+/* Called now and then while a snapshot waits for the function to return. */
+void snap_check_time(void) {
+    static uint64_t limit;
+    const char *e = getenv("OMF_SNAP_EXIT");
+    if (!e) return;
+    if (!limit) limit = host_elapsed_ms() + strtoull(e, NULL, 10) * 1000;
+    if (host_elapsed_ms() > limit) _exit(0);
 }
 #endif
 

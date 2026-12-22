@@ -345,7 +345,7 @@ L_02b3a1:
   EAX = M32(g_pilot1);                                          // 02b3c1
   EDX = (int32_t)EDX >> 16;                                     // 02b3c6
   EAX += 0x114;                                                 // 02b3c9
-  CALL(f_04816c, 0x2b3d3);                                      // 02b3ce
+  CALL(part_slot_read_abi, 0x2b3d3);                            // 02b3ce
   EAX = M32(g_pilot2);                                          // 02b3d3
   EDX = M32(ECX + 4);                                           // 02b3d8
   CALL(robot_load_abi, 0x2b3e0);                                // 02b3db
@@ -354,7 +354,7 @@ L_02b3a1:
   EDX = (int32_t)EDX >> 16;                                     // 02b3e8
   EAX += 0x114;                                                 // 02b3eb
   EBX = 8;                                                      // 02b3f0
-  CALL(f_04816c, 0x2b3fa);                                      // 02b3f5
+  CALL(part_slot_read_abi, 0x2b3fa);                            // 02b3f5
   EDX = g_menu_strings + 560;                                   // 02b3fa
   EAX = M32(ECX + 4);                                           // 02b3ff
   CALL(w_read, 0x2b407);                                        // 02b402
@@ -1096,7 +1096,7 @@ void f_02bde8(void) {
   M8(0x82eec) = DL;                                             // 02be03
   CALL(netmsg_init_abi, 0x2be0e);                               // 02be09
   EAX = 0x81980;                                                // 02be0e
-  CALL(f_06c214, 0x2be18);                                      // 02be13
+  CALL(w_register_destructor, 0x2be18);                         // 02be13
 L_02be18:
   ICOUNT(4);
   EAX = 0;                                                      // 02be18

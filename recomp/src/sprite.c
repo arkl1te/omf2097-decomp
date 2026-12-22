@@ -3,7 +3,6 @@
  * Sprite data is a sequence of 16-bit tokens: the low two bits are the operation and the rest
  * a count. Operation 1 is followed by `count` raw pixel bytes. */
 #include "guest.h"
-#include "structs.h"
 
 gptr sprite_init(gptr s) {
     ICOUNT(7);

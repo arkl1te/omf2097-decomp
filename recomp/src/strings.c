@@ -279,8 +279,9 @@ uint32_t str_begins_with(gptr s, gptr prefix) {
     return 1;
 }
 
-/* Copy the first line of `s` into g_message_buffer. */
-void str_first_line(gptr s) {
+/* Copy the first line of `s` into g_message_buffer. Returns the end of the line ('\n' or the final 0),
+   where the text of an ending (0x2f588) goes on at the next key press. */
+gptr str_first_line(gptr s) {
     uint32_t n = 0;
     if (U8(s) != '\n')
         for (;;) {
@@ -290,6 +291,7 @@ void str_first_line(gptr s) {
         }
     ICOUNT(13 + 10 * n);
     U8(g_message_buffer + n) = 0;
+    return s;
 }
 
 /* Copy `count` bytes from src to dst, turning values below 48 into the digits '0'... */
@@ -399,4 +401,30 @@ int32_t text_line_break(uint32_t unused, gptr text, gptr next, uint32_t width) {
     if (last) return last;
     U32(next) = text + (uint32_t)(w - 1);
     return (int32_t)(width - 1);
+}
+
+/* Put commas between the thousands of the `digits` characters at `s`. */
+static void group_thousands(gptr s, int32_t digits) {
+    for (int32_t at = digits - 3; at > 0; at -= 3) ICOUNT(7), str_insert_char(s + (uint32_t)at, ',');
+}
+
+/* Write a number with commas into `buf` ("1,234"). In a negative one the sign counts as a digit
+   ("-,123"), as in the original. */
+void number_format(gptr buf, int32_t n) {
+    ICOUNT(27);
+    call_guest(w_itoa, (uint32_t)n, buf, 10, 0);
+    group_thousands(buf, (int16_t)guest_strlen(buf));
+}
+
+/* Write a sum of money into g_text_buffer, in the form message 0xC0 has. */
+gptr money_format(int32_t n) {
+    ICOUNT(40);
+    gptr digits = stack_alloc(0x20);
+    call_guest(w_itoa, (uint32_t)n, digits, 10, 0);
+    if (n < 0) ICOUNT(4), call_guest(w_itoa, (uint32_t)-n, digits, 10, 0);
+    group_thousands(digits, (int32_t)guest_strlen(digits));
+    if (n < 0) ICOUNT(3), str_insert_char(digits, '-');
+    call_guest_cdecl(w_sprintf, 3, g_text_buffer, lang_string(0xC0), digits);
+    stack_free(0x20);
+    return g_text_buffer;
 }

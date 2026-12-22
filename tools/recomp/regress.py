@@ -16,14 +16,17 @@ import shutil
 import subprocess
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import children
 import linecover
 from coverage import set_sound
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_KEYS = ('3000:ESC,5000:ESC,6000:UP,6500:UP,7000:UP,7500:UP,8000:UP,8500:UP,9000:UP,9500:UP,10000:UP,'
                 '11000:ENTER,13000:ENTER,15000:ENTER,17000:ENTER,19000:ENTER,21000:ENTER,23000:ENTER')
+
+emulators = threading.Semaphore(max(1, (os.cpu_count() or 2) // 2))    # each keeps a core busy; games mostly wait
 
 
 def run_one(args, addr, count, keys, ms):
@@ -44,18 +47,15 @@ def run_call(args, addr, nth, keys, ms):
     os.makedirs(d, exist_ok=True)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    game = os.path.join(d, 'game')                      # a private copy: runs write to the game folder
-    shutil.copytree(args.game, game)
     env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(ms), OMF_KEYS=keys,
-               OMF_SNAP=f'{addr:x}:{nth}', OMF_SNAP_DIR=d)
+               OMF_SNAP=f'{addr:x}:{nth}', OMF_SNAP_DIR=d, OMF_SNAP_EXIT='15')
     set_sound(env, args.sound)
     if args.lines:
         env.update(linecover.environment(os.path.join(d, 'gcov')))
-    try:
-        subprocess.run([args.omf, '--dir', game], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=ms / 1000 + 60)
-    finally:
-        shutil.rmtree(game, ignore_errors=True)
+    with children.temporary_folder(d) as tmp:           # a private copy: runs write to the game folder
+        game = os.path.join(tmp, 'game')
+        shutil.copytree(args.game, game)
+        children.run([args.omf, '--dir', game], ms / 1000 + 60, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     before = os.path.join(d, f'snap_{addr:06x}_before.bin')
     if not os.path.exists(before):
         return addr, 'NOT-REACHED', ''
@@ -65,12 +65,12 @@ def run_call(args, addr, nth, keys, ms):
     if addr in args.replaced:
         extra += ['--abi', '--ret-bits', str(args.replaced[addr])]
     try:
-        r = subprocess.run([sys.executable, os.path.join(HERE, 'difftest.py'), before] + extra,
-                           capture_output=True, text=True, timeout=600)
+        with emulators:
+            out = ''.join(children.run([sys.executable, os.path.join(HERE, 'difftest.py'), before] + extra, 600,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
     except subprocess.TimeoutExpired:
         return addr, 'TIMEOUT', ''
 
-    out = r.stdout + r.stderr
     last = out.strip().split()[-1] if out.strip() else ''
     status = last if last in ('MATCH', 'MISMATCH', 'INCOMPLETE') else 'ERROR'
     if 'Traceback' in out:
@@ -100,6 +100,7 @@ def main():
     ap.add_argument('--sound', action='store_true', help='run with sound (silent output); the default is without')
     ap.add_argument('--lines', help='with the build from linecover.py: write the hand-written lines run in matching calls')
     args = ap.parse_args()
+    children.clean_up_when_stopped()
     args.lock, args.total_lines = threading.Lock(), {}
     args.omf, args.game, args.out = map(os.path.abspath, (args.omf, args.game, args.out))
     args.difftest_args = args.difftest_args.split()
@@ -129,7 +130,10 @@ def main():
         funcs = [f for f in funcs if f[0] in keep]
     results = {}
     with ThreadPoolExecutor(args.jobs) as ex:
-        for addr, status, out in ex.map(lambda f: run_one(args, *f), funcs):
+        # the functions called late in long scenarios first, so that they don't end up last
+        jobs = [ex.submit(run_one, args, *f) for f in sorted(funcs, key=lambda f: -f[3])]
+        for job in as_completed(jobs):
+            addr, status, out = job.result()
             results[addr] = status
             if status in ('MISMATCH', 'ERROR'):
                 with open(os.path.join(args.out, f'{addr:06x}', 'difftest.txt'), 'w') as f:
