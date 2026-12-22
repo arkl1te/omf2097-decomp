@@ -1262,7 +1262,7 @@ def main():
         f.write('const struct replaced_fn replaced_fns[] = {\n')
         for e, (ret, params) in sorted(SYMS.replaced.items()):
             if ret != 'isr':
-                f.write(f'  {{0x{e:x}u, guest_{SYMS.func[e]}, {fname(e)}, {RET_BITS.get(ret, 32)}, "{SYMS.func[e]}"}},\n')
+                f.write(f'  {{0x{e:x}u, guest_{SYMS.func[e]}, {fname(e)}, {RET_BITS.get(ret, 32)}, "{SYMS.func[e]}", {int(e in SYMS.stack_only)}}},\n')
         f.write('};\n')
         f.write(f'const unsigned replaced_fn_count = {sum(1 for r, _ in SYMS.replaced.values() if r != "isr")};\n')
         f.write(f'const uint32_t guest_entry = 0x{im.entry:x}u;\n')

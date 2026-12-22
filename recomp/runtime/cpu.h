@@ -110,7 +110,7 @@ static inline uint16_t POP16(void) { uint16_t v = RD16(ESP); ESP += 2; return v;
 /* ---- control flow -------------------------------------------------------- */
 typedef void (*guest_fn_t)(void);
 struct guest_fn { uint32_t addr; guest_fn_t fn; };
-struct replaced_fn { uint32_t addr; guest_fn_t original, replacement; int ret_bits; const char *name; };
+struct replaced_fn { uint32_t addr; guest_fn_t original, replacement; int ret_bits; const char *name; int stack_only; };   /* stack_only: no arguments in registers */
 extern const struct replaced_fn replaced_fns[];
 extern const unsigned replaced_fn_count;
 extern const struct guest_fn guest_fns[];

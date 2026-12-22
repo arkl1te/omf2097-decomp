@@ -61,7 +61,7 @@ L_057914:
   CALL(f_06cecd, 0x57919);                                      // 057914
   M32(g_music_wanted) = ESI;                                    // 057919
   CALL(music_unload_unwanted_abi, 0x57924);                     // 05791f
-  CALL(sample_reserve_buffers, 0x57929);                        // 057924
+  CALL(sample_reserve_buffers_abi, 0x57929);                    // 057924
   CALL(music_reload_all_abi, 0x5792e);                          // 057929
   EBX = 0;                                                      // 05792e
   EDX = 0;                                                      // 057930
@@ -588,7 +588,7 @@ L_057f01:
   ICOUNT(7);
   EAX = ECX;                                                    // 057f01
   CALL(menu_input_poll_abi, 0x57f08);                           // 057f03
-  CALL(f_02e5c4, 0x57f0d);                                      // 057f08
+  CALL(net_end_frame_abi, 0x57f0d);                             // 057f08
   EDI = M32(ECX + 4);                                           // 057f0d
   ESI = ECX;                                                    // 057f10
   if (EDI != 0x3e8) goto L_057f2d;                              // 057f18

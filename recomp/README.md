@@ -55,8 +55,10 @@ The code is turned into readable C in two layers:
    so generated callers keep working. Call generated functions with `call_guest()`. A function
    that runs often must also add its original instruction cost with `ICOUNT()` (see the block
    costs in `guest_NAME`): the speed limit counts guest instructions, so uncounted code makes
-   fights run faster. `tools/recomp/speedcheck.py WORKDIR` lists the functions whose counted
-   cost differs from the original's.
+   fights run faster. `ICOUNT()` in `src/` also lets pending timer ticks and key presses in, so a
+   long function without it delays them. `tools/recomp/speedcheck.py WORKDIR` compares the frame
+   counts and lists the functions whose counted cost differs from the original's; the self-test
+   below prints both costs for the same inputs.
 
 Every replacement is checked against the original machine code:
 
@@ -74,7 +76,8 @@ frozen copy (e.g. `GAME=work/game_ref tools/recomp/check.sh ...`) so saved setti
 from playing don't change what the scripted scenarios reach. A call number a run never reaches
 counts as NOT-REACHED rather than a failure once an earlier call has matched. A function that
 only hand-written code calls is NOT-REACHED too: direct C calls skip the snapshot point, so it
-is checked through its callers (or with the self-test). A function that waits on the timer
+is checked through its callers (or with the self-test). Most of a run is spent waiting for the
+game, so `--jobs` can be well above the number of cores. A function that waits on the timer
 (`delay_ticks`, `backdrop_free`) gives NO-RETURN, because interrupts are held back inside a
 snapshot; check that the scenarios still run past it.
 

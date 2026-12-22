@@ -513,7 +513,7 @@ void f_05e0d8(void) {
   PUSH32(ESI);                                                  // 05e0d8
   ESI = S32(ESP + 8);                                           // 05e0d9
   PUSH32(ESI);                                                  // 05e0dd
-  CALL(f_05a5d8, 0x5e0e3);                                      // 05e0de
+  CALL(sprite_draw_with_abi, 0x5e0e3);                          // 05e0de
   ESI = POP32();                                                // 05e0e3
   RET_N(4);                                                     // 05e0e4
 }

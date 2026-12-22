@@ -5,15 +5,17 @@ The speed limit (runtime/io.c, cpu_throttle) counts guest instructions; generate
 with ICOUNT, hand-written code only where it calls ICOUNT itself. Uncounted hot code makes the
 game run fast. This builds two profiling copies of recomp/ in WORK: one calling the hand-written
 functions, one calling the originals (guest_NAME), both wrapping every replaced function to
-record its own instruction count (callees reached through other wrappers excluded). Both run
-the same scripted scenario; the report lists, per function, the original and the counted cost
-per call and the instructions missing (or extra) at the original's call count.
+record its instruction count, callees included (hand-written functions call each other directly,
+so a function's own share can't be told apart). Both run the same scripted scenario; the report
+lists, per function, the original and the counted cost per call and the instructions missing (or,
+negative, extra) at the original's call count. A callee's difference shows up in its callers too.
 
   speedcheck.py WORK [--scenario fight] [--ms 40000] [--runs 1] [--game recomp/work/game_ref]
 
-A function the hand-written side calls directly from C (not through its adapter) shows up as
-"direct": its cost is then part of its caller's. Sessions differ slightly between runs, so judge
-per-call costs rather than totals, and use --runs to average the frame counts.
+A function the hand-written side only calls directly from C (not through its adapter) is left out;
+check it through its callers, or with the self-test, which prints both costs for equal inputs.
+Sessions differ slightly between runs, so judge per-call costs, and use --runs to compare the
+frame counts. Functions that wait (delay_ticks) cost whatever the wait lasts.
 """
 import argparse, json, os, re, shutil, subprocess, sys
 
@@ -24,25 +26,41 @@ RECOMP = os.path.join(ROOT, 'recomp')
 def instrument(adapters, dispatch):
     names = re.findall(r'\{0x[0-9a-f]+u, guest_(\w+), (\w+), ', dispatch)    # (original, adapter)
     out = ['#include "cpu.h"', '#include "funcs.h"', '#include <stdio.h>', '#include <stdlib.h>',
-           f'static uint64_t child, self_[{len(names)}], calls_[{len(names)}];',
+           f'static uint64_t cost_[{len(names)}], calls_[{len(names)}];',
            'static const char *nm[] = {' + ','.join(f'"{a}"' for _, a in names) + '};',
-           'static void prof_dump(void) {',
+           'int prof_frames;', 'static void prof_dump(void) {',
            '    FILE *f = fopen(getenv("PROF_OUT"), "w");',
            '    if (!f) return;',
            '    fprintf(f, "TOTAL %llu 0\\n", (unsigned long long)icount);',
+           '    fprintf(f, "FRAMES 0 %d\\n", prof_frames);',
            f'    for (int i = 0; i < {len(names)}; i++)',
-           '        if (calls_[i]) fprintf(f, "%s %llu %llu\\n", nm[i], (unsigned long long)self_[i], (unsigned long long)calls_[i]);',
+           '        if (calls_[i]) fprintf(f, "%s %llu %llu\\n", nm[i], (unsigned long long)cost_[i], (unsigned long long)calls_[i]);',
            '    fclose(f);', '}',
            '__attribute__((constructor)) static void prof_init(void) { atexit(prof_dump); }']
     body = adapters.split('#include "funcs.h"\n', 1)[1]
     for i, (orig, ad) in enumerate(names):
         body, n = re.subn(rf'\bvoid {ad}\(void\) \{{', f'static void hw_{ad}(void) {{', body)
         assert n == 1, ad
-        body += (f'void {ad}(void) {{\n    uint64_t s = icount, saved = child;\n    child = 0;\n'
+        body += (f'void {ad}(void) {{\n    uint64_t s = icount;\n'
                  f'#ifdef USE_ORIG\n    guest_{orig}();\n#else\n    hw_{ad}();\n#endif\n'
-                 f'    uint64_t d = icount - s;\n    self_[{i}] += d - child;\n    calls_[{i}]++;\n'
-                 f'    child = saved + d;\n}}\n')
+                 f'    cost_[{i}] += icount - s;\n    calls_[{i}]++;\n}}\n')
     return '\n'.join(out) + '\n' + body
+
+
+def count_frames(tree):
+    """Count every frame_present call, also the direct ones from C, in both variants."""
+    found = 0
+    for d in ('gen', 'src'):
+        for f in os.listdir(os.path.join(tree, d)):
+            path = os.path.join(tree, d, f)
+            if not f.endswith('.c'):
+                continue
+            text, n = re.subn(r'^(void (?:guest_)?frame_present\([^;{]*\) \{)', r'extern int prof_frames;\n\1 prof_frames++;',
+                              open(path).read(), flags=re.M)
+            if n:
+                open(path, 'w').write(text)
+                found += n
+    assert found == 2, 'frame_present not found'
 
 
 def load(path):
@@ -76,6 +94,7 @@ def main():
     gen = os.path.join(src, 'gen')
     text = instrument(open(os.path.join(gen, 'adapters.c')).read(), open(os.path.join(gen, 'dispatch.c')).read())
     open(os.path.join(gen, 'adapters.c'), 'w').write(text)
+    count_frames(src)
     for variant, flags in (('hand', ''), ('orig', '-DUSE_ORIG')):
         r = subprocess.run(['make', '-j', str(os.cpu_count()), f'B=b_{variant}', f'OUT=omf_{variant}',
                             f'EXTRA_CFLAGS={flags}'], cwd=src, capture_output=True, text=True)
@@ -95,23 +114,20 @@ def main():
     for p in procs:
         p.wait()
 
-    frames = {v: [load(os.path.join(a.work, f'prof_{v}_{r}.txt')).get('frame_present_abi', (0, 0))[1]
+    frames = {v: [load(os.path.join(a.work, f'prof_{v}_{r}.txt'))['FRAMES'][1]
                   for r in range(a.runs)] for v in ('orig', 'hand')}
     o, h = load(os.path.join(a.work, 'prof_orig_0.txt')), load(os.path.join(a.work, 'prof_hand_0.txt'))
     rows = []
     for name, (cost, calls) in o.items():
-        if name == 'TOTAL':
+        if name in ('TOTAL', 'FRAMES'):
             continue
         if name in h:
             per = h[name][0] / h[name][1]
             rows.append((cost - per * calls, name, calls, cost / calls, f'{per:10.1f}'))
-        else:
-            rows.append((cost, name, calls, cost / calls, '    direct'))   # counted in its caller
     rows.sort(key=lambda r: -abs(r[0]))
     total = o['TOTAL'][0]
     print(f'frames presented: original {frames["orig"]}, hand-written {frames["hand"]}')
-    missing = sum(r[0] for r in rows)
-    print(f'instructions missing: {missing / 1e6:.1f}M of {total / 1e6:.1f}M ({100 * missing / total:.1f}%)')
+    print(f'instructions counted: original {total / 1e6:.1f}M, hand-written {h["TOTAL"][0] / 1e6:.1f}M')
     print(f'{"function":34} {"calls":>9} {"orig/call":>10} {"hand/call":>10} {"missing":>9}')
     for miss, name, calls, per_o, per_h in rows[:a.top]:
         print(f'{name:34} {calls:9} {per_o:10.1f} {per_h} {miss / 1e6:8.2f}M')

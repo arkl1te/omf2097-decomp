@@ -30,6 +30,14 @@ uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, 
     return result;
 }
 
+static uint32_t callback_address;
+static void run_callback(void) { call_indirect(callback_address); }
+
+uint32_t call_guest_at(uint32_t address, uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx) {
+    callback_address = address;
+    return call_guest(run_callback, eax, edx, ebx, ecx);
+}
+
 uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...) {
     uint32_t args[16];
     va_list ap;

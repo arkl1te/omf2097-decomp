@@ -8,6 +8,17 @@
 #include "funcs.h"
 #include "symbols.h"
 
+/* Hand-written code has fewer loop turns that check for interrupts (IRQ_POLL) than the original,
+   so counting its cost checks as well, about every 16000 instructions (1 ms). Without this the
+   timer ticks and key presses that arrive during a long function are seen late. */
+#undef ICOUNT
+static inline void count_cost(int32_t n) {
+    if (n < 0) return;      /* the size of something clipped away */
+    icount += (uint32_t)n;
+    if (__builtin_expect((poll_counter -= n / 8 + 1) <= 0, 0)) irq_check();
+}
+#define ICOUNT(n) count_cost((int32_t)(n))
+
 typedef int16_t __attribute__((may_alias, aligned(1))) i16a;
 typedef int32_t __attribute__((may_alias, aligned(1))) i32a;
 
@@ -20,12 +31,17 @@ typedef int32_t __attribute__((may_alias, aligned(1))) i32a;
 
 static inline char *gstr(gptr a) { return (char *)(mem + a); }
 static inline void gmemcpy(gptr dst, gptr src, uint32_t n) { memmove(mem + dst, mem + src, n); }
+/* `dst` wraps around at 4 GB like every guest address; a sum with `mem` would not. */
+static inline void gmemset(gptr dst, uint32_t value, uint32_t n) { memset(mem + dst, (uint8_t)value, n); }
 static inline void gstrcpy(gptr dst, gptr src) { gmemcpy(dst, src, (uint32_t)strlen(gstr(src)) + 1); }
 
 /* Call a (still generated) guest function with Watcom register arguments; returns EAX.
    EDX, EBX, ECX, ESI, EDI and EBP are restored afterwards, as the guest ABI expects. */
 uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx);
 extern uint32_t call_guest_edx;    /* EDX as the last call_guest() callee left it (second result) */
+
+/* The same for a function known by its guest address (callbacks). */
+uint32_t call_guest_at(uint32_t address, uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx);
 
 /* Call a guest function that takes its arguments on the stack (Watcom cdecl: variadic functions
    such as sprintf, and open). Arguments are given in C order; the caller pops them. */

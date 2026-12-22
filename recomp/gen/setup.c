@@ -14,7 +14,7 @@ L_063870:
   RET();                                                        // 063870
 L_063874:
   ICOUNT(3);
-  CALL(sound_card_is_none, 0x63879);                            // 063874
+  CALL(sound_card_is_none_abi, 0x63879);                        // 063874
   { uint16_t a = AX, b = AX; uint16_t r = (uint16_t)(a & b); cpu.cf = 0; cpu.of = 0; cpu.zf = (r == 0); cpu.sf = (r >> 15) & 1;  }  // 063879
   if (!cpu.zf) { IRQ_POLL_AT(0x6387cu); goto L_063870; }        // 06387c
   ICOUNT(1);

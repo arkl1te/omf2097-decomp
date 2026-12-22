@@ -104,8 +104,8 @@ L_0365d6:
   RET();                                                        // 0365de
 }
 
-/* f_0365e0 @ 0x0365e0 */
-void f_0365e0(void) {
+/* text_draw_wrapped8_abi @ 0x0365e0 */
+void guest_text_draw_wrapped8(void) {
   FN_ENTER(0x365e0u);
   ICOUNT(11);
   PUSH32(ESI);                                                  // 0365e0

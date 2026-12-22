@@ -332,7 +332,7 @@ uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
         if (U8(p1 + 0x969) == U32(g_local_player) || NET_MODE != 1) player_menu_input(rec, p1, 1);
     }
     menu_input_poll(rec);
-    call_guest(f_02e5c4, EAX, EDX, EBX, ECX);
+    net_end_frame();
     apply_cheat(rec, 0x153);
     if (players) call_guest(f_052f50, U32(g_player1), EDX, EBX, ECX);
     if (players == 100) call_guest(f_052f50, U32(g_player2), EDX, EBX, ECX);

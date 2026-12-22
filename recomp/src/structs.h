@@ -5,11 +5,15 @@
 enum {
     SCREEN_COLOR_LIGHT = 0x0001,    /* byte: highlight colour for bevelled boxes */
     SCREEN_COLOR_DARK = 0x0004,     /* byte: shadow colour */
-    SCREEN_LEVEL = 0x001A,
-    SCREEN_LUMINANCE = 0x091F,      /* 256 bytes: grey level of each palette entry */          /* byte: brightness last set with palette_set_level (0..63) */
+    SCREEN_WORK_FIRST = 0x0010,     /* byte: first working palette entry to upload */
+    SCREEN_WORK_COUNT = 0x0011,     /* byte: how many */
+    SCREEN_STATE = 0x0016,          /* uint16: bit 3 working palette in use */
+    SCREEN_LEVEL = 0x001A,          /* byte: brightness last set with palette_set_level (0..63) */
+    SCREEN_LUMINANCE = 0x091F,      /* 256 bytes: grey level of each palette entry */
     SCREEN_REMAP = 0x0B1F,          /* 256-byte colour translation tables, one after another */
     SCREEN_PALETTE = 0x1A1F,        /* reference palette, 256 x 6-bit RGB */
     SCREEN_PALETTE_SHOWN = 0x1D1F,  /* palette as last programmed (after brightness changes) */
+    SCREEN_PALETTE_WORK = 0x201F,   /* palette of the current frame, with tints and fades */
     SCREEN_PIXELS = 0x2928,         /* gptr: back buffer, SCREEN_PITCH bytes per row */
     SCREEN_PIXELS2 = 0x292C,        /* gptr: second buffer, target of screen_copy_rect */
     SCREEN_WIDTH = 0x293C,          /* int16 */

@@ -241,3 +241,64 @@ void event_send(uint32_t type, uint32_t player, gptr data) {
     netmsg_free(m);
     stack_free(0x10);
 }
+
+/* ---- keeping both sides in step ------------------------------------------------------------- */
+
+#define NET_WAIT_READY 0x905ECu         /* byte: cleared when the other side says it is there */
+#define NET_WAIT_REPLY 0x905EDu         /* byte: the same for net_wait_reply */
+
+/* Tell the other side that this frame is over and process what has come in. A connection that
+   just ended releases the controls. Always returns 0. */
+uint8_t net_end_frame(void) {
+    gptr msg = stack_alloc(0x10 + 12);
+    ICOUNT(45);
+    netmsg_init(msg);
+    U32(0x82F60) = U32(g_net_frame);
+    U8(msg + 4) = 11;
+    netmsg_queue_send(msg);
+    U32(0x8357C)++;
+    call_guest(f_06c243 /* srand */, U32(g_net_frame), U32(0x8357C), EBX, ECX);
+    call_guest(f_02db18, EAX, EDX, EBX, ECX);
+    if (U8(g_net_mode) == 1 && !U8(0x83580)) {
+        if (U32(g_player1)) U8(U32(g_player1) + 0x8E0) = 0;
+        if (U32(g_player2)) U8(U32(g_player2) + 0x8E0) = 0;
+        U32(U32(g_controls) + 4) = 0;
+        U8(U32(g_controls) + 8) = 0xFF;
+        call_guest(f_02df38, EAX, EDX, EBX, ECX);
+    }
+    U8(0x83578) = 0;
+    netmsg_free(msg);
+    stack_free(0x10 + 12);
+    return 0;
+}
+
+/* End as many frames as the connection lags behind, plus one. */
+void net_flush_frames(void) {
+    for (int32_t i = 0; i < I32(0x82588) + 1; i++) net_end_frame();
+}
+
+/* Keep reading input until the byte at `flag` is cleared or the connection ends. */
+static void net_wait(uint32_t flag) {
+    while (U8(flag) && U8(g_net_mode) == 1) {
+        menu_input_read(U32(g_controls), 0xFF);
+        IRQ_POLL_AT(0x2F122u);
+    }
+}
+
+/* In a network game, wait with a message on the screen until the other side is ready. */
+void net_wait_ready(void) {
+    if (U8(g_net_mode) != 1) return;
+    U8(NET_WAIT_READY) = 1;
+    net_end_frame();
+    gptr text = lang_string(0xAD);
+    PUSH32(0x87);                       /* the callee pops it */
+    call_guest(f_02ef40, text, 0x50, 0x41, 0xF0);
+    net_wait(NET_WAIT_READY);
+}
+
+/* Announce event 17 and wait until the other side has answered it. */
+void net_wait_reply(void) {
+    if (U8(g_net_mode) != 1) return;
+    event_send(0x11, U8(g_local_player), 0);
+    net_wait(NET_WAIT_REPLY);
+}

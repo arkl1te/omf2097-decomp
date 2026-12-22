@@ -166,9 +166,14 @@
 #define g_voice_start_tick 0x91598u   /* 12 bytes */
 #define g_voice_end_tick 0x915a4u   /* 12 bytes */
 #define g_voice_priority 0x915b0u   /* 12 bytes */
+#define g_voice_sound 0x915bcu   /* 12 bytes */
+#define g_voice_pan 0x915c8u   /* 12 bytes */
 #define g_voice_volume_target 0x915d4u   /* 12 bytes */
+#define g_voice_duration 0x915e0u   /* 12 bytes */
 #define g_voice_fade_delay 0x915ecu   /* 12 bytes */
+#define g_voice_volume 0x915f8u   /* 12 bytes */
 #define g_voice_fade_target 0x91604u   /* 12 bytes */
+#define g_voice_pitch 0x91610u   /* 12 bytes */
 #define g_voice_fade_done 0x9161cu   /* 3 bytes */
 #define g_voice_pan_source 0x9162cu   /* 12 bytes */
 #define g_sound_load_error 0x91638u   /* 4 bytes */

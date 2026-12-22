@@ -176,6 +176,12 @@ void anim_string_seek_abi(void) {
   RET();
 }
 
+void anim_run_script_abi(void) {
+  FN_ENTER(0x1ed60u);
+  anim_run_script((gptr)EAX, (int32_t)EDX);
+  RET();
+}
+
 void anim_set_script_abi(void) {
   FN_ENTER(0x213e4u);
   anim_set_script((gptr)EAX, (gptr)EDX);
@@ -198,6 +204,18 @@ void anim_checksum_abi(void) {
   FN_ENTER(0x21860u);
   EAX = (uint32_t)anim_checksum((gptr)EAX);
   RET();
+}
+
+void hazard_hit_abi(void) {
+  FN_ENTER(0x23fccu);
+  hazard_hit((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void arena_object_add_abi(void) {
+  FN_ENTER(0x24080u);
+  EAX = (uint32_t)arena_object_add((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (uint32_t)ECX, (gptr)S32(ESP + 4), (gptr)S32(ESP + 8), (uint32_t)S32(ESP + 12));
+  RET_N(12);
 }
 
 void screen_play_sound_abi(void) {
@@ -362,6 +380,12 @@ void menu_item_destroy_abi(void) {
   RET();
 }
 
+void menu_item_draw_abi(void) {
+  FN_ENTER(0x29950u);
+  menu_item_draw((gptr)EAX);
+  RET();
+}
+
 void draw_bevel_box_abi(void) {
   FN_ENTER(0x29da4u);
   draw_bevel_box((int32_t)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX);
@@ -488,6 +512,12 @@ void netmsg_snapshot_players_abi(void) {
   RET();
 }
 
+void net_end_frame_abi(void) {
+  FN_ENTER(0x2e5c4u);
+  AL = (uint8_t)net_end_frame();
+  RET();
+}
+
 void message_show_abi(void) {
   FN_ENTER(0x2eac0u);
   message_show((gptr)EAX, (uint32_t)EDX);
@@ -521,6 +551,24 @@ void netmsg_count_remote_abi(void) {
 void net_send_health_abi(void) {
   FN_ENTER(0x2edacu);
   net_send_health();
+  RET();
+}
+
+void net_flush_frames_abi(void) {
+  FN_ENTER(0x2f094u);
+  net_flush_frames();
+  RET();
+}
+
+void net_wait_ready_abi(void) {
+  FN_ENTER(0x2f0b8u);
+  net_wait_ready();
+  RET();
+}
+
+void net_wait_reply_abi(void) {
+  FN_ENTER(0x2f128u);
+  net_wait_reply();
   RET();
 }
 
@@ -578,6 +626,18 @@ void str_trim_right_abi(void) {
   RET();
 }
 
+void text_draw_wrapped_abi(void) {
+  FN_ENTER(0x34f24u);
+  text_draw_wrapped((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (gptr)ECX, (uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16), (uint32_t)S32(ESP + 20), (uint32_t)S32(ESP + 24));
+  RET_N(24);
+}
+
+void text_wrapped_height_abi(void) {
+  FN_ENTER(0x35258u);
+  EAX = (uint32_t)text_wrapped_height((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (gptr)ECX, (uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16), (uint32_t)S32(ESP + 20), (uint32_t)S32(ESP + 24));
+  RET_N(24);
+}
+
 void text_line_break_abi(void) {
   FN_ENTER(0x354f0u);
   EAX = (uint32_t)text_line_break((uint32_t)EAX, (gptr)EDX, (gptr)EBX, (uint32_t)ECX);
@@ -600,6 +660,12 @@ void delay_short_abi(void) {
   FN_ENTER(0x365d4u);
   delay_short();
   RET();
+}
+
+void text_draw_wrapped8_abi(void) {
+  FN_ENTER(0x365e0u);
+  text_draw_wrapped8((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (gptr)ECX, (uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16), (uint32_t)S32(ESP + 20));
+  RET_N(20);
 }
 
 void keyboard_interrupt_abi(void) {
@@ -1182,6 +1248,24 @@ void shade_dithered_reversed_abi(void) {
   RET_N(16);
 }
 
+void sprite_draw_with_abi(void) {
+  FN_ENTER(0x5a5d8u);
+  sprite_draw_with((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (uint32_t)ECX, (uint32_t)S32(ESP + 4));
+  RET_N(4);
+}
+
+void sprite_draw_abi(void) {
+  FN_ENTER(0x5aa3cu);
+  sprite_draw((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
+  RET();
+}
+
+void sprite_draw_shadow_abi(void) {
+  FN_ENTER(0x5bc7cu);
+  sprite_draw_shadow((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
+  RET();
+}
+
 void record_write_abi(void) {
   FN_ENTER(0x5c834u);
   record_write((gptr)EAX, (int32_t)EDX);
@@ -1221,6 +1305,12 @@ void sprite_hit_test_abi(void) {
 void sprite_present_abi(void) {
   FN_ENTER(0x5cfdcu);
   sprite_present((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
+  RET();
+}
+
+void draw_list_draw_abi(void) {
+  FN_ENTER(0x5d0a0u);
+  draw_list_draw((gptr)EAX, (uint32_t)EDX);
   RET();
 }
 
@@ -1362,10 +1452,22 @@ void screen_line_abi(void) {
   RET_N(8);
 }
 
+void palette_tint_abi(void) {
+  FN_ENTER(0x5ec68u);
+  palette_tint((gptr)EAX, (uint32_t)EDX, (uint32_t)EBX, (uint32_t)ECX, (int32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16));
+  RET_N(16);
+}
+
 void screen_copy_rect_abi(void) {
   FN_ENTER(0x5efbcu);
   screen_copy_rect((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4));
   RET_N(4);
+}
+
+void palette_present_abi(void) {
+  FN_ENTER(0x5f0c4u);
+  palette_present((gptr)EAX);
+  RET();
 }
 
 void screen_present_all_abi(void) {
@@ -1392,6 +1494,18 @@ void screen_set_scroll_abi(void) {
   RET();
 }
 
+void palette_pulse_abi(void) {
+  FN_ENTER(0x5f434u);
+  palette_pulse((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void progress_bar_update_abi(void) {
+  FN_ENTER(0x5f48cu);
+  progress_bar_update((gptr)EAX);
+  RET();
+}
+
 void wait_retrace_abi(void) {
   FN_ENTER(0x5f670u);
   wait_retrace();
@@ -1402,6 +1516,12 @@ void screen_draw_grid_abi(void) {
   FN_ENTER(0x5f6a4u);
   screen_draw_grid((gptr)EAX, (uint32_t)EDX, (uint32_t)EBX, (uint32_t)ECX, (uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12));
   RET_N(12);
+}
+
+void palette_fade_shades_abi(void) {
+  FN_ENTER(0x5f798u);
+  palette_fade_shades((gptr)EAX, (uint32_t)EDX);
+  RET();
 }
 
 void str_is_blank_abi(void) {
@@ -1524,6 +1644,12 @@ void voice_set_rate_abi(void) {
   RET();
 }
 
+void sound_update_abi(void) {
+  FN_ENTER(0x67f78u);
+  sound_update();
+  RET();
+}
+
 void voice_set_volume_target_abi(void) {
   FN_ENTER(0x68888u);
   voice_set_volume_target((int32_t)EAX, (uint32_t)EDX);
@@ -1626,6 +1752,18 @@ void music_unload_all_abi(void) {
   RET();
 }
 
+void sound_card_is_none_abi(void) {
+  FN_ENTER(0x68ee4u);
+  EAX = (uint32_t)sound_card_is_none();
+  RET();
+}
+
+void sample_reserve_buffers_abi(void) {
+  FN_ENTER(0x69020u);
+  sample_reserve_buffers();
+  RET();
+}
+
 void voice_samples_release_abi(void) {
   FN_ENTER(0x69068u);
   voice_samples_release();
@@ -1692,10 +1830,22 @@ void sound_entry_init_abi(void) {
   RET();
 }
 
+void sample_load_abi(void) {
+  FN_ENTER(0x69788u);
+  sample_load((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
 void screen_music_start_abi(void) {
   FN_ENTER(0x698c8u);
   screen_music_start();
   RET();
+}
+
+void sound_play_abi(void) {
+  FN_ENTER(0x69914u);
+  EAX = (uint32_t)sound_play((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4));
+  RET_N(4);
 }
 
 void sound_apply_volumes_abi(void) {

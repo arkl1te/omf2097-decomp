@@ -803,7 +803,7 @@ L_037bfd:
   DL &= 0xfe;                                                   // 037c0a
   EAX = ESP + 0x20;                                             // 037c0d
   S8(ESP + 0x32) = DL;                                          // 037c11
-  CALL(menu_item_draw, 0x37c1a);                                // 037c15
+  CALL(menu_item_draw_abi, 0x37c1a);                            // 037c15
   PUSH32(0xb0);                                                 // 037c1a
   ECX = 0xc;                                                    // 037c1f
   AH = 0;                                                       // 037c24
@@ -831,7 +831,7 @@ L_037bfd:
   EBP = M32(g_font);                                            // 037c76
   ECX = EAX;                                                    // 037c7c
   EAX = EBP;                                                    // 037c7e
-  CALL(f_034f24, 0x37c85);                                      // 037c80
+  CALL(text_draw_wrapped_abi, 0x37c85);                         // 037c80
   PUSH32(0xff);                                                 // 037c85
   EAX = 0xc8;                                                   // 037c8a
   PUSH32(EDI);                                                  // 037c8f
@@ -999,7 +999,7 @@ void f_037e60(void) {
   ICOUNT(5);
   EAX = M32(g_anim_table);                                      // 037e78
   EDX = 0;                                                      // 037e7d
-  CALL(f_05d0a0, 0x37e84);                                      // 037e7f
+  CALL(draw_list_draw_abi, 0x37e84);                            // 037e7f
   EAX = M32(g_anim_table);                                      // 037e84
   CALL(frame_present_abi, 0x37e8e);                             // 037e89
 L_037e8e:

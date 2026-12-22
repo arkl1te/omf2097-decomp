@@ -29,7 +29,10 @@
 #define D_VOL    0x44   /* byte: 0..127 */
 #define D_RATE   0x45   /* word: playback rate in Hz */
 
-static struct sample { uint32_t key; uint8_t *pcm; uint32_t len; } samples[MAX_SAMPLES];
+/* Every sample loaded so far. The game frees and reloads its sounds for each match; they are kept
+   and handed out again instead (a freed one may still be playing), so this holds at most one entry
+   per sound of the game (300). */
+static struct sample { uint32_t key; uint8_t *pcm; uint32_t len, offset; char file[96]; } samples[MAX_SAMPLES];
 static int nsamples;
 
 static struct voice {
@@ -249,6 +252,13 @@ static void load_sample(void) {
     guest_name(B + 0x66, name, sizeof name);
     uint32_t desc = B + 4;
     uint32_t len = RD32(desc + D_LEN), offset = RD32(B + 2 + 0xC8);
+    for (int i = 0; i < nsamples; i++)
+        if (samples[i].offset == offset && samples[i].len == len && !strcasecmp(samples[i].file, name)) {
+            WR32(desc + D_DATA, samples[i].key);
+            WR16(B + 2, 0);
+            if (log_masi) logmsg("masi: sample @%u len %u rate %u -> %06x again", offset, len, RD16(desc + D_RATE), samples[i].key);
+            return;
+        }
     static uint8_t *file;
     static size_t file_len;
     static char file_name[96];
@@ -257,18 +267,21 @@ static void load_sample(void) {
         file = read_file(name, &file_len);
         snprintf(file_name, sizeof file_name, "%s", name);
     }
-    if (!file || offset + len > file_len || nsamples == MAX_SAMPLES) {
-        logmsg("masi: cannot load sample %s @%u (%u bytes)", name, offset, len);
+    /* A guest-visible copy too: the game reads it back when it manages samples itself. */
+    uint32_t key = 0;
+    if (file && (uint64_t)offset + len <= file_len && nsamples < MAX_SAMPLES) key = heap_alloc(len ? len : 1);
+    if (!key) {
+        logmsg("masi: cannot load sample %s @%u (%u bytes), %d loaded", name, offset, len, nsamples);
         WR16(B + 2, 2);
         return;
     }
-    /* Keep a guest-visible copy too: the game reads it back when it manages samples itself. */
-    uint32_t key = heap_alloc(len ? len : 1);
     memcpy(mem + key, file + offset, len);
     note_write(key, len);
     struct sample *s = &samples[nsamples++];
     s->key = key;
     s->len = len;
+    s->offset = offset;
+    snprintf(s->file, sizeof s->file, "%s", name);
     s->pcm = malloc(len ? len : 1);
     memcpy(s->pcm, file + offset, len);
     WR32(desc + D_DATA, key);
@@ -336,7 +349,7 @@ void masi_hle_call(uint8_t fn) {
         break;
     }
     case 0x08: load_sample(); break;
-    case 0x09: WR16(B + 2, 0); break;                    /* free sample: copies stay valid */
+    case 0x09: WR16(B + 2, 0); break;                    /* free sample: kept for the next load */
     case 0x0A: WR16(B + 2, 0); break;                    /* samples stay with the driver */
     case 0x0F: {                                         /* play music */
         int id = handle_song(B + 2);

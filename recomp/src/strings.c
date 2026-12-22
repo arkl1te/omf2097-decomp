@@ -272,6 +272,7 @@ void str_first_line(gptr s) {
 /* Copy `count` bytes from src to dst, turning values below 48 into the digits '0'... */
 void digits_to_ascii(uint32_t unused, uint32_t count, gptr src, gptr dst) {
     (void)unused;
+    ICOUNT(7 + 8 * count);
     while (count--) {
         uint8_t c = U8(src++);
         U8(dst++) = c < 48 ? c + '0' : c;
@@ -281,6 +282,7 @@ void digits_to_ascii(uint32_t unused, uint32_t count, gptr src, gptr dst) {
 /* The same, reading src backwards from its last byte. */
 void digits_to_ascii_reversed(uint32_t unused, uint32_t count, gptr src, gptr dst) {
     (void)unused;
+    ICOUNT(9 + 8 * count);
     src += count - 1;
     while (count--) {
         uint8_t c = U8(src--);

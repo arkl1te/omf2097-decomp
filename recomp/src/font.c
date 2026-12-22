@@ -29,7 +29,7 @@ void font_draw_text(gptr font, gptr text, int32_t x, int32_t y, uint32_t color_a
     if (background != 0xFF) {
         ICOUNT(11 + 6 * (30 + len * 2));
         for (uint32_t row = (uint32_t)top * 320; row != (uint32_t)top * 320 + 6 * 320; row += 320)
-            memset(mem + pixels + (uint32_t)x + row, background, (uint32_t)len * 6);
+            gmemset(pixels + (uint32_t)x + row, background, (uint32_t)len * 6);
     }
 
     if (x > 0 && top > 0 && x + len * 6 < 320 && top + 6 < 200) {
@@ -77,7 +77,7 @@ void font_draw_text8(gptr font, gptr text, int32_t x, int32_t y, uint32_t color_
     ICOUNT(50 + len);
     if (background != 0xFF)
         for (int32_t r = 0; r < 8; r++)
-            ICOUNT(42 + len), memset(mem + U32(font + FONT_PIXELS) + (uint32_t)x + (uint32_t)(y + r) * 320, background, (uint32_t)len * 8);
+            ICOUNT(42 + len), gmemset(U32(font + FONT_PIXELS) + (uint32_t)x + (uint32_t)(y + r) * 320, background, (uint32_t)len * 8);
     for (int32_t r = 0; r < 8; r++) {
         ICOUNT(20);
         if (y + r < 0 || y + r >= 320) continue;
@@ -122,4 +122,107 @@ int32_t text_width(gptr text, int32_t len_arg) {
     }
     stack_free(4);
     return width;
+}
+
+/* ---- text over several lines --------------------------------------------------------------
+   text_line_break splits the text at `width` characters. In fonts with flag 0x80 of +0x16 set
+   the lines are centred on x. */
+enum { FONT_FLAGS = 0x16, LINE_MAX = 90 };
+
+static bool font_centred(gptr font) { return U8(font + FONT_FLAGS) & 0x80; }
+
+/* Fill s with spaces up to `width` characters and end it there. */
+static void line_pad(gptr s, int32_t width) {
+    for (int32_t n = (int32_t)strlen(gstr(s)); n < width; n++) U8(s + (uint32_t)n) = ' ';
+    U8(s + (uint32_t)width) = 0;
+}
+
+/* Draw text in the small font on at most `lines` lines, 6 rows apart (`line_height` if centred).
+   When the text ends early, one more line of blanks follows it. */
+void text_draw_wrapped(gptr font, int32_t x_arg, int32_t y_arg, gptr text, uint32_t color, uint32_t background,
+                       uint32_t width_arg, uint32_t lines_arg, uint32_t line_height, uint32_t unused) {
+    int32_t x = (int16_t)x_arg, y = (int16_t)y_arg, width = (uint8_t)width_arg, lines = (uint8_t)lines_arg;
+    (void)unused;
+    gptr buf = stack_alloc(260), next = stack_alloc(4);
+    ICOUNT(15);
+    for (int32_t line = 0; line < lines; line++, text = U32(next)) {
+        int32_t len = (int16_t)text_line_break(font, text, next, (uint32_t)width);
+        ICOUNT(130 + 3 * width);
+        memset(mem + buf, 0, 260);
+        if (len == -1) {
+            line_pad(buf, width);
+            font_draw_text(font, buf, x, y + line * 6, (uint8_t)color, (uint8_t)background);
+            break;
+        }
+        uint32_t size = (uint32_t)strlen(gstr(text)) + 1;
+        gmemcpy(buf, text, size > LINE_MAX ? LINE_MAX : size);
+        if ((int32_t)strlen(gstr(buf)) > len) {
+            if (line == lines - 1) {            /* the rest doesn't fit: cut it at the width */
+                len = width - 2;
+                U8(buf + (uint32_t)width - 1) = 0;
+            } else {
+                U8(buf + (uint32_t)len) = 0;
+            }
+        }
+        line_pad(buf, width);
+        if (font_centred(font)) {
+            line_pad(buf, len);
+            str_remove_newlines(buf, len);
+            font_draw_text(font, buf, x - 3 * (int32_t)strlen(gstr(buf)), y + line * (uint8_t)line_height,
+                           (uint8_t)color, (uint8_t)background);
+        } else {
+            font_draw_text(font, buf, x, y + line * 6, (uint8_t)color, (uint8_t)background);
+        }
+    }
+    stack_free(4);
+    stack_free(260);
+}
+
+/* The height text_draw_wrapped's lines take with the same arguments. */
+int32_t text_wrapped_height(gptr font, int32_t x, int32_t y, gptr text, uint32_t color, uint32_t background,
+                            uint32_t width, uint32_t lines, uint32_t line_height, uint32_t unused) {
+    (void)x, (void)y, (void)color, (void)background, (void)unused;
+    gptr next = stack_alloc(4);
+    int32_t height = 0;
+    ICOUNT(16);
+    for (int32_t line = 0; line < (uint8_t)lines; line++, text = U32(next)) {
+        ICOUNT(130 + 3 * (uint8_t)width);
+        bool last = (int16_t)text_line_break(font, text, next, (uint8_t)width) == -1;
+        if (!last || U8(text)) height += (uint8_t)line_height;
+        if (last) break;
+    }
+    stack_free(4);
+    return height;
+}
+
+/* text_draw_wrapped in the 8x8 font, without a background. `lines` is also the distance between
+   the lines, so callers pass 8. A last line that doesn't fit is cut in the text itself too. */
+void text_draw_wrapped8(gptr font, int32_t x_arg, int32_t y_arg, gptr text, uint32_t color, uint32_t unused,
+                        uint32_t width_arg, uint32_t lines_arg, uint32_t unused2) {
+    int32_t x = (int16_t)x_arg, y = (int16_t)y_arg, width = (uint8_t)width_arg, lines = (uint8_t)lines_arg;
+    (void)unused, (void)unused2;
+    gptr buf = stack_alloc(260), next = stack_alloc(4);
+    ICOUNT(16);
+    for (int32_t line = 0; line < lines; line++, text = U32(next)) {
+        int32_t len = (int16_t)text_line_break(font, text, next, (uint32_t)width);
+        bool last = len == -1;
+        ICOUNT(110);
+        memset(mem + buf, 0, 260);
+        if (!last) {
+            uint32_t size = (uint32_t)strlen(gstr(text)) + 1;
+            gmemcpy(buf, text, size > LINE_MAX ? LINE_MAX : size);
+            str_remove_newlines(buf, LINE_MAX - 1);
+            if ((int32_t)strlen(gstr(buf)) > len) {
+                if (line == lines - 1) U8(text + (uint32_t)width - 1) = U8(buf + (uint32_t)width - 1) = 0;
+                else U8(buf + (uint32_t)len) = 0;
+            }
+        }
+        str_pad(font, buf, width);
+        if (!last) str_trim_right(buf);
+        int32_t left = font_centred(font) ? x - 4 * (int32_t)strlen(gstr(buf)) : x;
+        font_draw_text8(font, buf, left, y + line * lines, (uint8_t)color, 0xFF);
+        if (last) break;
+    }
+    stack_free(4);
+    stack_free(260);
 }

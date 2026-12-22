@@ -92,7 +92,7 @@ func 0x57370 ticks_since_last_frame hook   # runtime sleeps when it returns 0 (h
 # ---- masicall.cpp: sound (MASI driver interface) ----------------------------------------
 func 0x67f30 voice_start replace uint32_t(gptr descriptor) # play the sample descriptor at EAX; returns the MASI channel
 func 0x67f54 voice_set_rate replace void(uint32_t voice, uint32_t rate) # (voice=EAX, rate in Hz=EDX)
-func 0x67f78 sound_update            # per-frame: positional pan/volume slides of the 3 effect voices
+func 0x67f78 sound_update replace void(void)            # per-frame: positional pan/volume slides of the 3 effect voices
 func 0x688c8 voice_set_pan replace void(uint32_t voice, int32_t pan) # (voice=EAX, pan -100..100 = EDX)
 func 0x68940 voice_stop replace void(uint32_t voice)     # (voice=EAX)
 func 0x68984 voice_set_volume replace void(uint32_t voice, uint32_t volume) # (voice=EAX, volume=EDX)
@@ -105,14 +105,14 @@ func 0x68c30 music_play replace int32_t(uint32_t slot)
 func 0x68d84 music_stop replace void(uint32_t slot)      # (slot=AL)
 func 0x68dfc music_set_volume replace void(uint32_t volume)
 func 0x68e34 sfx_set_volume replace void(uint32_t volume)
-func 0x68ee4 sound_card_is_none      # SOUNDCRD.INF says MASINOSNDCRD
+func 0x68ee4 sound_card_is_none replace uint32_t(void)      # SOUNDCRD.INF says MASINOSNDCRD
 func 0x68fc0 sound_card_is_ultrasound
-func 0x69020 sample_reserve_buffers
+func 0x69020 sample_reserve_buffers replace void(void)
 func 0x690ac sound_init              # reads SOUNDS.DAT offsets, starts the MASI driver
 func 0x6922c sound_shutdown
 func 0x69688 sample_alloc_descriptor
-func 0x69788 sample_load             # (sample=EAX) loads one SOUNDS.DAT entry
-func 0x69914 sound_play              # (sample=EAX, volume=EDX, priority=ECX, pitch=[esp+4]) picks a voice and plays
+func 0x69788 sample_load replace void(gptr s, uint32_t file_offset)             # loads one SOUNDS.DAT entry
+func 0x69914 sound_play replace int32_t(gptr s, int32_t volume, int32_t pan, int32_t priority, int32_t pitch)  # picks a voice and plays
 
 func 0x69d90 masi_call replace void(uint32_t function)   # (function=EAX): DPMI 0300h into the MASI driver
 func 0x69e00 masi_init replace void(void)                # MASI 01h
@@ -228,7 +228,7 @@ func 0x5efbc screen_copy_rect replace void(gptr screen, int32_t x0, int32_t y0, 
 func 0x294a0 frame_restore replace void(gptr obj)
 func 0x294d0 frame_save replace void(gptr obj)
 func 0x5e500 palette_set_all replace void(gptr screen, gptr rgb)
-func 0x5f0c4 palette_present         # uploads changed palette entries (with retrace wait)
+func 0x5f0c4 palette_present replace void(gptr screen)         # uploads changed palette entries (with retrace wait)
 data 0x8e484 4 g_frame_buffer        # 320x200 frame the screens draw into
 func 0x60310 load_menu_strings replace void(int32_t first, int32_t count)
 data 0x87020 1000 g_menu_strings     # 43-byte entries
@@ -531,10 +531,10 @@ func 0x6ceb2 w_int386                # int386(intno=EAX, in=EDX, out=EBX)
 func 0x6b605 w_int_to_float          # software floating point: EAX -> EAX
 func 0x6b6f1 w_float_mul             # EAX * EDX -> EAX
 func 0x6b878 w_float_to_int
-func 0x1ed60 anim_run_script         # (anim=EAX, tick=EDX): interprets the script tags up to `tick`, sets the globals at 0x847ec
-func 0x5aa3c sprite_draw             # (sprite=EAX, x=EDX, y=EBX): draws into the frame buffer with g_draw_flags
-func 0x24080 arena_object_add        # (arena=EAX, x=EDX, y=EBX, kind=ECX, 3 stack arguments) -> object index, 0 = none
-func 0x29950 menu_item_draw          # (item=EAX)
+func 0x1ed60 anim_run_script replace void(gptr anim, int32_t tick)  # (anim=EAX, tick=EDX): interprets the script tags up to `tick`, sets the globals at 0x847ec
+func 0x5aa3c sprite_draw replace void(gptr sprite, int32_t x, int32_t y)  # draws into the frame buffer with g_draw_flags
+func 0x24080 arena_object_add replace int32_t(gptr arena, int32_t x, int32_t y, uint32_t kind, gptr owner, gptr script, uint32_t layer)  # -> object index, 0 = none
+func 0x29950 menu_item_draw replace void(gptr item)
 func 0x56050 anim_init replace gptr(gptr a)
 func 0x56118 anim_free replace gptr(gptr a)
 func 0x1e46c move_init replace gptr(gptr m)
@@ -585,3 +585,23 @@ func 0x2a4e0 menu_draw replace void(gptr m)
 func 0x29428 buttons_use_script replace void(gptr list, uint32_t n)
 func 0x29230 backdrop_draw_button replace void(gptr o, uint32_t index)
 func 0x292e4 backdrop_draw_sprite replace void(gptr o, int32_t x, int32_t y, gptr sprite)
+func 0x5ec68 palette_tint replace void(gptr screen, uint32_t r, uint32_t g, uint32_t b, int32_t level, uint32_t first, uint32_t count, uint32_t mode)
+func 0x5f798 palette_fade_shades replace void(gptr screen, uint32_t level)
+func 0x5a5d8 sprite_draw_with replace void(gptr sprite, int32_t x, int32_t y, uint32_t forward, uint32_t reversed)
+func 0x5bc7c sprite_draw_shadow replace void(gptr sprite, int32_t x, int32_t y)
+func 0x5d0a0 draw_list_draw replace void(gptr table, uint32_t before_robots)
+func 0x34f24 text_draw_wrapped replace void(gptr font, int32_t x, int32_t y, gptr text, uint32_t color, uint32_t background, uint32_t width, uint32_t lines, uint32_t line_height, uint32_t unused)
+func 0x35258 text_wrapped_height replace int32_t(gptr font, int32_t x, int32_t y, gptr text, uint32_t color, uint32_t background, uint32_t width, uint32_t lines, uint32_t line_height, uint32_t unused)
+func 0x365e0 text_draw_wrapped8 replace void(gptr font, int32_t x, int32_t y, gptr text, uint32_t color, uint32_t unused, uint32_t width, uint32_t lines, uint32_t unused2)
+func 0x5f434 palette_pulse replace void(gptr screen, uint32_t color)
+func 0x5f48c progress_bar_update replace void(gptr screen)
+func 0x23fcc hazard_hit replace void(gptr button, gptr har)
+func 0x2e5c4 net_end_frame replace uint8_t(void)
+func 0x2f094 net_flush_frames replace void(void)
+func 0x2f0b8 net_wait_ready replace void(void)
+func 0x2f128 net_wait_reply replace void(void)
+data 0x915bc 12 g_voice_sound        # sound id each voice plays
+data 0x915c8 12 g_voice_pan
+data 0x915e0 12 g_voice_duration     # hundredths of a second
+data 0x915f8 12 g_voice_volume
+data 0x91610 12 g_voice_pitch

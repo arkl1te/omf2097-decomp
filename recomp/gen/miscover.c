@@ -318,7 +318,7 @@ L_055f32:
   PUSH32(0);                                                    // 055f5c
   EAX = EBP;                                                    // 055f5e
   M32(g_buttons) = EBP;                                         // 055f60
-  CALL(arena_object_add, 0x55f6b);                              // 055f66
+  CALL(arena_object_add_abi, 0x55f6b);                          // 055f66
   EBP = M32(g_buttons);                                         // 055f6b
   EDX = EAX;                                                    // 055f71
   if (AX == 0) { IRQ_POLL_AT(0x55f76u); goto L_055f2e; }        // 055f76
@@ -368,7 +368,7 @@ L_055fc1:
   PUSH32(0);                                                    // 055feb
   EAX = EBP;                                                    // 055fed
   M32(g_buttons) = EBP;                                         // 055fef
-  CALL(arena_object_add, 0x55ffa);                              // 055ff5
+  CALL(arena_object_add_abi, 0x55ffa);                          // 055ff5
   EBP = M32(g_buttons);                                         // 055ffa
   EBX = EAX;                                                    // 056000
   if (AX == 0) { IRQ_POLL_AT(0x56005u); goto L_055fbd; }        // 056005
@@ -1825,7 +1825,7 @@ L_05707e:
   ICOUNT(17);
   EAX = g_screen;                                               // 057094
   EDX = 0;                                                      // 057099
-  CALL(f_05f434, 0x570a0);                                      // 05709b
+  CALL(palette_pulse_abi, 0x570a0);                             // 05709b
   EAX = S32(EBP + 8);                                           // 0570a0
   EAX <<= 24;                                                   // 0570a3
   EAX >>= 28;                                                   // 0570a6

@@ -195,8 +195,7 @@ static int32_t play_sound(gptr screen, int16_t index, int32_t x, int32_t pan_wit
         else if (index < 200) id = U8(U32(g_player1) + index - 0x54);
         else if (index < 300) id = U8(U32(g_player2) + index - 0xB8);
         if (id >= 0) {
-            PUSH32((uint32_t)pitch);                     /* sound_play pops it */
-            voice = (int32_t)call_guest(sound_play, g_sound_table + (uint32_t)id * 0x14, volume, (uint32_t)pan, (uint32_t)priority);
+            voice = sound_play(g_sound_table + (uint32_t)id * 0x14, (int32_t)volume, pan, priority, pitch);
         }
     }
     if (volume_target) voice_set_volume_target(voice, (uint32_t)volume_target);
@@ -247,8 +246,7 @@ int32_t har_play_sound(gptr har, int32_t index_arg, int32_t x, uint32_t volume, 
         voice = play_sound(U32(g_buttons), (int16_t)(index - 50), x, (int32_t)har, volume, priority, pitch);
     } else if (U8(g_sound_ready)) {
         U16(har + 0x50) = U16(g_timer_ticks);
-        PUSH32((uint32_t)pitch);                         /* sound_play pops it */
-        voice = (int32_t)call_guest(sound_play, g_sound_table + id * 0x14, volume, (uint32_t)pan, (uint32_t)priority);
+        voice = sound_play(g_sound_table + id * 0x14, (int32_t)volume, pan, priority, pitch);
         if ((!x && index < 10) || (U16(g_sound_tags) & 0x200)) voice_set_pan_source(voice, second);
     } else {
         text_sound_schedule((int32_t)id);
@@ -381,7 +379,7 @@ void arena_object_end(gptr o) {
             if (next) {
                 U16(o + 0x2E) = (uint16_t)((U16(o + 0x2E) & 0xC03F) | next << 6);
                 U16(o + 0x3C) = 0;
-                call_guest(anim_run_script, U32(g_buttons) + 0x18C + next * 0x1F8, 0, 0, 0);
+                anim_run_script(U32(g_buttons) + 0x18C + next * 0x1F8, 0);
             }
         }
     }
@@ -396,6 +394,111 @@ void arena_objects_end_flagged(gptr arena) {
         if (U8(ARENA_OBJECT(arena, i) + 0x6424) & 0x10) arena_object_end(ARENA_OBJECT(arena, i) + 0x63FC);
 }
 
+/* The object's drawing layer, bits 5..8 of +0x6424. Lower ones give way to higher ones. */
+static uint32_t object_layer(gptr o) { return (U16(o + 0x6424) >> 5) & 0xF; }
+
+static bool object_matches(gptr o, uint32_t kind, gptr owner) {
+    return (kind && object_kind(o) == kind) || (owner && U32(o + OBJ_OWNER) == owner);
+}
+
+/* The slot for a new object of `layer`: a free one, else the last of a lower layer, else the
+   oldest (+0x6420, its age) of the same layer or below. 0 = none. */
+static int32_t object_slot(gptr arena, uint32_t layer) {
+    for (int32_t i = 1; i < ARENA_OBJECTS; i++) {
+        ICOUNT(7);
+        if (!(U8(ARENA_OBJECT(arena, i) + OBJ_FLAGS) & 1)) return i;
+    }
+    for (int32_t i = ARENA_OBJECTS - 1; i >= 1; i--) {
+        ICOUNT(13);
+        if (object_layer(ARENA_OBJECT(arena, i)) < layer) return i;
+    }
+    int32_t slot = 0, oldest = 0;
+    for (int32_t i = ARENA_OBJECTS - 1; i >= 1; i--) {
+        gptr o = ARENA_OBJECT(arena, i);
+        ICOUNT(16);
+        if (object_layer(o) > layer || I32(o + 0x6420) <= oldest) continue;
+        slot = i;
+        oldest = I32(o + 0x6420);
+    }
+    return slot;
+}
+
+/* Put an object into the arena at (x, y): animation `kind` of the arena, or with an `owner` one
+   of a robot's moves, or `script` for the animation. `layer` is 1..15 (0 = 10); 100 first ends
+   all objects of the same kind or owner, 101 only those at the same place. Returns the object's
+   index, or 0 when the arena has no such animation or there is no room. */
+int32_t arena_object_add(gptr arena, int32_t x_arg, int32_t y_arg, uint32_t kind_arg, gptr owner, gptr script, uint32_t layer_arg) {
+    int32_t x = (int16_t)x_arg, y = (int16_t)y_arg;
+    uint32_t kind = (uint8_t)kind_arg, layer = (uint8_t)layer_arg;
+    ICOUNT(190);
+    if (kind && !owner && !(U8(arena + kind * 0x1F8 + 0x368) & 0x40)) return 0;
+    if (!kind && !owner && !script) return 0;
+    if (layer == 100 || layer == 101)
+        for (int32_t i = 0; i < ARENA_OBJECTS; i++) {
+            gptr o = ARENA_OBJECT(arena, i);
+            ICOUNT(20);
+            if (layer == 101 && (I32(o + 0x63FC) != x || I32(o + 0x6400) != y)) continue;
+            if (object_matches(o, kind, owner)) U8(o + OBJ_FLAGS) &= 0xFE;
+        }
+    if (!layer) layer = 10;
+    int32_t slot = object_slot(arena, layer);
+    if (!slot) return 0;
+
+    gptr o = ARENA_OBJECT(arena, slot), object = o + 0x63FC;
+    arena_object_end(object);
+    U16(object + 0x22) = 0;
+    if (U32(object + 0x38)) arena_object_end(object);
+    if (script) {
+        U32(object + 0x38) = mem_alloc((uint32_t)strlen(gstr(script)) + 1);
+        U16(object + 0x22) = 0x2000;
+        if (!U32(object + 0x38)) fatal_message(0xA7, 0x1CD, 0x801DC /* "backdrop.cpp" */);
+        gstrcpy(U32(object + 0x38), script);
+    }
+    U8(o + 0x6429) &= 0xF5;
+    U8(o + OBJ_FLAGS) &= 0x3F;
+    U8(o + 0x641D) = (uint8_t)(random_below(255) - 127);
+    U8(o + 0x6424) &= 0xF0;
+    U8(o + OBJ_KIND) &= 0xC0;
+    U16(o + 0x642E) &= 0xFC7F;
+    U32(o + OBJ_OWNER) = owner;
+    if (owner) U8(owner + 0x222) = 0x10;                /* one step in total, none left */
+    U8(o + 0x641C) = 0;
+    memset(mem + o + 0x640C, 0, 16);
+    U8(o + 0x642C) = (U8(o + 0x642C) & 0xC0) | 0x1B;
+    U8(o + 0x642F) &= 0xE3;
+    I32(o + 0x63FC) = x * 256;                          /* 24.8 fixed point */
+    I32(o + 0x6400) = y * 256;
+    U16(o + 0x6438) = 0;
+    U16(o + 0x643A) = 0xFFFF;
+    U32(o + 0x6420) = 0;
+    U16(o + OBJ_KIND) = (uint16_t)((U16(o + OBJ_KIND) & 0xC03F) | kind << 6);
+    U16(o + 0x6424) = (uint16_t)((U16(o + 0x6424) & 0xFE0F) | (layer & 0xF) << 5);
+    U8(o + OBJ_FLAGS) = (U8(o + OBJ_FLAGS) & 0xC3) | 1;
+    return slot;
+}
+
+/* An arena hazard (a screen button with its animation) hits a robot at the point found by
+   anim_hit_test. The hit is carried out by a temporary move with the hazard's damage and text;
+   robots with flag 0x10 of +0x941 or in state 2 are not hurt. */
+void hazard_hit(gptr button, gptr har) {
+    gptr move = stack_alloc(0x230 + 8);     /* where the original keeps it: unset fields stay the same */
+    move_init(move);
+    U8(move + 0x1F5) = U8(button + 0x1F0);
+    U8(move + 0x1F1) = 10;
+    str_assign(move + 0x210, U32(button + 0x1E4));
+    U8(button + 0x1F4) |= 8;
+    U32(0x8B8E8) = 40;
+    if (!(U8(har + 0x941) & 0x10) && U8(har + 0x4C) != 2) {
+        I32(har + 0x80) = I16(0x8E4E4);
+        U8(har + 0x941) &= 0xDF;
+        I32(har + 0x84) = I16(0x8E4E6);
+        call_guest(f_017ea8, har, move, 1, har);
+        U32(har + 0x96C) = 0;
+    }
+    move_free(move);
+    stack_free(0x230 + 8);
+}
+
 /* Scatter `count` pieces of scrap over `width` pixels around (x, y). With more than 3, some are
    large ones (animation 25 instead of 26). The random numbers restart from the network frame
    number, so both sides of a network game see the same. */
@@ -408,10 +511,7 @@ void arena_spawn_scrap(int32_t x, int32_t y, uint32_t count_arg, uint32_t width_
         at = (int16_t)((int16_t)at - width / 2);
         bool large = !((int32_t)random_below(10) > count || count <= 3);
         int32_t at_y = (int16_t)((int32_t)random_below(6) + y - 3);
-        PUSH32(2);                                      /* arena_object_add pops these */
-        PUSH32(0);
-        PUSH32(0);
-        int16_t index = (int16_t)call_guest(arena_object_add, U32(g_buttons), (uint32_t)at, (uint32_t)at_y, large ? 25 : 26);
+        int16_t index = (int16_t)arena_object_add(U32(g_buttons), at, at_y, large ? 25 : 26, 0, 0, 2);
         if (!index) continue;
         gptr o = ARENA_OBJECT(U32(g_buttons), index);
         uint32_t bounces = random_below(3) + 1;

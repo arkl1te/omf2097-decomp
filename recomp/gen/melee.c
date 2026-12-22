@@ -916,7 +916,7 @@ L_049e1a:
   EAX = g_screen;                                               // 049e2d
 L_049e32:
   ICOUNT(9);
-  CALL(f_05ec68, 0x49e37);                                      // 049e32
+  CALL(palette_tint_abi, 0x49e37);                              // 049e32
   CX = M16(0x90e30);                                            // 049e37
   EAX = ESI;                                                    // 049e3e
   EAX -= ECX;                                                   // 049e40
@@ -955,7 +955,7 @@ L_049e79:
   EAX = g_screen;                                               // 049e8c
 L_049e91:
   ICOUNT(9);
-  CALL(f_05ec68, 0x49e96);                                      // 049e91
+  CALL(palette_tint_abi, 0x49e96);                              // 049e91
   AX = M16(0x90e2c);                                            // 049e96
   ESI -= EAX;                                                   // 049e9c
   EAX = ESI;                                                    // 049e9e
@@ -979,7 +979,7 @@ L_049eb5:
   PUSH32(EAX);                                                  // 049ec5
   EDX = 0;                                                      // 049ec6
   EAX = g_screen;                                               // 049ec8
-  CALL(f_05ec68, 0x49ed2);                                      // 049ecd
+  CALL(palette_tint_abi, 0x49ed2);                              // 049ecd
 L_049ed2:
   ICOUNT(5);
   ESI = POP32();                                                // 049ed2
@@ -5332,7 +5332,7 @@ L_04dd65:
   CALL(message_show_abi, 0x4dd94);                              // 04dd8f
 L_04dd94:
   ICOUNT(35);
-  CALL(f_02f094, 0x4dd99);                                      // 04dd94
+  CALL(net_flush_frames_abi, 0x4dd99);                          // 04dd94
   DH = 2;                                                       // 04dd99
   EAX = 3;                                                      // 04dd9b
   BL = 0;                                                       // 04dda0
@@ -7985,7 +7985,7 @@ L_04feb7:
   M8(EAX + 0x1b) |= 0xa;                                        // 04fedc
 L_04fee0:
   ICOUNT(6);
-  CALL(f_02f094, 0x4fee5);                                      // 04fee0
+  CALL(net_flush_frames_abi, 0x4fee5);                          // 04fee0
   CALL(f_04bc84, 0x4feea);                                      // 04fee5
   EAX = 0;                                                      // 04feea
   AL = M8(0x8494c);                                             // 04feec
@@ -8059,7 +8059,7 @@ L_04ff55:
   EDX = EDX + EDX * 2;                                          // 050003
   DL = M8(EDX + 0x821ba);                                       // 050006
   M8(EAX + 0x2e) = DL;                                          // 05000c
-  CALL(f_02f094, 0x50014);                                      // 05000f
+  CALL(net_flush_frames_abi, 0x50014);                          // 05000f
   EAX = 1;                                                      // 050014
   EBX = 0;                                                      // 050019
   CALL(f_04b594, 0x50020);                                      // 05001b
@@ -12403,7 +12403,7 @@ L_055c53:
   CALL(f_0514f0, 0x55c66);                                      // 055c61
 L_055c66:
   ICOUNT(3);
-  CALL(sound_update, 0x55c6b);                                  // 055c66
+  CALL(sound_update_abi, 0x55c6b);                              // 055c66
   if (M8(g_net_mode) == 0) goto L_055c79;                       // 055c72
   ICOUNT(1);
   CALL(f_06a89f, 0x55c79);                                      // 055c74
@@ -12448,7 +12448,7 @@ void f_055d00(void) {
   DL |= 2;                                                      // 055d3d
   EAX = ESP;                                                    // 055d40
   S8(ESP + 0x12) = DL;                                          // 055d42
-  CALL(menu_item_draw, 0x55d4b);                                // 055d46
+  CALL(menu_item_draw_abi, 0x55d4b);                            // 055d46
   EAX = g_screen;                                               // 055d4b
   CALL(screen_present_all_abi, 0x55d55);                        // 055d50
   EAX = 0x1f4;                                                  // 055d55

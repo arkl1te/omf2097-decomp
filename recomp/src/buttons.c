@@ -108,7 +108,8 @@ enum {
     ITEM_Y1 = 0x0A,
     ITEM_TEXT = 0x0C,           /* gptr */
     ITEM_STATE = 0x10,          /* uint16: 8 = selected, 9 = not */
-    ITEM_FLAGS = 0x12,          /* uint16: bit 0 selectable, bit 2 redraw, bits 4..7 type */
+    ITEM_FLAGS = 0x12,          /* uint16: bit 0 selectable, bit 1 tinted, bit 2 redraw, bits 4..7 type */
+    ITEM_HOTKEY = 0x14,         /* byte: position (from 1) of the letter shown highlighted, 0 = none */
 };
 
 /* Construct a menu item. Its text is copied, except for types 5 and 6, which keep the pointer. */
@@ -159,6 +160,57 @@ void menu_item_add(gptr m, int32_t index, int32_t x0, int32_t y0, int32_t x1, in
     if (!item) fatal_message(0xA7, 0x1A6, 0x80214 /* "buttons.cpp" */);
 }
 
+/* The frame of a menu item: two edges in `light`, the others in `dark` (offsets of colours in
+   the screen object). */
+static void draw_frame(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t light, uint32_t dark) {
+    screen_line(g_screen, (uint32_t)x0, (uint32_t)y0, (uint32_t)x1, (uint32_t)y0, U8(g_screen + light));
+    screen_line(g_screen, (uint32_t)x0, (uint32_t)y0, (uint32_t)x0, (uint32_t)y1, U8(g_screen + light));
+    screen_line(g_screen, (uint32_t)x0, (uint32_t)y1, (uint32_t)x1, (uint32_t)y1, U8(g_screen + dark));
+    screen_line(g_screen, (uint32_t)x1, (uint32_t)y0, (uint32_t)x1, (uint32_t)y1, U8(g_screen + dark));
+}
+
+/* Draw a menu item: tinted background with a grid, frame and text. */
+void menu_item_draw(gptr item) {
+    enum { FONT_FLAGS = 0x16, FONT_CENTRED = 0x80, SELECTED = 8, SELECTABLE = 1, TINTED = 2,
+           BUTTON_TYPE = 1, TEXT_BLOCK = 2, BUTTON_TYPE2 = 10, BIG_BOX = 0xB0, LINE_BOX = 10 };
+    int32_t x0 = I16(item + ITEM_X0), y0 = I16(item + ITEM_Y0), x1 = I16(item + ITEM_X1), y1 = I16(item + ITEM_Y1);
+    int32_t height = y1 - y0, half_width = (x1 - x0) / 2;
+    uint8_t flags = U8(item + ITEM_FLAGS);
+    bool selected = I16(item + ITEM_STATE) == SELECTED;
+    uint32_t shade = selected || (flags & SELECTABLE) ? 2 : 0;
+    uint32_t color = selected ? 0xFF : flags & SELECTABLE ? 0xFE : 0xFD;
+    gptr font = U32(g_font), text = U32(item + ITEM_TEXT);
+    ICOUNT(160);
+    U16(font + FONT_FLAGS) = FONT_CENTRED;
+    if ((flags & TINTED) && !selected && height > 20) {
+        screen_remap_rect(g_screen, (uint32_t)x0, (uint32_t)y0, (uint32_t)x1 + 1, (uint32_t)y1 + 1, shade);
+        screen_draw_grid(g_screen, (uint32_t)x0, (uint32_t)y0, (uint32_t)x1, (uint32_t)y1, 8, 0xFC);
+    }
+    if (height != LINE_BOX) draw_frame(x0, y0, x1, y1, selected ? 2 : 1, selected ? 3 : 4);
+    if (height == BIG_BOX) {                    /* a strip at the bottom with a field at its right end */
+        uint32_t light = U8(g_screen + 1), dark = U8(g_screen + 4), left = (uint32_t)x0, right = (uint32_t)x1, end = (uint32_t)y1;
+        screen_line(g_screen, left, end - 0x13, right, end - 0x13, dark);
+        screen_line(g_screen, left, end - 0x12, right, end - 0x12, light);
+        screen_line(g_screen, right - 0x36, end - 0x12, right - 0x36, end + 1, light);
+        screen_line(g_screen, right - 0x37, end - 0x13, right - 0x37, end, dark);
+    }
+    uint32_t type = (U16(item + ITEM_FLAGS) >> 4) & 0xF;
+    if (type == BUTTON_TYPE || type == BUTTON_TYPE2) {
+        int32_t y = y0 + 1 + (height - 8) / 2;
+        if (text) font_draw_text8(font, text, x0 + half_width - 4 * (int32_t)strlen(gstr(text)), y, color, 0xFF);
+        uint32_t hotkey = U8(item + ITEM_HOTKEY);
+        if (hotkey && (U8(item + ITEM_FLAGS) & SELECTABLE)) {
+            gptr letter = stack_alloc(4);
+            U16(letter) = U8(text + hotkey - 1);
+            font_draw_text8(U32(g_font), letter, x0 + half_width + (int32_t)hotkey, y, 0xEA, 0xFF);
+            stack_free(4);
+        }
+    } else if (type == TEXT_BLOCK && text) {
+        U16(font + FONT_FLAGS) |= FONT_CENTRED;
+        text_draw_wrapped8(font, x0 + half_width, y0 + 4, text, color, shade, (uint8_t)((x1 - x0) / 8), 10, 0);
+    }
+}
+
 /* Move a menu's selection to item `index` and redraw both items. */
 void menu_select(gptr m, int32_t index) {
     int16_t old = I16(m), new = (int16_t)index;
@@ -170,8 +222,8 @@ void menu_select(gptr m, int32_t index) {
     if (new != -1) U16(item + ITEM_STATE) = 8;
     if (old != -1 && old != new) U16(U32(MENU_ITEM(m, old)) + ITEM_STATE) = 9;
     U8(item + ITEM_FLAGS) |= 4;
-    if (new != -1) call_guest(menu_item_draw, item, 0, 0, 0);
-    if (old != -1 && old != new && U32(MENU_ITEM(m, old))) call_guest(menu_item_draw, U32(MENU_ITEM(m, old)), 0, 0, 0);
+    if (new != -1) menu_item_draw(item);
+    if (old != -1 && old != new && U32(MENU_ITEM(m, old))) menu_item_draw(U32(MENU_ITEM(m, old)));
 }
 
 static bool selectable(gptr m, int16_t i) {
@@ -204,7 +256,7 @@ void menu_draw(gptr m) {
         gptr item = U32(MENU_ITEM(m, i));
         if (!item) continue;
         if (i == I16(m)) U16(item + ITEM_STATE) = 8;
-        call_guest(menu_item_draw, item, 0, 0, 0);
+        menu_item_draw(item);
     }
 }
 
@@ -223,9 +275,9 @@ void backdrop_draw_button(gptr o, uint32_t index) {
     frame_restore(o);
     gptr b = BUTTON(o, (uint8_t)index);
     if (U8(b + BTN_STYLE) & 0x40) {
-        call_guest(anim_run_script, b + 0x18C, (uint32_t)(int32_t)I16(b + BTN_FRAME), 0, 0);
+        anim_run_script(b + 0x18C, I16(b + BTN_FRAME));
         U16(g_draw_flags) = 0;
-        call_guest(sprite_draw, b + 0x198 + (U8(b + BTN_STYLE) & 0x1Fu) * 16, 0, 0, 0);
+        sprite_draw(b + 0x198 + (U8(b + BTN_STYLE) & 0x1Fu) * 16, 0, 0);
     }
     frame_save(o);
 }
@@ -233,7 +285,7 @@ void backdrop_draw_button(gptr o, uint32_t index) {
 /* Draw a sprite into the frame buffer and the saved background, and show it. */
 void backdrop_draw_sprite(gptr o, int32_t x, int32_t y, gptr sprite) {
     frame_restore(o);
-    call_guest(sprite_draw, sprite, (uint32_t)(int32_t)(int16_t)x, (uint32_t)(int32_t)(int16_t)y, 0);
+    sprite_draw(sprite, (int16_t)x, (int16_t)y);
     frame_save(o);
     sprite_present(sprite, (int16_t)x, (int16_t)y);
 }

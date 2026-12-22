@@ -3006,7 +3006,7 @@ void f_02d2e8(void) {
   EDX = 0;                                                      // 02d311
   CALL(net_send_event_abi, 0x2d318);                            // 02d313
   CALL(f_02c1ec, 0x2d31d);                                      // 02d318
-  CALL(f_02e5c4, 0x2d322);                                      // 02d31d
+  CALL(net_end_frame_abi, 0x2d322);                             // 02d31d
 L_02d322:
   ICOUNT(2);
   BH = 0; cpu.cf = 0; cpu.of = 0; cpu.zf = 1; cpu.sf = 0;       // 02d322
@@ -3639,7 +3639,7 @@ L_02da3c:
   M8(EAX + 8) = 0xff;                                           // 02da41
   M32(EAX + 4) = ECX;                                           // 02da45
   CALL(menu_input_poll_abi, 0x2da4d);                           // 02da48
-  CALL(f_02e5c4, 0x2da52);                                      // 02da4d
+  CALL(net_end_frame_abi, 0x2da52);                             // 02da4d
   EAX = M32(g_controls);                                        // 02da52
   if (ECX == M32(EAX + 4)) goto L_02da81;                       // 02da5a
   ICOUNT(5);
@@ -4176,8 +4176,8 @@ void guest_netmsg_snapshot_players(void) {
   RET();                                                        // 02e028
 }
 
-/* f_02e5c4 @ 0x02e5c4 */
-void f_02e5c4(void) {
+/* net_end_frame_abi @ 0x02e5c4 */
+void guest_net_end_frame(void) {
   FN_ENTER(0x2e5c4u);
   ICOUNT(21);
   PUSH32(EBX);                                                  // 02e5c4
@@ -4565,7 +4565,7 @@ void f_02ef40(void) {
   PUSH32(0xfd);                                                 // 02efae
   EBX = S32(ESP + 0x1c);                                        // 02efb3
   EAX = M32(g_font);                                            // 02efb7
-  CALL(f_035258, 0x2efc1);                                      // 02efbc
+  CALL(text_wrapped_height_abi, 0x2efc1);                       // 02efbc
   EBX = EAX;                                                    // 02efc1
 L_02efc3:
   ICOUNT(7);
@@ -4631,7 +4631,7 @@ L_02efd9:
   EBX = ESI;                                                    // 02f061
   EDX = (int16_t)AX;                                            // 02f063
   EAX = S32(ESP + 0x20);                                        // 02f066
-  CALL(f_0365e0, 0x2f06f);                                      // 02f06a
+  CALL(text_draw_wrapped8_abi, 0x2f06f);                        // 02f06a
   EAX = S32(ESP + 4);                                           // 02f06f
   ECX = S32(ESP + 8);                                           // 02f073
   EBX = EBP;                                                    // 02f077
@@ -4648,8 +4648,8 @@ L_02efd9:
   RET_N(4);                                                     // 02f08e
 }
 
-/* f_02f094 @ 0x02f094 */
-void f_02f094(void) {
+/* net_flush_frames_abi @ 0x02f094 */
+void guest_net_flush_frames(void) {
   FN_ENTER(0x2f094u);
   ICOUNT(6);
   PUSH32(EDX);                                                  // 02f094
@@ -4663,7 +4663,7 @@ void f_02f094(void) {
   RET();                                                        // 02f0a2
 L_02f0a3:
   ICOUNT(6);
-  CALL(f_02e5c4, 0x2f0a8);                                      // 02f0a3
+  CALL(net_end_frame_abi, 0x2f0a8);                             // 02f0a3
   EDX++;                                                        // 02f0a8
   EAX = M32(0x82588);                                           // 02f0a9
   EAX++;                                                        // 02f0ae
@@ -4674,8 +4674,8 @@ L_02f0a3:
   RET();                                                        // 02f0b4
 }
 
-/* f_02f0b8 @ 0x02f0b8 */
-void f_02f0b8(void) {
+/* net_wait_ready_abi @ 0x02f0b8 */
+void guest_net_wait_ready(void) {
   FN_ENTER(0x2f0b8u);
   ICOUNT(7);
   PUSH32(EBX);                                                  // 02f0b8
@@ -4690,7 +4690,7 @@ void f_02f0b8(void) {
   ECX = 0xf0;                                                   // 02f0c9
   EBX = 0x41;                                                   // 02f0ce
   M8(0x905ec) = AH;                                             // 02f0d3
-  CALL(f_02e5c4, 0x2f0de);                                      // 02f0d9
+  CALL(net_end_frame_abi, 0x2f0de);                             // 02f0d9
   PUSH32(0x87);                                                 // 02f0de
   EAX = 0xad;                                                   // 02f0e3
   EDX = 0x50;                                                   // 02f0e8
@@ -4718,8 +4718,8 @@ L_02f124:
   RET();                                                        // 02f127
 }
 
-/* f_02f128 @ 0x02f128 */
-void f_02f128(void) {
+/* net_wait_reply_abi @ 0x02f128 */
+void guest_net_wait_reply(void) {
   FN_ENTER(0x2f128u);
   ICOUNT(6);
   PUSH32(EBX);                                                  // 02f128

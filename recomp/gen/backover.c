@@ -915,7 +915,7 @@ L_027980:
   EAX += 0x18c;                                                 // 02799e
   EDX = (int32_t)EDX >> 16;                                     // 0279a3
   EAX += EDI;                                                   // 0279a6
-  CALL(anim_run_script, 0x279ad);                               // 0279a8
+  CALL(anim_run_script_abi, 0x279ad);                           // 0279a8
   AX = M16(ESI + 0x2a);                                         // 0279ad
   EAX <<= 10;                                                   // 0279b1
   DI = M16(0x84984);                                            // 0279b4
@@ -1434,7 +1434,7 @@ L_02834f:
   S32(ESP + 0x30) = EBP;                                        // 028382
   if (!cpu.zf) goto L_0283a3;                                   // 028386
   ICOUNT(6);
-  CALL(f_02e5c4, 0x2838d);                                      // 028388
+  CALL(net_end_frame_abi, 0x2838d);                             // 028388
   EBX = M32(g_net_frame);                                       // 02838d
   EDX = 0xa;                                                    // 028393
   EBX++;                                                        // 028398
@@ -1658,9 +1658,9 @@ L_028671:
   EDI = S32(ESP + 4);                                           // 02867d
   EDX = 0;                                                      // 028681
   EAX += EDI;                                                   // 028683
-  CALL(anim_run_script, 0x2868a);                               // 028685
+  CALL(anim_run_script_abi, 0x2868a);                           // 028685
   EAX = g_screen;                                               // 02868a
-  CALL(f_05f48c, 0x28694);                                      // 02868f
+  CALL(progress_bar_update_abi, 0x28694);                       // 02868f
   { IRQ_POLL_AT(0x28694u); goto L_02834f; }                     // 028694
 L_028699:
   ICOUNT(26);
@@ -1877,7 +1877,7 @@ L_0288d6:
   M8(g_robot_palette + 764) = CH;                               // 028989
   CALL(screen_init_buffers_abi, 0x28994);                       // 02898f
   EAX = g_screen;                                               // 028994
-  CALL(f_05f48c, 0x2899e);                                      // 028999
+  CALL(progress_bar_update_abi, 0x2899e);                       // 028999
   EAX = S32(ESP + 0x42);                                        // 02899e
   EAX = (int32_t)EAX >> 16;                                     // 0289a2
   CALL(w_close, 0x289aa);                                       // 0289a5

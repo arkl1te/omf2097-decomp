@@ -1768,7 +1768,7 @@ L_059e00:
   EAX = M32(g_buttons);                                         // 059e34
   EDX = 0;                                                      // 059e39
   EAX += 0x988;                                                 // 059e3b
-  CALL(sprite_draw, 0x59e45);                                   // 059e40
+  CALL(sprite_draw_abi, 0x59e45);                               // 059e40
   EAX = M32(g_buttons);                                         // 059e45
   EDI = 1;                                                      // 059e4a
   CALL(frame_save_abi, 0x59e54);                                // 059e4f
@@ -2578,8 +2578,8 @@ L_05a5c1:
   { IRQ_POLL_AT(0x5a5c3u); goto L_05a562; }                     // 05a5c3
 }
 
-/* f_05a5d8 @ 0x05a5d8 */
-void f_05a5d8(void) {
+/* sprite_draw_with_abi @ 0x05a5d8 */
+void guest_sprite_draw_with(void) {
   FN_ENTER(0x5a5d8u);
   ICOUNT(38);
   PUSH32(ESI);                                                  // 05a5d8
@@ -2971,8 +2971,8 @@ L_05a9da:
   switch (S32(EBX + 0x5a5c8)) { case 0x5a75d: { IRQ_POLL_AT(0x5aa15u); goto L_05a75d; } case 0x5a7b3: { IRQ_POLL_AT(0x5aa15u); goto L_05a7b3; } case 0x5a7cc: { IRQ_POLL_AT(0x5aa15u); goto L_05a7cc; } case 0x5a8d5: { IRQ_POLL_AT(0x5aa15u); goto L_05a8d5; } default: jump_indirect(S32(EBX + 0x5a5c8)); return; }  // 05aa15
 }
 
-/* sprite_draw @ 0x05aa3c: (sprite=EAX, x=EDX, y=EBX): draws into the frame buffer with g_draw_flags */
-void sprite_draw(void) {
+/* sprite_draw_abi @ 0x05aa3c: draws into the frame buffer with g_draw_flags */
+void guest_sprite_draw(void) {
   FN_ENTER(0x5aa3cu);
   ICOUNT(28);
   PUSH32(ECX);                                                  // 05aa3c
@@ -3034,7 +3034,7 @@ void sprite_draw(void) {
   EAX = EDI;                                                    // 05ab0e
   EDX = S32(ESP + 0x2c);                                        // 05ab10
   EDI = 0x8c37b;                                                // 05ab14
-  CALL(f_05a5d8, 0x5ab1e);                                      // 05ab19
+  CALL(sprite_draw_with_abi, 0x5ab1e);                          // 05ab19
   M32(g_remap_table) = EDI;                                     // 05ab1e
   goto L_05b09c;                                                // 05ab24
 L_05ab29:

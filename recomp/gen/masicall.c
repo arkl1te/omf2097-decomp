@@ -45,8 +45,8 @@ L_067f54:
   { masi_set_channel_rate_abi(); return; }                      // 067f73
 }
 
-/* sound_update @ 0x067f78: per-frame: positional pan/volume slides of the 3 effect voices */
-void sound_update(void) {
+/* sound_update_abi @ 0x067f78: per-frame: positional pan/volume slides of the 3 effect voices */
+void guest_sound_update(void) {
   FN_ENTER(0x67f78u);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 067f78
@@ -154,7 +154,7 @@ L_068073:
   ICOUNT(4);
   EDX = EBP * 4;                                                // 06808a
   EBX = M32(ESI);                                               // 068091
-  if (EBX != M32(EDX + 0x915bc)) goto L_068164;                 // 068099
+  if (EBX != M32(g_voice_sound + EDX)) goto L_068164;           // 068099
   ICOUNT(2);
   if (M32(g_voice_channel + EDX) == 0xffffffffu) goto L_068164;  // 0680a6
   ICOUNT(3);
@@ -200,7 +200,7 @@ L_068104:
   ICOUNT(4);
   EBX <<= 2;                                                    // 06810c
   ECX = M32(ESI);                                               // 06810f
-  if (ECX != M32(EBX + 0x915bc)) { IRQ_POLL_AT(0x68117u); goto L_068103; }  // 068117
+  if (ECX != M32(g_voice_sound + EBX)) { IRQ_POLL_AT(0x68117u); goto L_068103; }  // 068117
   ICOUNT(2);
   if (M32(g_voice_channel + EBX) == 0xffffffffu) { IRQ_POLL_AT(0x68120u); goto L_068103; }  // 068120
   ICOUNT(3);
@@ -238,7 +238,7 @@ L_068164:
   ICOUNT(4);
   EBX = EBP * 4;                                                // 06817b
   EDX = M32(ESI);                                               // 068182
-  if (EDX != M32(EBX + 0x915bc)) goto L_06821a;                 // 06818a
+  if (EDX != M32(g_voice_sound + EBX)) goto L_06821a;           // 06818a
   ICOUNT(2);
   if (M32(g_voice_channel + EBX) == 0xffffffffu) goto L_06821a;  // 068197
   ICOUNT(3);
@@ -303,10 +303,10 @@ L_068268:
   ICOUNT(8);
   M32(g_voice_priority + EBP * 4) = EDI;                        // 068268
   EDX = M32(ESI);                                               // 06826f
-  M32(EBP * 4 + 0x915bc) = EDX;                                 // 068271
+  M32(g_voice_sound + EBP * 4) = EDX;                           // 068271
   EDX = S32(ESP + 0x10);                                        // 068278
   BL = M8(g_options);                                           // 06827c
-  M32(EBP * 4 + 0x915f8) = EDX;                                 // 068282
+  M32(g_voice_volume + EBP * 4) = EDX;                          // 068282
   if ((BL & 2) == 0) goto L_06829b;                             // 06828c
   ICOUNT(2);
   if (M8(g_sound_ready) != 0) goto L_068352;                    // 068295
@@ -361,7 +361,7 @@ L_06830e:
   ICOUNT(4);
   EBX <<= 2;                                                    // 06831a
   ECX = M32(ESI);                                               // 06831d
-  if (ECX != M32(EBX + 0x915bc)) { IRQ_POLL_AT(0x68325u); goto L_06830d; }  // 068325
+  if (ECX != M32(g_voice_sound + EBX)) { IRQ_POLL_AT(0x68325u); goto L_06830d; }  // 068325
   ICOUNT(2);
   if (M32(g_voice_channel + EBX) == 0xffffffffu) { IRQ_POLL_AT(0x6832eu); goto L_06830d; }  // 06832e
   ICOUNT(3);
@@ -436,7 +436,7 @@ L_0683cc:
   op_idiv32(ECX, 0x683de);                                      // 0683de
   EDI = M32(g_voice_start_tick + EBP * 4);                      // 0683e0
   CL = 1;                                                       // 0683e7
-  M32(EBP * 4 + 0x915e0) = EAX;                                 // 0683e9
+  M32(g_voice_duration + EBP * 4) = EAX;                        // 0683e9
   EDX = EAX + EDI;                                              // 0683f0
   S8(g_voice_fade_done + EBP) = CL;                             // 0683f3
   EAX = 0;                                                      // 0683f9
@@ -444,7 +444,7 @@ L_0683cc:
   EDX = S32(ESP + 0x14);                                        // 068402
   M32(g_voice_volume_target + EBP * 4) = EAX;                   // 068406
   M32(g_voice_fade_delay + EBP * 4) = EAX;                      // 06840d
-  M32(EBP * 4 + 0x915c8) = EDX;                                 // 068414
+  M32(g_voice_pan + EBP * 4) = EDX;                             // 068414
   EDX = S32(ESP + 8);                                           // 06841b
   M32(g_voice_pan_source + EBP * 4) = EAX;                      // 06841f
   AL = S8(ESP + 0x14);                                          // 068426
@@ -529,7 +529,7 @@ L_068521:
   ICOUNT(7);
   EAX = EBP * 4;                                                // 068521
   EDX = S32(ESP + 0x18);                                        // 068528
-  M32(EAX + 0x91610) = EDX;                                     // 06852c
+  M32(g_voice_pitch + EAX) = EDX;                               // 06852c
   EDX = M32(0x84842);                                           // 068532
   EDX = (int32_t)EDX >> 16;                                     // 068538
   if ((DH & 1) == 0) goto L_06856c;                             // 06853e
@@ -552,7 +552,7 @@ L_06856e:
   EBX = S32(ESP + 4);                                           // 06856e
   M8(g_voice_fade_done + EBX) = 1;                              // 068572
   EBX = S32(ESP + 0x20);                                        // 068579
-  ECX = M32(EBX + 0x915f8);                                     // 06857d
+  ECX = M32(g_voice_volume + EBX);                              // 06857d
   EDX = EAX;                                                    // 068583
   if ((int32_t)ECX <= 6) goto L_0685b1;                         // 068588
   ICOUNT(4);
@@ -576,8 +576,8 @@ L_0685b1:
   EDX = M32(EDX + 0x91620);                                     // 0685d1
   M32(EAX + 0x91620) = EDX;                                     // 0685d7
   EDX = S32(ESP + 0x20);                                        // 0685dd
-  EDX = M32(EDX + 0x915c8);                                     // 0685e1
-  M32(EAX + 0x915c8) = EDX;                                     // 0685e7
+  EDX = M32(g_voice_pan + EDX);                                 // 0685e1
+  M32(g_voice_pan + EAX) = EDX;                                 // 0685e7
   EDX = S32(ESP + 0x20);                                        // 0685ed
   EDX = M32(g_voice_volume_target + EDX);                       // 0685f1
   M32(g_voice_volume_target + EAX) = EDX;                       // 0685f7
@@ -595,7 +595,7 @@ L_06861a:
   EAX = S32(ESP + 0x20);                                        // 06861a
   EBX = S32(ESP + 0x20);                                        // 06861e
   EBP = M32(g_voice_pan_source + EAX);                          // 068622
-  EBX = M32(EBX + 0x915c8);                                     // 068628
+  EBX = M32(g_voice_pan + EBX);                                 // 068628
   if (EBP == 0) goto L_0686be;                                  // 068630
   ICOUNT(13);
   EAX = M32(EBP * 4 + 0x8496c);                                 // 068636
@@ -646,22 +646,22 @@ L_0686be:
   ICOUNT(2);
   if (M32(g_voice_channel + EAX) == 0xffffffffu) goto L_068781;  // 0686d7
   ICOUNT(2);
-  if (M32(EAX + 0x915e0) == 0) goto L_068781;                   // 0686e4
+  if (M32(g_voice_duration + EAX) == 0) goto L_068781;          // 0686e4
   ICOUNT(19);
   EBX = S32(ESP + 0x20);                                        // 0686ea
   EAX = EDX;                                                    // 0686ee
   EDX = S32(ESP + 0x20);                                        // 0686f0
   EBP = M32(g_voice_start_tick + EBX);                          // 0686f4
-  EDI = M32(EDX + 0x915c8);                                     // 0686fa
+  EDI = M32(g_voice_pan + EDX);                                 // 0686fa
   EDX = S32(ESP + 0xc);                                         // 068700
   EAX -= EDI;                                                   // 068704
   EDX -= EBP;                                                   // 068706
   EDX = (uint32_t)EDX * EAX;                                    // 068708
-  ECX = M32(EBX + 0x915e0);                                     // 06870b
+  ECX = M32(g_voice_duration + EBX);                            // 06870b
   EAX = EDX;                                                    // 068711
   EDX = (int32_t)EDX >> 31;                                     // 068713
   op_idiv32(ECX, 0x68716);                                      // 068716
-  EBX = M32(EBX + 0x915c8);                                     // 068718
+  EBX = M32(g_voice_pan + EBX);                                 // 068718
   ECX = S32(ESP + 4);                                           // 06871e
   DH = M8(g_options);                                           // 068722
   EBX += EAX;                                                   // 068728
@@ -710,7 +710,7 @@ L_068781:
   if ((int32_t)EAX <= (int32_t)EBP) { IRQ_POLL_AT(0x687bbu); goto L_0685fd; }  // 0687bb
   ICOUNT(29);
   EAX = S32(ESP + 0x20);                                        // 0687c1
-  EDX = M32(EDX + 0x915f8);                                     // 0687c5
+  EDX = M32(g_voice_volume + EDX);                              // 0687c5
   EDX = (uint32_t)EDX * M32(g_voice_fade_target + EAX);         // 0687cb
   ECX = 0x64;                                                   // 0687d2
   EAX = EDX;                                                    // 0687d7
@@ -718,11 +718,11 @@ L_068781:
   op_idiv32(ECX, 0x687dc);                                      // 0687dc
   EDX = EAX;                                                    // 0687de
   EAX = S32(ESP + 0x20);                                        // 0687e0
-  EAX = (uint32_t)M32(EAX + 0x915bc) * 0x14;                    // 0687e4
+  EAX = (uint32_t)M32(g_voice_sound + EAX) * 0x14;              // 0687e4
   S32(ESP + 0x10) = EDX;                                        // 0687eb
   EDX = S32(ESP + 0x20);                                        // 0687ef
   EDI = 0xb;                                                    // 0687f3
-  EDX = M32(EDX + 0x91610);                                     // 0687f8
+  EDX = M32(g_voice_pitch + EDX);                               // 0687f8
   EAX += g_sound_table;                                         // 0687fe
   S32(ESP + 0x18) = EDX;                                        // 068803
   ESI = EAX;                                                    // 068807
@@ -1518,8 +1518,8 @@ L_068ee1:
   RET();                                                        // 068ee3
 }
 
-/* sound_card_is_none @ 0x068ee4: SOUNDCRD.INF says MASINOSNDCRD */
-void sound_card_is_none(void) {
+/* sound_card_is_none_abi @ 0x068ee4: SOUNDCRD.INF says MASINOSNDCRD */
+void guest_sound_card_is_none(void) {
   FN_ENTER(0x68ee4u);
   ICOUNT(9);
   PUSH32(EBX);                                                  // 068ee4
@@ -1659,8 +1659,8 @@ L_06900f:
   RET();                                                        // 06901d
 }
 
-/* sample_reserve_buffers @ 0x069020 */
-void sample_reserve_buffers(void) {
+/* sample_reserve_buffers_abi @ 0x069020 */
+void guest_sample_reserve_buffers(void) {
   FN_ENTER(0x69020u);
   ICOUNT(5);
   PUSH32(EBX);                                                  // 069020
@@ -1798,7 +1798,7 @@ L_06912a:
   ICOUNT(6);
   EAX = ECX;                                                    // 069175
   CALL(w_close, 0x6917c);                                       // 069177
-  CALL(sound_card_is_none, 0x69181);                            // 06917c
+  CALL(sound_card_is_none_abi, 0x69181);                        // 06917c
   M8(g_no_sound_card) = AL;                                     // 069181
   if (AL == 0) goto L_06919e;                                   // 069188
   ICOUNT(4);
@@ -1847,7 +1847,7 @@ L_06920e:
   CALL(masi_fn0e_abi, 0x69213);                                 // 06920e
   CALL(masi_samples_in_game_abi, 0x69218);                      // 069213
   M8(g_samples_in_game) = AL;                                   // 069218
-  CALL(sample_reserve_buffers, 0x69222);                        // 06921d
+  CALL(sample_reserve_buffers_abi, 0x69222);                    // 06921d
 L_069222:
   ICOUNT(8);
   EAX = 0; cpu.cf = 0; cpu.of = 0; cpu.zf = 1; cpu.sf = 0;      // 069222
@@ -2093,7 +2093,7 @@ L_069428:
   EDX = M32(g_sound_offsets + EAX * 4);                         // 06942b
   EAX = (uint32_t)EAX * 0x14;                                   // 069432
   EAX += g_sound_table;                                         // 069435
-  CALL(sample_load, 0x6943f);                                   // 06943a
+  CALL(sample_load_abi, 0x6943f);                               // 06943a
   { IRQ_POLL_AT(0x6943fu); goto L_069398; }                     // 06943f
 }
 
@@ -2166,7 +2166,7 @@ L_0694e7:
   EBX = M32(g_sound_offsets + ECX * 4);                         // 0694f8
   EAX += EDX;                                                   // 0694ff
   EDX = EBX;                                                    // 069501
-  CALL(sample_load, 0x69508);                                   // 069503
+  CALL(sample_load_abi, 0x69508);                               // 069503
 L_069508:
   ICOUNT(6);
   EDI = POP32();                                                // 069508
@@ -2415,8 +2415,8 @@ void guest_sound_entry_init(void) {
   RET();                                                        // 069786
 }
 
-/* sample_load @ 0x069788: (sample=EAX) loads one SOUNDS.DAT entry */
-void sample_load(void) {
+/* sample_load_abi @ 0x069788: loads one SOUNDS.DAT entry */
+void guest_sample_load(void) {
   FN_ENTER(0x69788u);
   ICOUNT(10);
   PUSH32(EBX);                                                  // 069788
@@ -2563,8 +2563,8 @@ L_069900:
   RET();                                                        // 069903
 }
 
-/* sound_play @ 0x069914: (sample=EAX, volume=EDX, priority=ECX, pitch=[esp+4]) picks a voice and plays */
-void sound_play(void) {
+/* sound_play_abi @ 0x069914: picks a voice and plays */
+void guest_sound_play(void) {
   FN_ENTER(0x69914u);
   ICOUNT(19);
   PUSH32(ESI);                                                  // 069914
@@ -2665,7 +2665,7 @@ L_0699f3:
   ICOUNT(4);
   EDX = EBP * 4;                                                // 069a04
   ECX = M32(ESI);                                               // 069a0b
-  if (ECX != M32(EDX + 0x915bc)) goto L_069a89;                 // 069a13
+  if (ECX != M32(g_voice_sound + EDX)) goto L_069a89;           // 069a13
   ICOUNT(2);
   if (M32(g_voice_channel + EDX) == 0xffffffffu) goto L_069a89;  // 069a20
   ICOUNT(4);
@@ -2695,7 +2695,7 @@ L_069a50:
   if ((int32_t)EAX >= 3) goto L_069a89;                         // 069a56
   ICOUNT(4);
   EBX = EAX * 4;                                                // 069a58
-  ECX = M32(EBX + 0x915bc);                                     // 069a5f
+  ECX = M32(g_voice_sound + EBX);                               // 069a5f
   if (ECX != M32(ESI)) { IRQ_POLL_AT(0x69a67u); goto L_069a4f; }  // 069a67
   ICOUNT(2);
   if (M32(g_voice_channel + EBX) == 0xffffffffu) { IRQ_POLL_AT(0x69a70u); goto L_069a4f; }  // 069a70
@@ -2717,7 +2717,7 @@ L_069a89:
   ICOUNT(4);
   EDX = EBP * 4;                                                // 069a9a
   EDI = M32(ESI);                                               // 069aa1
-  if (EDI != M32(EDX + 0x915bc)) goto L_069b20;                 // 069aa9
+  if (EDI != M32(g_voice_sound + EDX)) goto L_069b20;           // 069aa9
   ICOUNT(2);
   if (M32(g_voice_channel + EDX) == 0xffffffffu) goto L_069b20;  // 069ab6
   ICOUNT(4);
@@ -2744,7 +2744,7 @@ L_069ae5:
   if ((int32_t)EDX >= 3) goto L_069b20;                         // 069aeb
   ICOUNT(4);
   EBX = EDX * 4;                                                // 069aed
-  EAX = M32(EBX + 0x915bc);                                     // 069af4
+  EAX = M32(g_voice_sound + EBX);                               // 069af4
   if (EAX != M32(ESI)) { IRQ_POLL_AT(0x69afcu); goto L_069ae4; }  // 069afc
   ICOUNT(2);
   if (EDI == M32(g_voice_channel + EBX)) { IRQ_POLL_AT(0x69b04u); goto L_069ae4; }  // 069b04
@@ -2771,9 +2771,9 @@ L_069b42:
   EDX = S32(ESP + 0x10);                                        // 069b42
   M32(g_voice_priority + EBP * 4) = EDX;                        // 069b46
   EDX = M32(ESI);                                               // 069b4d
-  M32(EBP * 4 + 0x915bc) = EDX;                                 // 069b4f
+  M32(g_voice_sound + EBP * 4) = EDX;                           // 069b4f
   EDX = S32(ESP);                                               // 069b56
-  M32(EBP * 4 + 0x915f8) = EDX;                                 // 069b59
+  M32(g_voice_volume + EBP * 4) = EDX;                          // 069b59
   if ((M8(g_options) & 2) == 0) goto L_069b72;                  // 069b67
   ICOUNT(2);
   if (M8(g_sound_ready) != 0) goto L_069b80;                    // 069b70
@@ -2862,7 +2862,7 @@ L_069c05:
   op_idiv32(ECX, 0x69c25);                                      // 069c25
   EDI = M32(g_voice_start_tick + EBP * 4);                      // 069c27
   CL = 1;                                                       // 069c2e
-  M32(EBP * 4 + 0x915e0) = EAX;                                 // 069c30
+  M32(g_voice_duration + EBP * 4) = EAX;                        // 069c30
   EDX = EAX + EDI;                                              // 069c37
   S8(g_voice_fade_done + EBP) = CL;                             // 069c3a
   EAX = 0;                                                      // 069c40
@@ -2870,7 +2870,7 @@ L_069c05:
   EDX = S32(ESP + 4);                                           // 069c49
   M32(g_voice_volume_target + EBP * 4) = EAX;                   // 069c4d
   M32(g_voice_fade_delay + EBP * 4) = EAX;                      // 069c54
-  M32(EBP * 4 + 0x915c8) = EDX;                                 // 069c5b
+  M32(g_voice_pan + EBP * 4) = EDX;                             // 069c5b
   EDX = S32(ESP + 8);                                           // 069c62
   M32(g_voice_pan_source + EBP * 4) = EAX;                      // 069c66
   AL = S8(ESP + 4);                                             // 069c6d
@@ -2914,7 +2914,7 @@ L_069cbe:
   EAX = EBP;                                                    // 069ce7
   CALL(voice_set_pan_abi, 0x69cee);                             // 069ce9
   EAX = S32(ESP + 0x28);                                        // 069cee
-  M32(EBP * 4 + 0x91610) = EAX;                                 // 069cf2
+  M32(g_voice_pitch + EBP * 4) = EAX;                           // 069cf2
   EAX = M32(0x84842);                                           // 069cf9
   EAX = (int32_t)EAX >> 16;                                     // 069cfe
   if ((AH & 1) == 0) goto L_069d20;                             // 069d04

@@ -7,7 +7,7 @@ for t in "$@"; do
     tmp=$(mktemp -d)
     cp -r "${GAME:?set GAME to a game folder}/." "$tmp"
     out=$(OMF_HEADLESS=1 OMF_RUN_MS=60000 OMF_SELFTEST="$t" "$omf" --dir "$tmp" 2>&1)
-    echo "$out" | grep -E '^selftest|^  run' | head -12
+    echo "$out" | grep -E '^selftest|^  run|^  cost' | head -12
     echo "$out" | grep -q '^selftest.*: MATCH' || { fail=1; echo "$out" | grep -q '^selftest' || echo "selftest $t: did not run"; }
     rm -rf "$tmp"
 done

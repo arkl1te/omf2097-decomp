@@ -118,6 +118,180 @@ void palette_set_level(gptr screen, uint32_t level_arg) {
     palette_set_all(screen, screen + SCREEN_PALETTE_SHOWN);
 }
 
+/* The working palette (screen + SCREEN_PALETTE_WORK) starts each frame as a copy of the reference
+   palette; the effects below change it and widen the range of entries to upload. */
+static void palette_work_begin(gptr screen) {
+    if (U16(screen + SCREEN_STATE) & 8) return;
+    gmemcpy(screen + SCREEN_PALETTE_WORK, screen + SCREEN_PALETTE, 0x300);
+    U8(screen + SCREEN_STATE) |= 8;
+}
+static void palette_work_touch(gptr screen, int32_t first, int32_t count) {
+    int32_t old = U8(screen + SCREEN_WORK_FIRST);
+    if (first < old) {
+        U8(screen + SCREEN_WORK_COUNT) = (uint8_t)(old + U8(screen + SCREEN_WORK_COUNT) - first);
+        U8(screen + SCREEN_WORK_FIRST) = (uint8_t)first;
+    }
+    old = U8(screen + SCREEN_WORK_FIRST);
+    if (first + count > old + U8(screen + SCREEN_WORK_COUNT)) U8(screen + SCREEN_WORK_COUNT) = (uint8_t)(first + count - old);
+}
+
+#define TINT_INDEX I32(0x9101C)         /* scratch variables of palette_tint, in guest memory */
+#define TINT_RGB 0x91024u
+#define TINT_PEAK U32(0x91030)
+#define TINT_KEEP I32(0x91038)
+
+/* Tint `count` working colours from `first` with (r, g, b), 0..63 each. Mode 0 mixes them at
+   `level`/64; other modes add the difference from the reference colour, weighted by the
+   brightest component of the working one. Nothing happens in the demo and in some menus. */
+void palette_tint(gptr screen, uint32_t r, uint32_t g, uint32_t b, int32_t level, uint32_t first_arg, uint32_t count_arg,
+                  uint32_t mode) {
+    gptr p1 = U32(g_player1), p2 = U32(g_player2), buttons = U32(g_buttons);
+    uint8_t first = (uint8_t)first_arg, count = (uint8_t)count_arg;
+    ICOUNT(100);
+    if (p1 && (U8(p1 + 0x93D) & 8)) return;
+    if (p2 && (U8(p2 + 0x93D) & 8)) return;
+    if (buttons && (U8(buttons + 0x120) & 2)) return;
+    if (!(uint8_t)mode) {
+        level = level < 0 ? 0 : level > 64 ? 64 : level;
+        TINT_KEEP = 64 - level;
+    }
+    if (TINT_KEEP < 0) TINT_KEEP = 0;
+    palette_work_begin(screen);
+    palette_work_touch(screen, first, count);
+    const uint32_t tint[3] = {r, g, b};
+    ICOUNT(count * ((uint8_t)mode ? 95 : 65));
+    for (TINT_INDEX = first; TINT_INDEX < first + count; TINT_INDEX++) {
+        gptr work = screen + SCREEN_PALETTE_WORK + 3 * U32(0x9101C), ref = screen + SCREEN_PALETTE + 3 * U32(0x9101C);
+        if ((uint8_t)mode) {
+            uint8_t peak = U8(work);
+            if (U8(work + 1) > peak) peak = U8(work + 1);
+            if (U8(work + 2) > peak) peak = U8(work + 2);
+            TINT_PEAK = peak;
+        }
+        for (uint32_t c = 0; c < 3; c++) {
+            int32_t v;
+            if (!(uint8_t)mode) v = (int32_t)((tint[c] * (uint32_t)level >> 6) + (U8(work + c) * U32(0x91038) >> 6));
+            else v = U8(work + c) + ((int32_t)((uint32_t)((int32_t)((tint[c] - U8(ref + c)) * (uint32_t)level) >> 6) * TINT_PEAK) >> 6);
+            I32(TINT_RGB + 4 * c) = clamp63(v);
+        }
+        for (uint32_t c = 0; c < 3; c++) U8(work + c) = U8(TINT_RGB + 4 * c);
+    }
+}
+
+/* Fade shades of a palette ramp towards the palette at M32(0x8B94C), `level`/63 of the way:
+   colour k (1..g_mix_ceiling) of that palette is what the g_mix_volume entries from
+   g_mix_floor turn into in the k-th group of working colours after them. */
+void palette_fade_shades(gptr screen, uint32_t level_arg) {
+    int16_t level = (int16_t)level_arg;
+    gptr target = U32(0x8B94C), base = screen + SCREEN_PALETTE + 3u * U8(g_mix_floor);
+    int32_t shades = U8(g_mix_volume), first = U8(g_mix_floor) + shades;
+    gptr dst = screen + SCREEN_PALETTE_WORK + 3 * (uint32_t)first;
+    ICOUNT(80 + U8(g_mix_ceiling) * (18 + shades * 75));
+    palette_work_begin(screen);
+    palette_work_touch(screen, first, (int16_t)(U8(g_mix_ceiling) * shades));
+    for (int32_t k = 1; k <= U8(g_mix_ceiling); k++) {
+        target += 3;
+        for (int32_t i = 0; i < shades; i++, dst += 3)
+            for (uint32_t c = 0; c < 3; c++) {
+                int32_t from = U8(base + 3 * (uint32_t)i + c);
+                U8(dst + c) = (uint8_t)clamp63((int16_t)(from + (int16_t)((U8(target + c) - from) * level / 63)));
+            }
+    }
+}
+
+#define PALETTE_LAST 0x9103Cu           /* 256 x RGB: the working palette uploaded last */
+enum { WORK_ACTIVE = 8, WORK_RESET = 0x20 };    /* bits of SCREEN_STATE */
+
+static bool same_color(gptr a, gptr b) { return U8(a) == U8(b) && U8(a + 1) == U8(b + 1) && U8(a + 2) == U8(b + 2); }
+
+/* Upload the working palette's entries that differ from the reference palette, now or in the
+   last frame (after waiting for the vertical retrace, for at most 2 ticks, if that option is on).
+   Nothing happens in the demo and in some menus. The next frame starts from the reference. */
+void palette_present(gptr screen) {
+    gptr work = screen + SCREEN_PALETTE_WORK, ref = screen + SCREEN_PALETTE;
+    uint8_t state = U8(screen + SCREEN_STATE);
+    ICOUNT(40);
+    if (U8(screen + 0x12) > 63) U8(screen + 0x12) = 63;
+    bool off = (U8(U32(g_buttons) + 0x120) & 2) || (U8(U32(g_player1) + 0x93D) & 8) || (U8(U32(g_player2) + 0x93D) & 8);
+    if (!off && (state & WORK_ACTIVE)) {
+        ICOUNT(11);
+        if (state & WORK_RESET) {
+            U8(screen + SCREEN_STATE) = state & (uint8_t)~WORK_RESET;
+            gmemcpy(work, ref, 0x300);
+        } else {
+            if (U8(g_video_options) & 8) {
+                U16(g_retrace_wait_start) = U16(g_timer_ticks);
+                while (!(io_in8(0x3DA) & 8) && U16(g_timer_ticks) - U16(g_retrace_wait_start) <= 2) IRQ_POLL_AT(0x5F18Cu);
+            }
+            bool in_sequence = false;           /* the DAC moves on to the next entry by itself */
+            for (uint32_t i = 0; i < 256; i++) {
+                ICOUNT(25);
+                if (same_color(work + 3 * i, ref + 3 * i) && same_color(PALETTE_LAST + 3 * i, ref + 3 * i)) {
+                    in_sequence = false;
+                    continue;
+                }
+                if (!in_sequence) io_out8(0x3C8, (uint8_t)i);
+                in_sequence = true;
+                for (uint32_t c = 0; c < 3; c++) io_out8(0x3C9, U8(work + 3 * i + c));
+            }
+        }
+        gmemcpy(PALETTE_LAST, work, 0x300);
+    }
+    U8(screen + SCREEN_WORK_COUNT) = 0;
+    U8(screen + SCREEN_STATE) = (U8(screen + SCREEN_STATE) | 4) & (uint8_t)~WORK_ACTIVE;
+    U8(screen + SCREEN_WORK_FIRST) = 0xFF;
+}
+
+/* Make palette entry `color` pulse towards black and back every 1.28 s; 0 restarts the cycle. */
+void palette_pulse(gptr screen, uint32_t color) {
+    uint32_t ticks = (uint32_t)get_ticks();
+    ICOUNT(30);
+    if (!(uint8_t)color) {
+        U32(0x9133C) = ticks;
+        return;
+    }
+    int32_t phase = (int32_t)((ticks - U32(0x9133C)) & 0x7F);
+    if (phase >= 64) phase = 127 - phase;
+    palette_tint(screen, 0, 0, 0, phase >> 1, (uint8_t)color, 1, 0);
+}
+
+/* The bar that shows the progress (0..190) of loading an arena, 8 rows directly in video memory
+   with a bright top and left and a dark bottom and right edge; only what has been added since the
+   last call is drawn. The music fades out along with it until progress 140. */
+void progress_bar_update(gptr screen) {
+    enum { PROGRESS = 0x84960, SHOWN = 0x91348, EDGE = 0x91340, ROW = 0x91344, WIDTH = 0x9134A, INDEX = 0x9134C,
+           ROWS = 8, FULL = 190, LIGHT = 0xDF, FILL = 0xCF, DARK = 0xCC };
+    ICOUNT(60);
+    if (!(U8(screen + SCREEN_STATE) & 1)) {
+        U16(SHOWN) = 0;
+        return;
+    }
+    int32_t progress = U16(PROGRESS);
+    if (progress < I16(SHOWN)) U16(SHOWN) = 0;
+    int32_t shown = I16(SHOWN);
+    if (progress != shown) {
+        U32(EDGE) = U32(screen + SCREEN_PIXELS2) + 100 * 320 + 60;
+        U16(WIDTH) = (uint16_t)((progress - shown) * 200 / FULL + 1);
+        U32(ROW) = U32(EDGE) + (uint32_t)(shown * 200 / FULL);
+        for (uint32_t i = 0; i < ROWS; i++, U32(ROW) += 320, U32(EDGE) += 320) {
+            int32_t width = I16(WIDTH);
+            ICOUNT(30 + width / 2);
+            U16(INDEX) = (uint16_t)i;
+            gmemset(U32(ROW), i == 0 ? LIGHT : i == ROWS - 1 ? DARK : FILL, (uint32_t)width + 1);
+            if (i == ROWS - 1) continue;
+            U8(U32(ROW) + (uint32_t)width) = DARK;
+            U8(U32(EDGE)) = LIGHT;
+        }
+        U16(INDEX) = ROWS;
+        U16(SHOWN) = U16(PROGRESS);
+    }
+    int32_t left = FULL - U16(PROGRESS) - 50;
+    if (left > 0) {
+        int32_t level = (U8(g_music_volume_setting) * left << 6) / 140 / 10;
+        if (U32(g_buttons)) sound_set_level(U32(g_buttons), (int16_t)level);
+    }
+}
+
 /* Fade the palette to black in steps of 6. */
 void palette_fade_out(gptr screen) {
     int32_t level = 0x40;
@@ -238,7 +412,7 @@ void dirty_mark_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
 
 /* Show the frame: palette changes, the timed message box if one is up, then every dirty cell. */
 void frame_present(void) {
-    call_guest(palette_present, g_screen, EDX, EBX, ECX);
+    palette_present(g_screen);
     if (U32(g_message_duration)) {
         uint32_t ends = U32(g_message_duration) + U32(g_message_start);
         if (ends < (uint32_t)get_ticks() || (uint32_t)get_ticks() < U32(g_message_start)) U32(g_message_duration) = 0;
@@ -309,17 +483,20 @@ void remap_bytes(gptr buf, uint32_t unused, uint32_t count) {
 
 /* Colour tables at g_blend_table: a 256-entry map, followed by 256 x 256 blends. */
 void colors_map(gptr buf, int32_t count) {
+    ICOUNT(17 + 8 * count);
     for (int16_t i = 0; i < count; i++) U8(buf + i) = U8(g_blend_table + U8(buf + i));
 }
 
 /* dst[i] = blend of dst[i] with src[i] (the table row is one off, as in the original). */
 void colors_blend(gptr dst, gptr src, int32_t count) {
+    ICOUNT(16 + 14 * count);
     for (int16_t i = 0; i < count; i++)
         U8(dst + i) = U8(g_blend_table + ((uint32_t)U8(src + i) << 8) + U8(dst + i));
 }
 
 /* The same with src read backwards (a mirrored sprite). */
 void colors_blend_reversed(gptr dst, gptr src, int32_t count) {
+    ICOUNT(13 + 11 * count);
     for (int32_t i = 0; i < count; i++)
         U8(dst + i) = U8(g_blend_table + 0x100 + ((uint32_t)U8(src + count - 1 - i) << 8) + U8(dst + i));
 }
@@ -345,6 +522,7 @@ void copy_dithered(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
 /* remap_bytes, dithered by `level` like copy_dithered. Leaves the dither position (low word)
    and the count in g_dither_pos / g_dither_count. */
 void remap_dithered(gptr buf, uint32_t count, uint32_t level_arg) {
+    ICOUNT(23 + (level_arg % 256 == 0xFF ? 9 : 14) * count);
     uint8_t level = (uint8_t)level_arg;
     gptr table = U32(g_remap_table);
     uint32_t k = 0, pattern = buf;
@@ -360,6 +538,7 @@ void remap_dithered(gptr buf, uint32_t count, uint32_t level_arg) {
 
 /* copy_dithered with src read backwards. */
 void copy_dithered_reversed(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
+    ICOUNT(17 + (level_arg % 256 == 0xFF ? 8 : 15) * count);
     uint8_t level = (uint8_t)level_arg;
     uint32_t pattern = dst;
     for (uint32_t k = 0; k < count; k++, pattern += 0x6B)
@@ -375,6 +554,7 @@ static uint8_t shade(uint8_t c, uint8_t under) {
 
 /* Draw `count` shadow pixels from src over dst, dithered by `level`. */
 void shade_dithered(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
+    ICOUNT(14 + (level_arg % 256 == 0xFF ? 34 : 24) * count);
     uint8_t level = (uint8_t)level_arg;
     uint32_t pattern = dst;
     for (uint32_t k = 0; k < count; k++, pattern += 0x6B)
@@ -383,6 +563,7 @@ void shade_dithered(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
 
 /* The same with src read backwards. */
 void shade_dithered_reversed(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
+    ICOUNT(17 + (level_arg % 256 == 0xFF ? 34 : 24) * count);
     uint8_t level = (uint8_t)level_arg;
     uint32_t pattern = dst;
     for (uint32_t k = 0; k < count; k++, pattern += 0x6B)

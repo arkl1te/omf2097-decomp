@@ -518,7 +518,7 @@ L_038638:
   if (EAX != EBX) goto L_03865d;                                // 038651
   ICOUNT(2);
   CALL(f_06a89f, 0x38658);                                      // 038653
-  CALL(f_02e5c4, 0x3865d);                                      // 038658
+  CALL(net_end_frame_abi, 0x3865d);                             // 038658
 L_03865d:
   ICOUNT(4);
   EBX++;                                                        // 03865d
@@ -632,7 +632,7 @@ L_038777:
   if (EAX != EBX) { IRQ_POLL_AT(0x38785u); goto L_038771; }     // 038785
   ICOUNT(3);
   CALL(f_06a89f, 0x3878c);                                      // 038787
-  CALL(f_02e5c4, 0x38791);                                      // 03878c
+  CALL(net_end_frame_abi, 0x38791);                             // 03878c
   { IRQ_POLL_AT(0x38791u); goto L_038771; }                     // 038791
 L_038793:
   ICOUNT(2);
@@ -1614,7 +1614,7 @@ L_039404:
   CALL(event_send_abi, 0x39447);                                // 039442
 L_039447:
   ICOUNT(3);
-  CALL(f_02f094, 0x3944c);                                      // 039447
+  CALL(net_flush_frames_abi, 0x3944c);                          // 039447
   if (M8(g_melee_extra) != 0) goto L_03945c;                    // 039453
   ICOUNT(1);
   M8(g_options) &= 0xdf;                                        // 039455

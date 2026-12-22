@@ -36,7 +36,7 @@ void delay_ticks(int32_t n) {
             if (U32(g_player1)) call_guest(f_0514f0, U32(g_player1), 0, 0, 0);
             if (U32(g_player2)) call_guest(f_0514f0, U32(g_player2), 0, 0, 0);
         }
-        call_guest(sound_update, 0, 0, 0, 0);
+        sound_update();
         if (U8(g_net_mode)) call_guest(f_06a89f, 0, 0, 0, 0);
         IRQ_POLL_AT(0x55C80u);
     } while ((uint32_t)get_ticks() >= start);

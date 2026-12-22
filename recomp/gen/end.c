@@ -32,7 +32,7 @@ void f_02f4e0(void) {
   CALL(f_021930, 0x2f53f);                                      // 02f53a
   EAX = M32(g_anim_table);                                      // 02f53f
   EDX = 0;                                                      // 02f544
-  CALL(f_05d0a0, 0x2f54b);                                      // 02f546
+  CALL(draw_list_draw_abi, 0x2f54b);                            // 02f546
   { uint8_t a = M8(g_screen_busy), b = 0xfe; uint8_t r = (uint8_t)(a & b); cpu.cf = 0; cpu.of = 0; cpu.zf = (r == 0); cpu.sf = (r >> 7) & 1; M8(g_screen_busy) = r; }  // 02f54b
   EDX = POP32();                                                // 02f552
   EBX = POP32();                                                // 02f553
@@ -290,7 +290,7 @@ L_02f882:
   PUSH32(0xcf);                                                 // 02f8b0
   EDX = 0xa0;                                                   // 02f8b5
   EAX = M32(g_font);                                            // 02f8ba
-  CALL(f_035258, 0x2f8c4);                                      // 02f8bf
+  CALL(text_wrapped_height_abi, 0x2f8c4);                       // 02f8bf
   EDX = (int16_t)AX;                                            // 02f8c4
   EAX = EDX;                                                    // 02f8c7
   EDX = (int32_t)EDX >> 31;                                     // 02f8c9
@@ -321,7 +321,7 @@ L_02f8f6:
   PUSH32(0xf8);                                                 // 02f907
   EBX = (int16_t)DX;                                            // 02f90c
   EDX = 0xa0;                                                   // 02f90f
-  CALL(f_034f24, 0x2f919);                                      // 02f914
+  CALL(text_draw_wrapped_abi, 0x2f919);                         // 02f914
   EAX = M32(g_anim_table);                                      // 02f919
   ECX = S32(ESP + 0x130);                                       // 02f91e
   CALL(frame_present_abi, 0x2f92a);                             // 02f925

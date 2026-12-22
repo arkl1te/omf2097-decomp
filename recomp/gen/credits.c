@@ -434,7 +434,7 @@ void f_02f1c0(void) {
   ICOUNT(5);
   EAX = M32(g_anim_table);                                      // 02f1d8
   EDX = 0;                                                      // 02f1dd
-  CALL(f_05d0a0, 0x2f1e4);                                      // 02f1df
+  CALL(draw_list_draw_abi, 0x2f1e4);                            // 02f1df
   EAX = M32(g_anim_table);                                      // 02f1e4
   CALL(frame_present_abi, 0x2f1ee);                             // 02f1e9
 L_02f1ee:
