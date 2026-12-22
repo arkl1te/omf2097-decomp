@@ -295,6 +295,12 @@ static const struct sample *find_sample(uint32_t key) {
     return NULL;
 }
 
+void masi_stats(int *sample_count, int *song_count) {
+    *sample_count = nsamples;
+    *song_count = 0;
+    for (int i = 0; i < MAX_SONGS; i++) *song_count += songs[i] != NULL;
+}
+
 static uint64_t rate_step(uint32_t hz) { return ((uint64_t)hz << 32) / RATE; }
 
 static void play_sample(void) {
@@ -330,6 +336,7 @@ static void play_sample(void) {
 }
 
 void masi_hle_call(uint8_t fn) {
+    if (SELFTEST) { selftest_masi(fn); return; }
     if (lock) SDL_LockMutex(lock);
     uint16_t a1 = RD16(B + 2), a2 = RD16(B + 4);
     switch (fn) {

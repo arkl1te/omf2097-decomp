@@ -11,6 +11,7 @@
 
 /* Colour at (x, y), or 0xFF outside the screen. */
 uint8_t screen_get_pixel(gptr screen, uint32_t x, uint32_t y) {
+    ICOUNT(17);
     if (x >= (uint32_t)(int32_t)I16(screen + SCREEN_WIDTH) || y >= (uint32_t)(int32_t)I16(screen + SCREEN_HEIGHT))
         return 0xFF;
     return U8(PIXELS(screen) + x + y * SCREEN_PITCH);
@@ -36,11 +37,23 @@ void screen_remap_rect(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint3
     }
 }
 
+/* Fill `count` pixels of a row from `dst`. The address may lie before the back buffer (positions
+   left of the screen). Counts that wrapped below zero, with which the original overwrote all of
+   memory, fill nothing. */
+static void fill_row(gptr dst, uint32_t color, uint32_t count) {
+    if (count <= 0x10000) gmemset(dst, color, count);
+}
+
 /* Fill [x0, x1) x [y0, y1). */
 void screen_fill_rect(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t color) {
+    ICOUNT(15);
     if (y0 >= y1) return;
-    for (uint32_t row = y0 * SCREEN_PITCH; row < y1 * SCREEN_PITCH; row += SCREEN_PITCH)
-        memset(mem + PIXELS(screen) + x0 + row, (uint8_t)color, x1 - x0);
+    uint32_t row = y0 * SCREEN_PITCH;
+    do {
+        ICOUNT(95 + (x1 - x0) / 2);
+        fill_row(PIXELS(screen) + x0 + row, color, x1 - x0);
+        row += SCREEN_PITCH;
+    } while (row < y1 * SCREEN_PITCH);
 }
 
 /* A vertical (x0 == x1: y0..y1, end excluded) or horizontal (y0 == y1: x0..x1, end included)
@@ -56,12 +69,13 @@ void screen_line(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1
     }
     if (y0 == y1) {
         if (x0 > x1) { uint32_t t = x0; x0 = x1; x1 = t; }
-        ICOUNT(55 + (x1 - x0) / 2);
-        memset(mem + PIXELS(screen) + x0 + y0 * SCREEN_PITCH, (uint8_t)color, x1 - x0 + 1);
+        ICOUNT(175 + (int32_t)(x1 - x0) / 2);
+        fill_row(PIXELS(screen) + x0 + y0 * SCREEN_PITCH, color, x1 - x0 + 1);
     }
 }
 
 void screen_rect(gptr screen, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t color) {
+    ICOUNT(45);
     screen_line(screen, x0, y0, x1, y0, color);
     screen_line(screen, x0, y1, x1, y1, color);
     screen_line(screen, x0, y0, x0, y1, color);
@@ -78,6 +92,7 @@ void set_palette_range(gptr screen, uint32_t first_arg, uint32_t count_arg, gptr
         while (!(io_in8(0x3DA) & 8) && (int32_t)U16(g_timer_ticks) - (int32_t)U16(g_retrace_wait_start) <= 2) {}
     }
     if ((uint32_t)first + count > 256) count = (uint8_t)(count - (uint8_t)(count + first));
+    ICOUNT(26 + 13 * count);              /* not the wait: that takes real time */
     io_out8(0x3C8, first);
     for (int32_t i = 0; i < count; i++) {
         io_out8(0x3C9, U8(rgb++));
@@ -90,12 +105,14 @@ static int32_t clamp63(int32_t v) { return v < 0 ? 0 : v > 63 ? 63 : v; }
 
 /* Show palette entries [first, first + count) at `level`/63 of their brightness. */
 void palette_set_brightness(gptr screen, uint32_t level_arg, uint32_t first_arg, uint32_t count_arg) {
+    ICOUNT(240);
     uint8_t first = (uint8_t)first_arg, count = (uint8_t)count_arg;
     int8_t level = (int8_t)level_arg;
     gmemcpy(screen + SCREEN_PALETTE_SHOWN, screen + SCREEN_PALETTE, 0x300);
     if (level > 63) level = 63;
     if (level != 63)
         for (uint32_t i = first; i < (uint32_t)first + count; i++) {
+            ICOUNT(58);
             gptr src = screen + SCREEN_PALETTE + 3 * i, dst = screen + SCREEN_PALETTE_SHOWN + 3 * i;
             for (int c = 0; c < 3; c++) U8(dst + c) = (uint8_t)clamp63((int32_t)(U8(src + c) * level) / 63);
         }
@@ -186,7 +203,7 @@ void palette_fade_shades(gptr screen, uint32_t level_arg) {
     gptr target = U32(0x8B94C), base = screen + SCREEN_PALETTE + 3u * U8(g_mix_floor);
     int32_t shades = U8(g_mix_volume), first = U8(g_mix_floor) + shades;
     gptr dst = screen + SCREEN_PALETTE_WORK + 3 * (uint32_t)first;
-    ICOUNT(80 + U8(g_mix_ceiling) * (18 + shades * 75));
+    ICOUNT(80 + U8(g_mix_ceiling) * (18 + shades * 92));
     palette_work_begin(screen);
     palette_work_touch(screen, first, (int16_t)(U8(g_mix_ceiling) * shades));
     for (int32_t k = 1; k <= U8(g_mix_ceiling); k++) {
@@ -261,7 +278,7 @@ void palette_pulse(gptr screen, uint32_t color) {
 void progress_bar_update(gptr screen) {
     enum { PROGRESS = 0x84960, SHOWN = 0x91348, EDGE = 0x91340, ROW = 0x91344, WIDTH = 0x9134A, INDEX = 0x9134C,
            ROWS = 8, FULL = 190, LIGHT = 0xDF, FILL = 0xCF, DARK = 0xCC };
-    ICOUNT(60);
+    ICOUNT(18);
     if (!(U8(screen + SCREEN_STATE) & 1)) {
         U16(SHOWN) = 0;
         return;
@@ -270,12 +287,13 @@ void progress_bar_update(gptr screen) {
     if (progress < I16(SHOWN)) U16(SHOWN) = 0;
     int32_t shown = I16(SHOWN);
     if (progress != shown) {
+        ICOUNT(38);
         U32(EDGE) = U32(screen + SCREEN_PIXELS2) + 100 * 320 + 60;
         U16(WIDTH) = (uint16_t)((progress - shown) * 200 / FULL + 1);
         U32(ROW) = U32(EDGE) + (uint32_t)(shown * 200 / FULL);
         for (uint32_t i = 0; i < ROWS; i++, U32(ROW) += 320, U32(EDGE) += 320) {
             int32_t width = I16(WIDTH);
-            ICOUNT(30 + width / 2);
+            ICOUNT(60 + width / 2);
             U16(INDEX) = (uint16_t)i;
             gmemset(U32(ROW), i == 0 ? LIGHT : i == ROWS - 1 ? DARK : FILL, (uint32_t)width + 1);
             if (i == ROWS - 1) continue;
@@ -287,6 +305,7 @@ void progress_bar_update(gptr screen) {
     }
     int32_t left = FULL - U16(PROGRESS) - 50;
     if (left > 0) {
+        ICOUNT(22);
         int32_t level = (U8(g_music_volume_setting) * left << 6) / 140 / 10;
         if (U32(g_buttons)) sound_set_level(U32(g_buttons), (int16_t)level);
     }
@@ -294,6 +313,7 @@ void progress_bar_update(gptr screen) {
 
 /* Fade the palette to black in steps of 6. */
 void palette_fade_out(gptr screen) {
+    ICOUNT(78);
     int32_t level = 0x40;
     do {
         palette_set_level(screen, (uint32_t)(int8_t)level);
@@ -323,22 +343,25 @@ void screen_copy_rect(gptr screen, int32_t x0, int32_t y0, int32_t x1, int32_t y
 
 /* Full-frame (320 x 200) copies between the screen and an object's saved frame (at +0x14). */
 void frame_restore(gptr obj) {
+    ICOUNT(U32(obj + 0x14) ? 16021 : 12);
     if (U32(obj + 0x14)) gmemcpy(U32(g_frame_buffer), U32(obj + 0x14), 64000);
 }
 
 void frame_save(gptr obj) {
+    ICOUNT(U32(obj + 0x14) ? 16021 : 12);
     if (U32(obj + 0x14)) gmemcpy(U32(obj + 0x14), U32(g_frame_buffer), 64000);
 }
 
 /* Wait for the vertical retrace to begin (for at most two timer ticks). */
 void wait_retrace(void) {
+    ICOUNT(5);
     U16(g_retrace_wait_start) = U16(g_timer_ticks);
     while (!(io_in8(0x3DA) & 8) && (int32_t)U16(g_timer_ticks) - (int32_t)U16(g_retrace_wait_start) <= 2) {}
 }
 
 /* Program all 256 palette entries after waiting for the retrace (at most two timer ticks). */
 void palette_set_all(gptr screen, gptr rgb) {
-    ICOUNT(4630);
+    ICOUNT(4630);         /* not the wait: that takes real time */
     (void)screen;
     U16(g_retrace_wait_start) = U16(g_timer_ticks);
     while (!(io_in8(0x3DA) & 8) && (int32_t)U16(g_timer_ticks) - (int32_t)U16(g_retrace_wait_start) <= 2) {}
@@ -348,6 +371,7 @@ void palette_set_all(gptr screen, gptr rgb) {
 
 /* Fade the palette in from black in steps of 6. */
 void palette_fade_in(gptr screen) {
+    ICOUNT(78);
     for (int32_t level = 0; level < 64; level += 6) palette_set_level(screen, (uint32_t)(int8_t)level);
     palette_set_level(screen, 0x40);
 }
@@ -355,6 +379,7 @@ void palette_fade_in(gptr screen) {
 /* A raised box: the area darkened through remap table 0, light top and left edges, dark bottom
    and right edges (colours from the screen object). */
 void draw_bevel_box(int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_arg) {
+    ICOUNT(67);
     int32_t x0 = (int16_t)x0_arg, y0 = (int16_t)y0_arg, x1 = (int16_t)x1_arg, y1 = (int16_t)y1_arg;
     gptr s = g_screen;
     screen_remap_rect(s, (uint32_t)x0, (uint32_t)y0, (uint32_t)(x1 + 1), (uint32_t)(y1 + 1), 0);
@@ -366,10 +391,12 @@ void draw_bevel_box(int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_a
 
 /* The palette entry in [first, last) closest to (r, g, b) (sum of absolute differences), or 0. */
 uint32_t palette_find_nearest(gptr screen, uint32_t first, uint32_t last, int32_t r_arg, int32_t g_arg, int32_t b_arg) {
+    ICOUNT(21);
     int32_t r = (int16_t)r_arg, g = (int16_t)g_arg, b = (int16_t)b_arg;
     int16_t best_distance = 1000;
     uint32_t best = 0;
     for (uint32_t i = first; (int16_t)i < (int16_t)last; i++) {
+        ICOUNT(46);
         gptr p = screen + SCREEN_PALETTE + 3 * (uint32_t)(int16_t)i;
         int32_t d = abs(r - U8(p)) + abs(g - U8(p + 1)) + abs(b - U8(p + 2));
         if (d < best_distance) {
@@ -398,13 +425,14 @@ void dirty_mark(int32_t y1, int32_t x1, int32_t y0, int32_t x0) {
     if (y1 > 200) y1 = 200;
     uint8_t first = (uint8_t)(x0 >> 5), end = (uint8_t)((x1 >> 5) + 1);
     ICOUNT(35);
-    if (y1 > y0) ICOUNT((y1 - y0) * (8 + 9 * (end - first)));
+    if (y1 > y0) ICOUNT((y1 - y0) * (end > first ? 8 + 9 * (end - first) : 12));
     for (uint32_t row = (uint32_t)y0 * 10; row < (uint32_t)y1 * 10; row += 10)
         for (uint32_t c = first; c < end; c++) U8(g_dirty_cells + row + c) = 2;
 }
 
 /* The same with the corners in any order. */
 void dirty_mark_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
+    ICOUNT(12);
     if (x0 > x1) { int32_t t = x0; x0 = x1; x1 = t; }
     if (y0 > y1) { int32_t t = y0; y0 = y1; y1 = t; }
     dirty_mark(y1, x1, y0, x0);
@@ -429,12 +457,14 @@ void frame_present(void) {
 
 /* Mark the whole screen and show it. */
 void screen_present_all(void) {
+    ICOUNT(14);
     dirty_mark_rect(0, 0, 0x140, 0xC8);
     frame_present();
 }
 
 /* Grey level of each palette entry (average of R, G and B), kept at screen + SCREEN_LUMINANCE. */
 void palette_build_luminance(gptr screen) {
+    ICOUNT(4369);
     for (int16_t i = 0; i < 0x100; i++) {
         gptr p = screen + SCREEN_PALETTE + 3 * (uint32_t)i;
         U8(screen + SCREEN_LUMINANCE + (uint32_t)i) = (uint8_t)(((int32_t)U8(p) + U8(p + 1) + U8(p + 2)) / 3);
@@ -453,6 +483,7 @@ void draw_text_shadowed(gptr text, int32_t x_arg, int32_t y_arg, uint32_t unused
 
 /* Reset a menu-item block: no selection, items cleared. */
 gptr menu_items_reset(gptr m) {
+    ICOUNT(151);
     U16(m) = 0xFFFF;
     memset(mem + m + 4, 0, 0xA0);
     return m;
@@ -460,6 +491,7 @@ gptr menu_items_reset(gptr m) {
 
 /* Free the back buffer unless it is the second buffer itself. */
 void screen_free_pixels(gptr screen) {
+    ICOUNT(14);
     gptr p = U32(screen + SCREEN_PIXELS);
     if (p && p != U32(screen + SCREEN_PIXELS2)) call_guest(w_free, p, 0, 0, 0);
     U32(screen + SCREEN_PIXELS) = 0;
@@ -467,11 +499,15 @@ void screen_free_pixels(gptr screen) {
 
 /* Mark no screen cell as changed. */
 void dirty_cells_clear(void) {
+    ICOUNT(530);
     memset(mem + g_dirty_cells, 0, 0x7D1);
 }
 
 /* Walks the palette without doing anything (the body was compiled out). */
-gptr palette_noop(gptr screen) { return screen; }
+gptr palette_noop(gptr screen) {
+    ICOUNT(1807);          /* it counts to 256 */
+    return screen;
+}
 
 /* Replace each byte by its entry in the colour table g_remap_table. */
 void remap_bytes(gptr buf, uint32_t unused, uint32_t count) {
@@ -514,7 +550,7 @@ gptr screen_release(gptr screen) {
 void copy_dithered(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
     uint8_t level = (uint8_t)level_arg;
     uint32_t pattern = dst;
-    ICOUNT(12 + (level == 0xFF ? 8 : 15) * count);
+    ICOUNT(12 + (level == 0xFF ? 8 : 15) * count + (level == 0xFF ? 0 : 2 * count * level / 256));
     for (uint32_t k = 0; k < count; k++, pattern += 0x6B)
         if (level == 0xFF || (pattern & 0xFF) <= level) U8(dst + k) = U8(src + k);
 }
@@ -538,8 +574,8 @@ void remap_dithered(gptr buf, uint32_t count, uint32_t level_arg) {
 
 /* copy_dithered with src read backwards. */
 void copy_dithered_reversed(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
-    ICOUNT(17 + (level_arg % 256 == 0xFF ? 8 : 15) * count);
     uint8_t level = (uint8_t)level_arg;
+    ICOUNT(17 + (level == 0xFF ? 7 * count : 15 * count + 2 * count * level / 256));
     uint32_t pattern = dst;
     for (uint32_t k = 0; k < count; k++, pattern += 0x6B)
         if (level == 0xFF || (pattern & 0xFF) <= level) U8(dst + k) = U8(src + count - 1 - k);
@@ -554,25 +590,32 @@ static uint8_t shade(uint8_t c, uint8_t under) {
 
 /* Draw `count` shadow pixels from src over dst, dithered by `level`. */
 void shade_dithered(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
-    ICOUNT(14 + (level_arg % 256 == 0xFF ? 34 : 24) * count);
     uint8_t level = (uint8_t)level_arg;
-    uint32_t pattern = dst;
+    uint32_t pattern = dst, cost = 14 + 13 * count;
     for (uint32_t k = 0; k < count; k++, pattern += 0x6B)
-        if ((pattern & 0xFF) <= level) U8(dst + k) = shade(U8(src + k), U8(dst + k));
+        if ((pattern & 0xFF) <= level) {
+            cost += U8(src + k) & 0x80 ? 5 : 20;
+            U8(dst + k) = shade(U8(src + k), U8(dst + k));
+        }
+    ICOUNT(cost);
 }
 
 /* The same with src read backwards. */
 void shade_dithered_reversed(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
-    ICOUNT(17 + (level_arg % 256 == 0xFF ? 34 : 24) * count);
     uint8_t level = (uint8_t)level_arg;
-    uint32_t pattern = dst;
+    uint32_t pattern = dst, cost = 17 + 13 * count;
     for (uint32_t k = 0; k < count; k++, pattern += 0x6B)
-        if ((pattern & 0xFF) <= level) U8(dst + k) = shade(U8(src + count - 1 - k), U8(dst + k));
+        if ((pattern & 0xFF) <= level) {
+            cost += U8(src + count - 1 - k) & 0x80 ? 5 : 20;
+            U8(dst + k) = shade(U8(src + count - 1 - k), U8(dst + k));
+        }
+    ICOUNT(cost);
 }
 
 /* Allocate the 320x200 back buffer if needed and reset the screen's drawing state: full-screen
    clip, the font drawing into it, and the 2000 8-pixel cells of the dirty-rectangle tracker. */
 void screen_init_buffers(gptr screen) {
+    ICOUNT(26040);
     if (!U32(screen + SCREEN_PIXELS)) U32(screen + SCREEN_PIXELS) = mem_alloc(320 * 200);
     if (!U32(screen + SCREEN_PIXELS)) fatal_message(0xA7, 0x218, 0x80DDE /* "miscover.cpp" */);
     if (U32(g_font)) U32(U32(g_font) + 0x18) = U32(screen + SCREEN_PIXELS);
@@ -599,6 +642,7 @@ void screen_init_buffers(gptr screen) {
 /* Hardware scroll: show video page `page` (0..3, 80 bytes apart) shifted by x pixels (-16..15),
    setting the CRTC start address now and the pixel panning at the next retrace. */
 void screen_set_scroll(uint32_t unused, int32_t x_arg, int32_t page_arg) {
+    ICOUNT(55);
     (void)unused;
     int32_t page = (int16_t)page_arg, x = (int16_t)(x_arg + 16);
     if (page < 0) page = 0;
@@ -631,6 +675,8 @@ void blend_dithered(uint32_t level_arg, uint32_t count, gptr src, gptr dst) {
 gptr saved_rect_create(gptr r, int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_arg) {
     int32_t x0 = (int16_t)x0_arg, y0 = (int16_t)y0_arg, x1 = (int16_t)x1_arg, y1 = (int16_t)y1_arg;
     int32_t width = x1 - x0 + 1, height = y1 - y0 + 1;
+    ICOUNT(29);
+    if (height > 0) ICOUNT(height * (33 + width / 4));
     I16(r) = (int16_t)x0;
     I16(r + 2) = (int16_t)x1;
     I16(r + 4) = (int16_t)y0;
@@ -649,10 +695,12 @@ gptr saved_rect_create(gptr r, int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, i
 /* Put back a saved rectangle (int16 x0, x1, y0, y1, then the saved pixels) into the back
    buffer and free the copy. Keyboard handling is paused meanwhile. */
 gptr saved_rect_restore(gptr r) {
+    ICOUNT(31);
     uint8_t keys = U8(U32(g_controls) + 0x415);
     U8(U32(g_controls) + 0x415) = 0;
     if (I16(r) != -1) {
-        int32_t width = I16(r + 2) - I16(r) + 1;
+        int32_t width = I16(r + 2) - I16(r) + 1, height = I16(r + 6) - I16(r + 4) + 1;
+        if (height > 0) ICOUNT(height * (37 + width / 4));
         for (int16_t dy = 0; dy <= I16(r + 6) - I16(r + 4); dy++)
             gmemcpy(U32(g_back_buffer) + (uint32_t)I16(r) + (uint32_t)(dy + I16(r + 4)) * 320,
                     U32(r + 8) + (uint32_t)(width * dy), (uint32_t)width);
@@ -666,6 +714,7 @@ gptr saved_rect_restore(gptr r) {
 /* Copy the area a sprite was drawn to (at x, y; origin, size at +4..+0xA) to the screen,
    allowing for mirroring (g_draw_flags bit 0), flipping (bit 2) and the y scale (percent). */
 void sprite_present(gptr s, int32_t x, int32_t y) {
+    ICOUNT(50);
     int32_t dx = 1, dy = 1, left;
     if (U8(g_draw_flags) & 1) {
         left = x + 1 - I16(s + 4);
@@ -686,6 +735,7 @@ void sprite_present(gptr s, int32_t x, int32_t y) {
 /* Set up a screen object: black robot palette, default sizes and flags, no buttons, keys
    released, display start and panning reset. */
 gptr screen_construct(gptr s) {
+    ICOUNT(1900);
     memset(mem + g_robot_palette, 0, 0x300);
     palette_set_all(s, s + 0x1A1F);
     U32(s + SCREEN_PIXELS2) = 0xA0290;
@@ -723,7 +773,7 @@ gptr screen_construct(gptr s) {
    x0 < x < x1, y0 < y < y1 of the back buffer. The vertical lines' start offset wraps at 64K,
    as in the original. */
 void screen_draw_grid(gptr s, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t spacing, uint32_t color) {
-    uint32_t half = spacing >> 1, rows = y1 - y0 - 1;
+    uint32_t half = spacing >> 1, rows = (int32_t)(y1 - y0) > 0 ? y1 - y0 - 1 : 0;
     ICOUNT(40);
     for (uint32_t x = x0 + 1 + half; x < x1; x += spacing) {
         gptr p = U32(s + SCREEN_PIXELS) + (uint16_t)((y0 + 1) * 320 + x);
@@ -731,19 +781,21 @@ void screen_draw_grid(gptr s, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1
         for (uint32_t k = 0; k < rows; k++, p += 320) U8(p) = (uint8_t)color;
     }
     for (uint32_t y = y0 + 1 + half; y < y1; y += spacing) {
-        ICOUNT(36 + (x1 - x0) / 2);
-        memset(mem + U32(s + SCREEN_PIXELS) + y * 320 + x0 + 1, (uint8_t)color, x1 - (x0 + 1));
+        ICOUNT(36 + (int32_t)(x1 - x0) / 2);
+        fill_row(U32(s + SCREEN_PIXELS) + y * 320 + x0 + 1, color, x1 - (x0 + 1));
     }
 }
 
 /* Compute palette entries [first, first + count) at `level`/63 brightness (above 63: 63) into
    the shown palette, without programming the VGA. */
 void palette_compute_brightness(gptr screen, uint32_t level_arg, uint32_t first_arg, uint32_t count_arg) {
+    ICOUNT(224);
     int8_t level = (int8_t)level_arg;
     uint8_t first = (uint8_t)first_arg, count = (uint8_t)count_arg;
     gmemcpy(screen + SCREEN_PALETTE_SHOWN, screen + SCREEN_PALETTE, 0x300);
     if (level > 63) level = 63;
     if (level == 63) return;
+    ICOUNT(64 * count);
     for (int16_t i = first; i < first + count; i++)
         for (uint32_t c = 0; c < 3; c++) {
             int16_t v = (int16_t)(U8(screen + SCREEN_PALETTE + (uint32_t)i * 3 + c) * level / 63);
@@ -773,6 +825,7 @@ void frame_replace_color(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t
 
 /* BIOS: set the video mode. */
 void set_video_mode(gptr screen, uint32_t mode) {
+    ICOUNT(10);
     (void)screen;
     gptr regs = stack_alloc(0x1C);
     U32(regs) = mode;

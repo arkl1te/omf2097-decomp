@@ -133,7 +133,7 @@ def adapter(a):
     name = SYMS.func[a]
     ret, params = SYMS.replaced[a]
     if ret == 'isr':      # interrupt handler: everything preserved, returns with iretd
-        return (f'void {name}_abi(void) {{\n  FN_ENTER(0x{a:x}u);\n  uint32_t saved_eax = EAX;\n  {name}();\n'
+        return (f'void {name}_abi(void) {{\n  ORIGINAL_IF_CHOSEN(guest_{name});\n  FN_ENTER(0x{a:x}u);\n  uint32_t saved_eax = EAX;\n  {name}();\n'
                 f'  EAX = saved_eax;\n  cpu.ret = POP32(); cpu.cs = (uint16_t)POP32(); set_eflags(POP32());\n}}\n')
     # Arguments 5 and up are on the stack (the callee pops them), above the return address.
     if a in SYMS.stack_only:
@@ -145,7 +145,7 @@ def adapter(a):
     store = {0: f'{call};', 8: f'AL = (uint8_t){call};', 16: f'AX = (uint16_t){call};'}.get(bits, f'EAX = (uint32_t){call};')
     nstack = len(params) if a in SYMS.stack_only else max(0, len(params) - 4)
     ret_stmt = f'RET_N({4 * nstack});' if nstack else 'RET();'
-    return f'void {name}_abi(void) {{\n  FN_ENTER(0x{a:x}u);\n  {store}\n  {ret_stmt}\n}}\n'
+    return f'void {name}_abi(void) {{\n  ORIGINAL_IF_CHOSEN(guest_{name});\n  FN_ENTER(0x{a:x}u);\n  {store}\n  {ret_stmt}\n}}\n'
 
 
 
@@ -1265,6 +1265,11 @@ def main():
                 f.write(f'  {{0x{e:x}u, guest_{SYMS.func[e]}, {fname(e)}, {RET_BITS.get(ret, 32)}, "{SYMS.func[e]}", {int(e in SYMS.stack_only)}}},\n')
         f.write('};\n')
         f.write(f'const unsigned replaced_fn_count = {sum(1 for r, _ in SYMS.replaced.values() if r != "isr")};\n')
+        f.write('const struct replaced_fn replaced_isrs[] = {    /* interrupt handlers */\n')
+        for e, (ret, _) in sorted(SYMS.replaced.items()):
+            if ret == 'isr':
+                f.write(f'  {{0x{e:x}u, guest_{SYMS.func[e]}, {SYMS.func[e]}_abi, 0, "{SYMS.func[e]}", 0}},\n')
+        f.write('  {0}\n};\n')
         f.write(f'const uint32_t guest_entry = 0x{im.entry:x}u;\n')
         f.write(f'const uint32_t guest_initial_esp = 0x{im.initial_esp:x}u;\n')
         h = 1469598103934665603

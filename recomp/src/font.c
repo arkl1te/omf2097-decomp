@@ -108,17 +108,18 @@ int32_t text_width(gptr text, int32_t len_arg) {
     I16(at) = 0;
     ICOUNT(31);
     for (; I16(at) < len; I16(at)++) {
-        ICOUNT(8);
+        ICOUNT(10);
         if (U8(text + I16(at)) != '{') {
             width += char_width;
             continue;
         }
+        ICOUNT(15);
         I16(at)++;
         if (str_begins_with(text + I16(at), 0x809B6 /* "SIZE" */) & 0xFFFF) {
             I16(at) += 5;
             char_width = (int16_t)tag_number(text + I16(at), at);
         }
-        while (U8(text + I16(at)) != '}' && I16(at) < len) I16(at)++;
+        while (U8(text + I16(at)) != '}' && I16(at) < len) I16(at)++, ICOUNT(8);
     }
     stack_free(4);
     return width;
@@ -186,7 +187,7 @@ int32_t text_wrapped_height(gptr font, int32_t x, int32_t y, gptr text, uint32_t
     int32_t height = 0;
     ICOUNT(16);
     for (int32_t line = 0; line < (uint8_t)lines; line++, text = U32(next)) {
-        ICOUNT(130 + 3 * (uint8_t)width);
+        ICOUNT(130 + 3 * (uint8_t)width + (int32_t)strlen(gstr(text)));
         bool last = (int16_t)text_line_break(font, text, next, (uint8_t)width) == -1;
         if (!last || U8(text)) height += (uint8_t)line_height;
         if (last) break;
@@ -206,7 +207,7 @@ void text_draw_wrapped8(gptr font, int32_t x_arg, int32_t y_arg, gptr text, uint
     for (int32_t line = 0; line < lines; line++, text = U32(next)) {
         int32_t len = (int16_t)text_line_break(font, text, next, (uint32_t)width);
         bool last = len == -1;
-        ICOUNT(110);
+        ICOUNT(110 + 3 * width + (int32_t)strlen(gstr(text)));
         memset(mem + buf, 0, 260);
         if (!last) {
             uint32_t size = (uint32_t)strlen(gstr(text)) + 1;

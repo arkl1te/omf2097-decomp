@@ -17,7 +17,7 @@ void guest_fatal_message(void) {
 }
 
 /* fatal_error @ 0x039524: (text=EAX, line=EDX, file=EBX): prints the message, restores text mode, exits */
-void fatal_error(void) {
+void guest_fatal_error(void) {
   FN_ENTER(0x39524u);
   ICOUNT(18);
   PUSH32(ECX);                                                  // 039524
@@ -273,8 +273,8 @@ void f_03989c(void) {
   RET();                                                        // 0398bd
 }
 
-/* f_0398c0 @ 0x0398c0 */
-void f_0398c0(void) {
+/* tournament_enter @ 0x0398c0: (pilot=EAX): read its tournament (.trn) and rank the opponents */
+void guest_tournament_enter(void) {
   FN_ENTER(0x398c0u);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 0398c0
@@ -9672,7 +9672,7 @@ L_040d5a:
   M16(EAX - 0x7a) = DI;                                         // 040da7
   CALL(f_045670, 0x40db0);                                      // 040dab
   EAX = M32(g_pilot1);                                          // 040db0
-  CALL(f_0398c0, 0x40dba);                                      // 040db5
+  CALL(tournament_enter, 0x40dba);                              // 040db5
   CALL(f_03eecc, 0x40dbf);                                      // 040dba
 L_040dbf:
   ICOUNT(27);
@@ -16793,7 +16793,7 @@ L_046c8f:
   EDI = POP32();                                                // 046cf6
   EAX = EBP;                                                    // 046cf7
   EDX = 0;                                                      // 046cf9
-  CALL(f_0398c0, 0x46d00);                                      // 046cfb
+  CALL(tournament_enter, 0x46d00);                              // 046cfb
   ECX = 0;                                                      // 046d00
   EAX = 0;                                                      // 046d02
   CALL(f_04536c, 0x46d09);                                      // 046d04

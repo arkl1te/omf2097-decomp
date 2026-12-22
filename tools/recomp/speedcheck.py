@@ -12,12 +12,15 @@ negative, extra) at the original's call count. A callee's difference shows up in
 
   speedcheck.py WORK [--scenario fight] [--ms 40000] [--runs 1] [--game recomp/work/game_ref]
 
-A function the hand-written side only calls directly from C (not through its adapter) is left out;
-check it through its callers, or with the self-test, which prints both costs for equal inputs.
-Sessions differ slightly between runs, so judge per-call costs, and use --runs to compare the
-frame counts. Functions that wait (delay_ticks) cost whatever the wait lasts.
+Calls from C to C don't go through the adapters, so a function that the hand-written side called less
+than half as often per frame is left out: its remaining calls come from other places. Check it through
+its callers, or with the self-test, which prints both costs for equal inputs.
+Sessions differ between runs (the game seeds its random numbers from the clock), so judge per-call
+costs, and use --runs to compare the average number of frames presented. Functions that wait (delay_ticks) cost whatever the wait lasts.
 """
-import argparse, json, os, re, shutil, subprocess, sys
+import argparse, json, os, re, shutil, statistics, subprocess, sys, time
+
+from coverage import set_sound
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RECOMP = os.path.join(ROOT, 'recomp')
@@ -79,6 +82,7 @@ def main():
     ap.add_argument('--runs', type=int, default=1)
     ap.add_argument('--game', default=os.path.join(RECOMP, 'work', 'game_ref'))
     ap.add_argument('--top', type=int, default=40)
+    ap.add_argument('--sound', action='store_true', help='run with sound (silent output); the default is without')
     a = ap.parse_args()
     keys = json.load(open(os.path.join(ROOT, 'tools', 'recomp', 'scenarios.json')))[a.scenario]['keys']
 
@@ -103,30 +107,39 @@ def main():
 
     procs = []
     for run in range(a.runs):
+        if run:
+            time.sleep(0.3)                 # another clock tick: another random seed
         for variant in ('hand', 'orig'):
             game = os.path.join(a.work, f'game_{variant}_{run}')
             shutil.rmtree(game, ignore_errors=True)
             shutil.copytree(a.game, game)
             env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(a.ms), OMF_KEYS=keys,
                        PROF_OUT=os.path.join(a.work, f'prof_{variant}_{run}.txt'))
+            set_sound(env, a.sound)
             procs.append(subprocess.Popen([os.path.join(src, f'omf_{variant}'), '--dir', game], env=env,
                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     for p in procs:
         p.wait()
 
-    frames = {v: [load(os.path.join(a.work, f'prof_{v}_{r}.txt'))['FRAMES'][1]
-                  for r in range(a.runs)] for v in ('orig', 'hand')}
-    o, h = load(os.path.join(a.work, 'prof_orig_0.txt')), load(os.path.join(a.work, 'prof_hand_0.txt'))
+    profs = {v: [load(os.path.join(a.work, f'prof_{v}_{r}.txt')) for r in range(a.runs)] for v in ('orig', 'hand')}
+    frames = {v: [d['FRAMES'][1] for d in profs[v]] for v in profs}
+    # everything per function is summed over the runs
+    o, h = ({k: tuple(sum(d.get(k, (0, 0))[i] for d in profs[v]) for i in (0, 1)) for k in set().union(*profs[v])}
+            for v in ('orig', 'hand'))
     rows = []
     for name, (cost, calls) in o.items():
         if name in ('TOTAL', 'FRAMES'):
             continue
-        if name in h:
+        if name in h and h[name][1] * o['FRAMES'][1] > calls * h['FRAMES'][1] / 2:
             per = h[name][0] / h[name][1]
             rows.append((cost - per * calls, name, calls, cost / calls, f'{per:10.1f}'))
     rows.sort(key=lambda r: -abs(r[0]))
     total = o['TOTAL'][0]
     print(f'frames presented: original {frames["orig"]}, hand-written {frames["hand"]}')
+    if a.runs > 1:
+        m = {v: (statistics.mean(f), statistics.stdev(f) / a.runs ** 0.5) for v, f in frames.items()}
+        print(f'on average: original {m["orig"][0]:.1f} +- {m["orig"][1]:.1f}, '
+              f'hand-written {m["hand"][0]:.1f} +- {m["hand"][1]:.1f}')
     print(f'instructions counted: original {total / 1e6:.1f}M, hand-written {h["TOTAL"][0] / 1e6:.1f}M')
     print(f'{"function":34} {"calls":>9} {"orig/call":>10} {"hand/call":>10} {"missing":>9}')
     for miss, name, calls, per_o, per_h in rows[:a.top]:

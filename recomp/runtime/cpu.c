@@ -56,6 +56,12 @@ int ret_mismatch(uint32_t expected) {
     return 1;
 }
 
+/* Line coverage of src/ (linecover.py builds with gcov): count only inside verified calls. */
+extern void __gcov_reset(void) __attribute__((weak));
+extern void __gcov_dump(void) __attribute__((weak));
+void lines_reset(void) { if (__gcov_reset) __gcov_reset(); }
+void lines_dump(void) { if (__gcov_dump) __gcov_dump(); }
+
 #ifdef OMF_TRACE
 void snap_check_enter(uint32_t addr);
 /* OMF_TRACE_FN="0x39524,0x654e4": log entry to these functions; OMF_TRACE_FN=all logs everything. */
@@ -134,6 +140,7 @@ void snap_port_read(uint16_t port, int size, uint32_t value) {
 static uint32_t snap_addr, snap_nth = 1, snap_count, snap_esp, snap_ra;
 static int snap_pending, snap_init;
 
+
 static void snap_dump(const char *tag) {
     char path[512];
     const char *dir = getenv("OMF_SNAP_DIR") ? getenv("OMF_SNAP_DIR") : ".";
@@ -174,6 +181,7 @@ void snap_check_enter(uint32_t addr) {
     snap_ra = RD32(ESP);
     snap_dump("before");
     snap_pending = 1;
+    lines_reset();
     char path[512];
     const char *dir = getenv("OMF_SNAP_DIR") ? getenv("OMF_SNAP_DIR") : ".";
     snprintf(path, sizeof path, "%s/snap_%06x_ints.bin", dir, snap_addr);
@@ -185,6 +193,7 @@ int snap_active(void) { return snap_pending; }
 void fn_returned(void) {
     if (snap_pending && cpu.ret == snap_ra && ESP > snap_esp) {
         snap_pending = 0;
+        lines_dump();
         snap_dump("after");
         if (intlog) { fclose(intlog); intlog = NULL; }
     }

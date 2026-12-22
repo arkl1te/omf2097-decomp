@@ -113,6 +113,7 @@ struct guest_fn { uint32_t addr; guest_fn_t fn; };
 struct replaced_fn { uint32_t addr; guest_fn_t original, replacement; int ret_bits; const char *name; int stack_only; };   /* stack_only: no arguments in registers */
 extern const struct replaced_fn replaced_fns[];
 extern const unsigned replaced_fn_count;
+extern const struct replaced_fn replaced_isrs[];       /* interrupt handlers; ends with address 0 */
 extern const struct guest_fn guest_fns[];
 extern const unsigned guest_fn_count;
 extern const uint32_t guest_entry, guest_initial_esp;
@@ -147,7 +148,11 @@ void snap_port_read(uint16_t port, int size, uint32_t value);
 #ifdef OMF_TRACE
 void fn_enter(uint32_t addr);
 #define FN_ENTER(a) fn_enter(a)
+/* While the self-test runs an original, the functions it calls must be originals too. */
+extern int run_originals;
+#define ORIGINAL_IF_CHOSEN(guest_fn) do { if (run_originals) { guest_fn(); return; } } while (0)
 #else
+#define ORIGINAL_IF_CHOSEN(guest_fn) ((void)0)
 #define FN_ENTER(a) ((void)0)
 #endif
 

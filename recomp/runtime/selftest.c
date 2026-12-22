@@ -3,7 +3,10 @@
  * OMF_SELFTEST=ADDR:SPEC runs, once the game is in its frame loop, the generated original and the
  * hand-written replacement of the function at ADDR on the same random inputs, compares what a
  * caller can observe (the declared return width, registers the original preserves, all guest
- * memory but the dead stack, the display palette) and exits with status 0 when every run matched.
+ * memory but the dead stack, the display palette, interrupt vectors, and the ports, interrupts and
+ * sound driver calls it used, in order) and exits with status 0 when every run matched. A stand-in
+ * for the sound driver gives random answers, the same ones to both. A fatal error of the game ends
+ * the call instead of the program.
  *
  * SPEC lists the arguments in calling order (EAX, EDX, EBX, ECX, then the stack), comma-separated:
  *   pN      pointer to N random bytes (pN..M: bytes 0..M)   zN   pointer to N zero bytes
@@ -12,10 +15,13 @@
  *   qN      pointer to a random sprite record of at most N x N pixels, with its data (qN..M:
  *           colours 0..M)
  *   xV      the constant V
+ *   mADDR   the value of the dword at ADDR (pointers to the game's own objects)
+ *   fN      DOS handle of a file of N random bytes (fN..M: bytes 0..M)
  * and, to vary globals rather than pass arguments:
  *   bADDR=A..B   set the byte at ADDR to a random value in [A, B] before each run
  *   dADDR=A..B   the same for a dword
  *   gADDR=N      point the dword at ADDR to N random bytes
+ *   hADDR=N      the same, in a block from the game's own malloc, for functions that free it
  *   rADDR=N      fill the N bytes at ADDR with random bytes (rADDR=N..M: bytes 0..M)
  * and, for the fields of the structure the last pN/zN/gADDR (not @OFF) before them made:
  *   @OFF=N       point the dword at offset OFF to N random bytes (@OFF=N..M: bytes 0..M)
@@ -23,19 +29,38 @@
  *   wOFF=A..B    the same for a dword
  *   eOFF=A..B    set the byte at offset OFF of each of the arena's 200 objects (0x44 bytes apart) to
  *                a random value in [A, B]
+ *   HOFF=N       like hADDR=N for the dword at offset OFF
  *   aOFF=N       point the dword at offset OFF to a random animation script of up to N letters
+ * and, for the whole test:
+ *   nN      at most N runs, for slow functions
+ *   vN      make sure N bytes of the game's heap are free, for functions that allocate
+ *   yN      every Nth allocation or so fails
+ *   lN      every Nth file or so can't be opened
+ *   j       joysticks that move (else none are connected)
+ *   u       put memory back after each run, for functions that destroy what they work on
+ *   cA..B   a BIOS clock that starts in [A, B] and moves on by one each time it is read, for
+ *           functions that wait (set g_timer_installed to 0 so that the game reads it)
+ *   kA..B   the scan code at the keyboard port
  * OMF_SELFTEST_N sets the number of runs (default 500), OMF_SELFTEST_SEED the random seed.
  */
+#define _GNU_SOURCE
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "runtime.h"
 #include "cpu.h"
+#include "funcs.h"
+
+uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx);   /* src/guest.c */
+uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...);
 
 #define MAX_ARGS 40
 #define SCRIPT_LETTER_MAX (6 * 9 + 5)   /* longest letter of a random animation script */
 #define STACK_BOTTOM 0x96940u      /* the game's variables end just below, its stack fills the rest up to 0x99bf8 */
 #define LOW_SIZE 0x100000u
+#define FLOAT_ROUTINES 0x82598u  /* three pointers the C library sets at its first float operation */
 #define HOST_RETURN 0xFFFD0000u   /* as in src/guest.c */
 
 struct arg { char kind; uint32_t a, b, buf, addr, owner; };   /* owner: buffer that @, o and w write into */
@@ -46,6 +71,125 @@ static uint32_t rnd(void) {
     return (uint32_t)(rng >> 16);
 }
 
+/* ---- what a call does outside guest memory ------------------------------------------------- */
+
+int selftest_active;
+#define MAX_NOTES 4096
+struct note { const char *what; uint32_t a, b; uint64_t hash; };
+static struct notes { unsigned n; uint64_t hash; struct note first[MAX_NOTES]; } notes[2];
+static struct notes *noting = &notes[0];
+static jmp_buf fatal_jump;
+static uint32_t clock_start, clock_now, clock_on, answers_start, answers;    /* clock, sound driver */
+static int file_fd = -1;             /* the fN file */
+static uint32_t file_len;
+static uint8_t *file_data;
+
+static uint64_t hash_bytes(uint64_t h, const void *data, uint32_t len) {
+    for (uint32_t i = 0; i < len; i++) h = (h ^ ((const uint8_t *)data)[i]) * 1099511628211ull;
+    return h;
+}
+
+void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, uint32_t len) {
+    struct note e = {what, a, b, hash_bytes(1469598103934665603ull, data, len)};
+    uint64_t all[3] = {a, b, e.hash};
+    noting->hash = hash_bytes(hash_bytes(noting->hash, what, (uint32_t)strlen(what)), all, sizeof all);
+    if (noting->n < MAX_NOTES) noting->first[noting->n] = e;
+    noting->n++;
+}
+
+static uint32_t malloc_fails, open_fails, joysticks;
+static uint8_t axes_moving, axes_stuck;
+
+static uint32_t answer(void) { return answers = answers * 1664525 + 1013904223, answers >> 8; }
+
+/* Every call is noted with the whole parameter block. The answers go where the driver puts them. */
+void selftest_masi(uint8_t fn) {
+    const uint32_t b = MASI_BLOCK;
+    selftest_note("sound driver", fn, 0, mem + b, 0x200);
+    uint16_t status = answer() % 8 ? 0 : (uint16_t)(answer() % 20 + 1);
+    switch (fn) {
+    case 0x02: WR16(b + 2, (uint16_t)answer()); WR16(b + 4, (uint16_t)answer()); break;
+    case 0x04: WR16(b + 2, answer() % 2 ? 0 : 0xFFFF); break;
+    case 0x06: for (uint32_t i = 0; i < 0x2C; i++) WR8(b + 2 + 0x64 + i, (uint8_t)answer()); WR16(b + 2, status); break;
+    case 0x08: WR32(b + 4 + 0x2D, HEAP_BASE + answer() % 4096); WR16(b + 2, status); break;    /* where the data is */
+    case 0x0A: WR16(b + 2, (uint16_t)(answer() % 2)); break;
+    case 0x0F: WR8(b + 2, (uint8_t)answer()); break;
+    case 0x13: WR8(b + 4 + 0x50, (uint8_t)answer()); WR16(b + 2, answer() % 8 ? (uint16_t)(answer() % 16) : 0xFFFF); break;
+    default: WR16(b + 2, status);
+    }
+}
+
+int selftest_malloc_fails(uint32_t size) {
+    selftest_note("malloc", size, 0, NULL, 0);
+    return malloc_fails && answer() % malloc_fails == 0;
+}
+
+int selftest_open_fails(void) { return open_fails && answer() % open_fails == 0; }
+
+/* Four axis bits that each fall some time after the start (or never), and four random buttons. */
+uint8_t selftest_joystick(int start) {
+    if (!joysticks) return 0xF0;
+    if (start) {
+        axes_moving = 0x0F;
+        axes_stuck = answer() % 8 ? 0 : (uint8_t)(answer() % 16);
+        return 0;
+    }
+    for (int i = 0; i < 4; i++)
+        if (answer() % 100 == 0) axes_moving &= (uint8_t)~(1 << i);
+    return (uint8_t)(axes_moving | axes_stuck | answer() % 16 << 4);
+}
+
+int selftest_clock(uint32_t *ticks) {
+    if (!clock_on) return 0;
+    *ticks = clock_now;
+    if (++clock_now >= 0x1800B0) clock_now = 0;          /* midnight */
+    return 1;
+}
+
+void selftest_fatal(void) {
+    selftest_note("fatal error", EDX, 0, mem + EAX, EAX ? (uint32_t)strlen((char *)mem + EAX) : 0);
+    selftest_note("  in file", 0, 0, mem + EBX, EBX ? (uint32_t)strlen((char *)mem + EBX) : 0);
+    longjmp(fatal_jump, 1);
+}
+
+static void show_note(const char *whose, const struct notes *s, unsigned i) {
+    if (i < s->n && i < MAX_NOTES)
+        fprintf(stderr, "    %s: %s %x %x (data %016llx)\n", whose, s->first[i].what, s->first[i].a, s->first[i].b,
+                (unsigned long long)s->first[i].hash);
+    else fprintf(stderr, "    %s: nothing more\n", whose);
+}
+
+/* Returns whether both sides did the same. */
+static int same_notes(int run) {
+    if (notes[0].n == notes[1].n && notes[0].hash == notes[1].hash) return 1;
+    unsigned i = 0;
+    while (i < notes[0].n && i < notes[1].n && i < MAX_NOTES && notes[0].first[i].what == notes[1].first[i].what &&
+           notes[0].first[i].a == notes[1].first[i].a && notes[0].first[i].b == notes[1].first[i].b &&
+           notes[0].first[i].hash == notes[1].first[i].hash) i++;
+    fprintf(stderr, "  run %d: different ports, interrupts or sound calls, from number %u of %u:\n", run, i, notes[0].n);
+    show_note("original", &notes[0], i);
+    show_note("hand-written", &notes[1], i);
+    return 0;
+}
+
+/* ---- arguments ------------------------------------------------------------------------------ */
+
+/* Opened by the game's C library, which refuses handles it doesn't know. */
+static uint32_t open_file(void) {
+    static const char name[] = "SELFTEST.TMP";
+    char path[1400];
+    host_path(name, path, sizeof path);
+    FILE *f = fopen(path, "w");
+    if (!f) fatal("self-test file");
+    fclose(f);
+    uint32_t guest_name = heap_alloc(sizeof name);
+    memcpy(mem + guest_name, name, sizeof name);
+    uint32_t handle = call_guest_cdecl(w_sopen, 2, guest_name, 0x202 /* O_RDWR | O_BINARY */);
+    file_fd = dos_host_file((int)handle);
+    if (file_fd < 0) fatal("self-test file");
+    return handle;
+}
+
 static int parse_spec(const char *spec, struct arg *args) {
     int n = 0;
     uint32_t owner = 0;
@@ -53,7 +197,7 @@ static int parse_spec(const char *spec, struct arg *args) {
         struct arg *g = &args[n++];
         char *end;
         g->kind = *spec++;
-        if (strchr("bdgr@owae", g->kind)) {
+        if (strchr("bdghHr@owae", g->kind)) {
             g->addr = (uint32_t)strtoul(spec, &end, 0);
             spec = *end == '=' ? end + 1 : end;
         }
@@ -61,6 +205,11 @@ static int parse_spec(const char *spec, struct arg *args) {
         g->b = g->a;
         if (end[0] == '.' && end[1] == '.') g->b = (uint32_t)strtoll(end + 2, &end, 0);
         if (g->kind == 'p' || g->kind == 'z' || g->kind == 's' || g->kind == 'g' || g->kind == '@') g->buf = heap_alloc(g->a + 16);
+        if (g->kind == 'f') {
+            file_len = g->a;
+            file_data = malloc(file_len + 1);
+            g->buf = open_file();
+        }
         if (g->kind == 'q') g->buf = heap_alloc(16 + g->a * (g->a * 5 + 4) + 16);
         if (g->kind == 'p' || g->kind == 'z' || g->kind == 'g') owner = g->buf;
         if (g->kind == 'a') g->buf = heap_alloc(g->a * SCRIPT_LETTER_MAX + 16);
@@ -127,9 +276,17 @@ static void make_sprite(uint32_t at, uint32_t max, uint32_t colors) {
 
 static uint32_t make_arg(struct arg *g) {
     switch (g->kind) {
+    case 'h': case 'H':
+        g->buf = call_guest(w_malloc, g->a, 0, 0, 0);
+        /* fallthrough */
     case 'p': case 'g': case '@':
         for (uint32_t i = 0; i < g->a; i++) mem[g->buf + i] = (uint8_t)(g->b != g->a ? rnd() % (g->b + 1) : rnd());
         return g->buf;
+    case 'f':
+        for (uint32_t i = 0; i < g->a; i++) file_data[i] = (uint8_t)(g->b != g->a ? rnd() % (g->b + 1) : rnd());
+        return g->buf;
+    case 'm':
+        return RD32(g->a);
     case 'z':
         memset(mem + g->buf, 0, g->a);
         return g->buf;
@@ -148,7 +305,7 @@ static uint32_t make_arg(struct arg *g) {
     case 'r':
         for (uint32_t i = 0; i < g->a; i++) mem[g->addr + i] = (uint8_t)(g->b != g->a ? rnd() % (g->b + 1) : rnd());
         return 0;
-    case 'i': case 'b': case 'd': case 'o': case 'w':
+    case 'i': case 'c': case 'k': case 'b': case 'd': case 'o': case 'w':
         return g->a + (g->b - g->a + 1 ? rnd() % (g->b - g->a + 1) : rnd());
     default:
         return g->a;
@@ -171,16 +328,63 @@ static void load_palette(uint8_t pal[256][3]) {
     for (int i = 0; i < 256; i++) vga_palette_set(i, pal[i][0], pal[i][1], pal[i][2]);
 }
 
-static void call_fn(guest_fn_t fn) {
-    int iflag = cpu.iflag;
+#ifdef OMF_TRACE
+int run_originals;
+#else
+static int run_originals;             /* no effect: the self-test needs the tracing build */
+#endif
+
+/* Returns the flags a caller could care about (interrupts allowed, direction), or -1 after a
+   fatal error, which leaves no registers to compare. */
+static int call_fn(guest_fn_t fn, int side, int interrupt) {
+    int iflag = cpu.iflag, shadow = shadow_sp, flags;
+    noting = &notes[side];
+    noting->n = 0;
+    noting->hash = 1469598103934665603ull;
+    clock_now = clock_start;
+    answers = answers_start;
+    axes_moving = axes_stuck = 0;
+    if (file_fd >= 0) {
+        if (ftruncate(file_fd, 0) || pwrite(file_fd, file_data, file_len, 0) != (ssize_t)file_len) fatal("self-test file");
+        lseek(file_fd, 0, SEEK_SET);
+    }
+    uint32_t open_files = dos_open_files();
+    selftest_active = 1;
+    if (interrupt) {
+        PUSH32(get_eflags());
+        PUSH32(cpu.cs);
+    }
     PUSH32(HOST_RETURN);
     shadow_stack[shadow_sp++] = HOST_RETURN;
     poll_counter = 0x7FFFFFFF;          /* no interrupts during the call, */
     cpu.iflag = 0;                      /* also when it polls the retrace port, which checks for them */
-    fn();
-    shadow_sp--;
+    if (!setjmp(fatal_jump)) {
+        fn();
+        flags = cpu.iflag << 1 | cpu.df;
+    } else flags = -1;
+    selftest_active = 0;
+    run_originals = 0;
+    shadow_sp = shadow;
     poll_counter = 1;
     cpu.iflag = iflag;
+    cpu.df = 0;
+    if (dos_open_files() != open_files) {
+        selftest_note("left files open", dos_open_files(), 0, NULL, 0);
+        dos_close_others(open_files);
+    }
+    if (file_fd >= 0) {
+        off_t position = lseek(file_fd, 0, SEEK_CUR), size = lseek(file_fd, 0, SEEK_END);
+        uint8_t *now = malloc((size_t)size + 1);
+        if (pread(file_fd, now, (size_t)size, 0) != size) fatal("self-test file");
+        selftest_note("file afterwards", (uint32_t)position, (uint32_t)size, now, (uint32_t)size);
+        free(now);
+    }
+    return flags;
+}
+
+static int ascending(const void *a, const void *b) {
+    int32_t x = *(const int32_t *)a, y = *(const int32_t *)b;
+    return (x > y) - (x < y);
 }
 
 void selftest_run(void) {
@@ -193,37 +397,63 @@ void selftest_run(void) {
     const struct replaced_fn *f = NULL;
     for (unsigned i = 0; i < replaced_fn_count; i++)
         if (replaced_fns[i].addr == addr) f = &replaced_fns[i];
+    int interrupt = 0;
+    for (unsigned i = 0; !f && replaced_isrs[i].addr; i++)
+        if (replaced_isrs[i].addr == addr) f = &replaced_isrs[i], interrupt = 1;
     if (!f) {
         fprintf(stderr, "selftest: 0x%x is not a replaced function\n", addr);
         exit(2);
     }
     struct arg args[MAX_ARGS];
     int nargs = parse_spec(spec, args);
+    int undo = 0, keys = 0, errors = 0;
     int runs = getenv("OMF_SELFTEST_N") ? atoi(getenv("OMF_SELFTEST_N")) : 500;
+    for (int i = 0; i < nargs; i++) {
+        if (args[i].kind == 'n' && (uint32_t)runs > args[i].a) runs = (int)args[i].a;
+        if (args[i].kind == 'u') undo = 1;
+        if (args[i].kind == 'y') malloc_fails = args[i].a;
+        if (args[i].kind == 'l') open_fails = args[i].a;
+        if (args[i].kind == 'j') joysticks = 1;
+        if (args[i].kind == 'v') {
+            uint32_t block = call_guest(w_malloc, args[i].a, 0, 0, 0);
+            if (block) call_guest(w_free, block, 0, 0, 0);
+        }
+    }
     if (getenv("OMF_SELFTEST_SEED")) rng ^= strtoull(getenv("OMF_SELFTEST_SEED"), NULL, 0) * 0x2545F4914F6CDD1Dull;
 
     uint32_t heap_size = heap_top() - HEAP_BASE;
     uint64_t cost_orig = 0, cost_new = 0;      /* guest instructions counted, callees included */
     uint8_t *low0 = malloc(LOW_SIZE), *heap0 = malloc(heap_size);
     uint8_t *low1 = malloc(LOW_SIZE), *heap1 = malloc(heap_size);
+    uint8_t *low_start = malloc(LOW_SIZE), *heap_start = malloc(heap_size);       /* for u */
     struct state outer, before, after_orig, after_new;
     save_regs(&outer);
-    int failures = 0;
+    if (undo) {
+        memcpy(low_start, mem, LOW_SIZE);
+        memcpy(heap_start, mem + HEAP_BASE, heap_size);
+    }
+    int failures = 0, judged = 0;
+    int32_t *missing = calloc((size_t)runs + 1, sizeof *missing);      /* instructions not counted, per run */
+    lines_reset();
 
     for (int run = 0; run < runs && failures < 5; run++) {
         load_regs(&outer);
         uint32_t v[MAX_ARGS];
         int n = 0;
+        uint8_t key = 0;
+        answers_start = rnd();
         for (int i = 0; i < nargs; i++) {
             uint32_t x = make_arg(&args[i]);
             if (args[i].kind == 'b') mem[args[i].addr] = (uint8_t)x;
-            else if (args[i].kind == 'r') continue;
+            else if (strchr("rnuvylj", args[i].kind)) continue;
+            else if (args[i].kind == 'c') clock_on = 1, clock_start = x;
+            else if (args[i].kind == 'k') keys = 1, key = (uint8_t)x;
             else if (args[i].kind == 'e')
                 for (uint32_t k = 0; k < 200; k++)
                     mem[args[i].owner + args[i].addr + k * 0x44] = (uint8_t)(args[i].a + rnd() % (args[i].b - args[i].a + 1));
             else if (args[i].kind == 'o') mem[args[i].owner + args[i].addr] = (uint8_t)x;
-            else if (args[i].kind == 'w' || args[i].kind == '@' || args[i].kind == 'a') memcpy(mem + args[i].owner + args[i].addr, &x, 4);
-            else if (args[i].kind == 'd' || args[i].kind == 'g') memcpy(mem + args[i].addr, &x, 4);
+            else if (args[i].kind == 'w' || args[i].kind == '@' || args[i].kind == 'H' || args[i].kind == 'a') memcpy(mem + args[i].owner + args[i].addr, &x, 4);
+            else if (args[i].kind == 'd' || args[i].kind == 'g' || args[i].kind == 'h') memcpy(mem + args[i].addr, &x, 4);
             else v[n++] = x;
         }
         int in_regs = f->stack_only ? 0 : n < 4 ? n : 4;
@@ -242,11 +472,19 @@ void selftest_run(void) {
         uint8_t pal0[256][3], pal1[256][3], pal2[256][3];
         for (int i = 0; i < 256; i++) pal0[i][0] = (uint8_t)(rnd() & 63), pal0[i][1] = (uint8_t)(rnd() & 63), pal0[i][2] = (uint8_t)(rnd() & 63);
         load_palette(pal0);
-        uint64_t start = icount;
-        call_fn(f->original);
+        uint64_t start = icount, heap_state = heap_changes();
+        uint32_t vec0[256], vec1[256];
+        uint16_t sel0[256], sel1[256];
+        memcpy(vec0, pm_vec, sizeof vec0), memcpy(sel0, pm_vec_sel, sizeof sel0);
+        if (keys) kbd_set_data(key);
+        run_originals = 1;
+        int flags_orig = call_fn(f->original, 0, interrupt);
+        memcpy(vec1, pm_vec, sizeof vec1), memcpy(sel1, pm_vec_sel, sizeof sel1);
+        memcpy(pm_vec, vec0, sizeof vec0), memcpy(pm_vec_sel, sel0, sizeof sel0);
+        int32_t uncounted = (int32_t)(icount - start);
         cost_orig += icount - start;
-        if (heap_top() - HEAP_BASE != heap_size) {       /* new DPMI memory can't be taken back for the second call */
-            printf("  heap grew in run %d, stopping there\n", run);
+        if (heap_changes() != heap_state) {              /* DPMI memory changes can't be undone for the second call */
+            printf("  DPMI memory changed in run %d, stopping there\n", run);
             if (run < 3) failures = 1;                   /* too few runs to judge */
             break;
         }
@@ -260,12 +498,28 @@ void selftest_run(void) {
         memcpy(mem + HEAP_BASE, heap0, heap_size);
         load_regs(&before);
         start = icount;
-        call_fn(f->replacement);
+        if (keys) kbd_set_data(key);
+        int flags_new = call_fn(f->replacement, 1, interrupt);
         cost_new += icount - start;
+        missing[run] = uncounted - (int32_t)(icount - start);
+        judged = run + 1;
         save_regs(&after_new);
         save_palette(pal2);
 
-        int bad = 0;
+        int bad = !same_notes(run);
+        if (memcmp(vec1, pm_vec, sizeof vec1) || memcmp(sel1, pm_vec_sel, sizeof sel1)) {
+            fprintf(stderr, "  run %d: different interrupt vectors\n", run);
+            bad = 1;
+        }
+        memcpy(pm_vec, vec0, sizeof vec0), memcpy(pm_vec_sel, sel0, sizeof sel0);
+        if (flags_orig != flags_new) {
+            fprintf(stderr, "  run %d: flags %d, expected %d\n", run, flags_new, flags_orig);
+            bad = 1;
+        }
+        if (flags_orig < 0) {                 /* no registers to compare */
+            errors++;
+            after_orig = after_new = before;
+        }
         if (memcmp(pal1, pal2, sizeof pal1)) {
             fprintf(stderr, "  run %d: different display palette\n", run);
             bad = 1;
@@ -276,7 +530,7 @@ void selftest_run(void) {
             bad = 1;
         }
         static const char *names[8] = {"EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"};
-        for (int r = 1; r < 8; r++)
+        for (int r = interrupt ? 0 : 1; r < 8; r++)
             if (after_orig.r[r] == before.r[r] && after_new.r[r] != before.r[r]) {
                 fprintf(stderr, "  run %d: %s not preserved\n", run, names[r]);
                 bad = 1;
@@ -284,7 +538,7 @@ void selftest_run(void) {
         int shown = 0;
         uint32_t args_end = before.r[4] + 4 * (uint32_t)(n - in_regs);     /* the callee may change its stack arguments */
         for (uint32_t a = 0; a < LOW_SIZE; a++)
-            if (mem[a] != low1[a] && !(a >= stack_lo && a < args_end)) {
+            if (mem[a] != low1[a] && !(a >= stack_lo && a < args_end) && a - FLOAT_ROUTINES >= 12) {
                 if (shown++ < 4) fprintf(stderr, "  run %d: [%06x] = %02x, expected %02x\n", run, a, mem[a], low1[a]);
                 bad = 1;
             }
@@ -299,10 +553,20 @@ void selftest_run(void) {
             fprintf(stderr, "\n");
             failures++;
         }
+        if (undo) {
+            memcpy(mem, low_start, LOW_SIZE);
+            memcpy(mem + HEAP_BASE, heap_start, heap_size);
+        }
     }
+    lines_dump();
+    if (errors) printf("  %d runs ended in a fatal error of the game\n", errors);
     printf("selftest %06x %s: %s\n", addr, f->name, failures ? "MISMATCH" : "MATCH");
     printf("  cost: original %llu, hand-written %llu (%.2fx)\n", (unsigned long long)cost_orig, (unsigned long long)cost_new,
            cost_orig ? (double)cost_new / cost_orig : 0.0);
+    qsort(missing, (size_t)judged, sizeof *missing, ascending);
+    if (judged)
+        printf("  not counted per call: least %d, 10%% %d, half %d, 90%% %d, most %d\n", missing[0], missing[judged / 10],
+               missing[judged / 2], missing[judged * 9 / 10], missing[judged - 1]);
     fflush(stdout);
     exit(failures ? 1 : 0);
 }

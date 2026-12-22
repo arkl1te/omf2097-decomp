@@ -6,6 +6,7 @@
 /* Size of the largest free memory block (DPMI function 0500h). The full DPMI information
    structure is left in g_dpmi_free_info. */
 uint32_t dpmi_largest_free_block(void) {
+    ICOUNT(50);
     gptr frame = stack_alloc(0x28);                 /* int386x REGS (0x1C bytes) and SREGS */
     gptr regs = frame, sregs = frame + 0x1C;
     U32(regs) = 0x500;                              /* eax: get free memory information */
@@ -19,6 +20,7 @@ uint32_t dpmi_largest_free_block(void) {
 
 /* malloc that stops the game with "out of memory" instead of returning 0 (except for size 0). */
 gptr mem_alloc(uint32_t size) {
+    ICOUNT(15);
     gptr p = call_guest(w_malloc, size, 0, 0, 0);
     if (!p && size) fatal_message(0xA7, 0x59, MEMORY_CPP);
     return p;
@@ -31,6 +33,7 @@ void mem_free(gptr p) {
 
 /* Free the block *slot points to and clear it. */
 void mem_free_slot(gptr slot) {
+    ICOUNT(10);
     mem_free(U32(slot));
     U32(slot) = 0;
 }

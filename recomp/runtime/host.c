@@ -12,6 +12,7 @@
 #include "omf_ico.h"
 
 #include "runtime.h"
+#include "symbols.h"
 
 extern const uint64_t guest_code_hash;
 
@@ -327,15 +328,15 @@ static int set1(SDL_Scancode s) {
 static void key_event(int code, int down) { kbd_key(code, down); }
 
 /* Scripted input for headless runs: OMF_KEYS="ms:key[:hold],..." (key is a set-1 scancode in hex,
-   or a name: ENTER ESC SPACE UP DOWN LEFT RIGHT). Each entry is a press and, hold ms later
+   or a name, see key_by_name). Each entry is a press and, hold ms later
    (default 80), a release. */
-static struct { uint64_t at; int code; int down; } script[256];
+static struct script_key { uint64_t at; int code; int down; } *script;
 static int script_n, script_i;
 
 static int key_by_name(const char *n) {
     struct { const char *name; int code; } names[] = {
         {"ENTER", 0x1C}, {"ESC", 0x01}, {"SPACE", 0x39}, {"UP", 0x148}, {"DOWN", 0x150},
-        {"LEFT", 0x14B}, {"RIGHT", 0x14D}, {"Y", 0x15}, {"N", 0x31}, {"F1", 0x3B}, {"F10", 0x44},
+        {"LEFT", 0x14B}, {"RIGHT", 0x14D}, {"Y", 0x15}, {"N", 0x31}, {"F1", 0x3B}, {"F10", 0x44}, {"RSHIFT", 0x36},
     };
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
         if (!strcasecmp(n, names[i].name)) return names[i].code;
@@ -343,10 +344,13 @@ static int key_by_name(const char *n) {
 }
 
 static void parse_script(const char *s) {
-    char buf[4096];
-    snprintf(buf, sizeof buf, "%s", s);
+    int entries = 1;
+    for (const char *p = s; *p; p++) entries += *p == ',';
+    char *buf = strdup(s);
+    script = calloc((size_t)entries, 2 * sizeof *script);
+    if (!buf || !script) fatal("out of memory");
     char *save, *tok = strtok_r(buf, ",", &save);
-    while (tok && script_n < 254) {
+    while (tok) {
         char *colon = strchr(tok, ':');
         if (colon) {
             *colon = 0;
@@ -354,11 +358,64 @@ static void parse_script(const char *s) {
             char *dur = strchr(colon + 1, ':');
             if (dur) { *dur = 0; hold = strtoull(dur + 1, NULL, 10); }
             int code = key_by_name(colon + 1);
-            script[script_n++] = (typeof(script[0])){at, code, 1};
-            script[script_n++] = (typeof(script[0])){at + hold * 1000000ull, code, 0};
+            script[script_n++] = (struct script_key){at, code, 1};
+            script[script_n++] = (struct script_key){at + hold * 1000000ull, code, 0};
         }
         tok = strtok_r(NULL, ",", &save);
     }
+    free(buf);
+}
+
+/* Random input for long test runs: OMF_RANDOM_KEYS="seed:KEY KEY ..." presses one of the keys
+   (naming one twice makes it twice as likely) for 60-260 ms, every 150-550 ms, once the scripted
+   keys are done. */
+static uint64_t random_state;
+static int random_keys[64], random_key_count;
+
+static uint32_t random_next(void) {
+    random_state ^= random_state << 13, random_state ^= random_state >> 7, random_state ^= random_state << 17;
+    return (uint32_t)(random_state >> 16);
+}
+
+static void parse_random_keys(const char *s) {
+    char *end, buf[512], *save;
+    random_state = (strtoull(s, &end, 10) + 1) * 0x9E3779B97F4A7C15ull;
+    snprintf(buf, sizeof buf, "%s", *end == ':' ? end + 1 : end);
+    for (char *tok = strtok_r(buf, " ", &save); tok && random_key_count < 64; tok = strtok_r(NULL, " ", &save))
+        random_keys[random_key_count++] = key_by_name(tok);
+}
+
+static void random_play(uint64_t t) {
+    static uint64_t release_at, press_at;
+    static int held;
+    if (!random_key_count || script_i < script_n) return;
+    if (held && t >= release_at) { key_event(held, 0); held = 0; }
+    if (held || t < press_at) return;
+    held = random_keys[random_next() % (uint32_t)random_key_count];
+    release_at = t + (60 + random_next() % 200) * 1000000ull;
+    press_at = t + (150 + random_next() % 400) * 1000000ull;
+    if (press_at < release_at) press_at = release_at;
+    key_event(held, 1);
+}
+
+/* OMF_EASY_WINS=1, so that the random player also gets to the endings, prize money and the shop:
+   keep the first robot at full health and the second at 1, so any hit decides a round. */
+static void easy_wins(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("OMF_EASY_WINS") != NULL;
+    if (!on) return;
+    enum { HEALTH = 0x108, HEALTH_MAX = 0x10A };          /* in the robot record */
+    uint32_t mine = RD32(g_pilot1), other = RD32(g_pilot2);
+    if (mine && (int16_t)RD16(mine + HEALTH) > 0) WR16(mine + HEALTH, RD16(mine + HEALTH_MAX));
+    if (other && (int16_t)RD16(other + HEALTH) > 1) WR16(other + HEALTH, 1);
+}
+
+/* OMF_STATS=1: what is loaded when the game ends, to spot things that pile up. */
+static void print_stats(void) {
+    int samples, songs;
+    masi_stats(&samples, &songs);
+    logmsg("stats: %d samples, %d songs, %u KB guest memory in use, %u KB at most, %llu million instructions",
+           samples, songs, heap_used() / 1024, (heap_top() - HEAP_BASE) / 1024, (unsigned long long)icount / 1000000);
 }
 
 void host_pump(void) {
@@ -368,6 +425,8 @@ void host_pump(void) {
         key_event(script[script_i].code, script[script_i].down);
         script_i++;
     }
+    random_play(t);
+    easy_wins();
     static uint64_t run_limit = (uint64_t)-1;
     static int init;
     if (!init) {
@@ -412,6 +471,8 @@ int main(int argc, char **argv) {
     dump_dir = getenv("OMF_DUMP_DIR");
     if (getenv("OMF_DUMP_EVERY")) dump_every = atoi(getenv("OMF_DUMP_EVERY"));
     if (getenv("OMF_KEYS")) parse_script(getenv("OMF_KEYS"));
+    if (getenv("OMF_RANDOM_KEYS")) parse_random_keys(getenv("OMF_RANDOM_KEYS"));
+    if (getenv("OMF_STATS")) atexit(print_stats);
     if (getenv("OMF_TYPEMATIC")) {
         unsigned d = 500, r = 16;
         sscanf(getenv("OMF_TYPEMATIC"), "%u,%u", &d, &r);

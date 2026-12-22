@@ -101,6 +101,7 @@ void joystick_read(gptr ctl) {
         ya += (v & 2) != 0;
         xb += (v & 4) != 0;
         yb += (v & 8) != 0;
+        ICOUNT(41);
         v = io_in8(0x201);
         if (i > 15000) {                         /* an axis never settled */
             if (v & axes_a) U16(ctl + CTL_JOY_A_TIMEOUTS)++;
@@ -128,11 +129,13 @@ static uint8_t axis_zone(uint32_t v, uint32_t lo, uint32_t hi) { return v > hi ?
 
 /* Turn a joystick's axis readings into a direction code in its JOY_STATE. */
 void joystick_direction(gptr joy) {
+    ICOUNT(21);
     U8(joy + JOY_MAX_X) = 0;
     U8(g_joy_retries) = 0;
     U8(joy + JOY_MAX_Y) = 0;
     for (;;) {
         U32(joy + JOY_STATE) &= 0xFFFFFF0F;
+        ICOUNT(84);
         int recent = U8(joy + JOY_FRESH) && !(ticks() - 10 > U32(joy + JOY_READ_TICK)) &&
                      ticks() >= U32(joy + JOY_READ_TICK);
         if (!recent) joystick_read(U32(g_controls));
@@ -164,7 +167,7 @@ void joystick_direction(gptr joy) {
    button 1, button 2. Devices 1 and 2 are the left/right keyboard layouts, 7 and 8 the custom
    ones, 3 and 4 the joysticks. Returns buttons | direction code. */
 uint32_t read_controls(gptr ctl, uint32_t device_arg) {
-    ICOUNT(148);
+    ICOUNT(33);
     uint8_t device = (uint8_t)device_arg;
     int up = 0, down = 0, right = 0, left = 0;
     U8(g_cursor_key_used) = 0;
@@ -179,6 +182,7 @@ uint32_t read_controls(gptr ctl, uint32_t device_arg) {
         return U32(ctl + CTL_JOY_B + JOY_STATE);
     }
     if (!layout) return 0;
+    ICOUNT(116);
 #define LK(i) U8(layout + (i))
     if (KEY(LK(0))) {
         up = 1;
@@ -224,6 +228,7 @@ static void cheat_digit(void) {
 
 /* Turn the keyboard state and BIOS key buffer into a menu key in rec->MI_NEXT, then accept it. */
 void menu_input_poll(gptr rec) {
+    ICOUNT(62);
     uint32_t before = U32(rec + MI_NEXT);
     uint32_t key = 0;
     uint8_t ascii = 0;
@@ -253,6 +258,7 @@ void menu_input_poll(gptr rec) {
     }
 
     if (key) {
+        ICOUNT(62);
         static const struct { uint16_t bios; uint8_t menu; } map[] = {
             {0x011B, KEY_ESCAPE}, {0x4800, KEY_UP}, {0x4900, KEY_PAGE_UP}, {0x4D00, KEY_RIGHT},
             {0x5100, KEY_PAGE_DOWN}, {0x5000, KEY_DOWN},
@@ -290,6 +296,7 @@ void menu_input_poll(gptr rec) {
 
 /* Apply a cheat code that was just entered. */
 static void apply_cheat(gptr rec, int quit_line) {
+    ICOUNT(38);
     uint32_t code = U32(rec + MI_NEXT);
     if (code == CHEAT_OMF && U8(g_cheat_stage) == 5) U8(g_cheat_stage) = 6;
     if (U32(rec + MI_NEXT) == CHEAT_2097) U8(g_advanced_mode) = 1;
@@ -305,6 +312,7 @@ void menu_cheats(gptr rec) { apply_cheat(rec, 0x153); }
 
 /* Read one player's controls into a menu key. */
 static void player_menu_input(gptr rec, gptr player, int owner_on_direction) {
+    ICOUNT(28);
     call_guest(f_0514f0, player, 0, EBX, ECX);
     uint32_t bits = read_controls(U32(g_controls), U8(player + 0x4E));
     if (bits & 0xF0) {
@@ -320,6 +328,7 @@ static void player_menu_input(gptr rec, gptr player, int owner_on_direction) {
 /* Read menu input from the players' controls (`players`: 0 none, 1 player 1, 100 both) and the
    keyboard. Returns the controls' current key word. */
 uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
+    ICOUNT(76);
     uint8_t players = (uint8_t)players_arg;
     U32(rec + MI_NEXT) = 0;
     U8(rec + MI_OWNER) = 0xFF;
@@ -342,6 +351,7 @@ uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
 /* Wait (up to 250 ticks) until no key or joystick button is held or a new key is typed; the BIOS
    key buffer is emptied before and after. */
 void wait_key_release(gptr ctl) {
+    ICOUNT(20);
     uint32_t start = ticks();
     while (bios_keybrd(1)) bios_keybrd(0);
     if (NET_MODE == 1) return;
@@ -350,6 +360,7 @@ void wait_key_release(gptr ctl) {
         if (start + 250 <= ticks()) break;
         uint32_t now = ticks();
         done = 1;
+        ICOUNT(1420);
         if (start > now) start = 0;
         for (int16_t sc = 0; sc < 255; sc++)
             if (KEY(sc)) done = 0;
@@ -365,6 +376,7 @@ void wait_key_release(gptr ctl) {
 
 /* Copy the joystick calibration and game speed from the settings (speed capped at 10). */
 void settings_apply(void) {
+    ICOUNT(21);
     if (NET_MODE != 1) {
         gptr ctl = U32(g_controls);
         U32(ctl + CTL_JOY_A + JOY_CENTER) = U32(g_settings_joy_a);
@@ -378,6 +390,7 @@ void settings_apply(void) {
 
 /* Create and install the keyboard handler object at owner + 0x0C. */
 void keyboard_create(gptr owner) {
+    ICOUNT(14);
     gptr kb = call_guest(w_operator_new, 1, 0, 0, 0);
     if (kb) kb = keyboard_install(kb);
     U32(owner + 0x0C) = kb;
@@ -388,6 +401,7 @@ void keyboard_create(gptr owner) {
    the caller left in CX): its two buttons into bits 0..1 of +8, then wait for the axis
    timers; a timeout clears +0x20 (present) and counts in +0x22. */
 void joystick_poll(gptr j) {
+    ICOUNT(62);
     uint32_t mask = U8(j) == 1 ? 1 : U8(j) == 2 ? 4 : ECX;
     U8(j + 0x20) = 1;
     io_out8(0x201, 0xFF);
@@ -397,6 +411,7 @@ void joystick_poll(gptr j) {
     uint32_t axes = (uint32_t)(int16_t)(mask * 3);
     for (uint32_t n = 0; v & axes; n++) {
         v = io_in8(0x201);
+        ICOUNT(10);
         if (n > 15000) {
             U8(j + 0x20) = 0;
             U16(j + 0x22)++;
@@ -408,6 +423,7 @@ void joystick_poll(gptr j) {
 /* Construct the controls object (g_controls): both joysticks unread and centred (0xCA), the
    second one marked as joystick 2, then read once. */
 gptr controls_init(gptr ctl) {
+    ICOUNT(31);
     U32(ctl + CTL_JOY_A + JOY_CENTER) = 0;
     U32(ctl + CTL_JOY_A + 0x18) = 0;
     U8(ctl + CTL_JOY_A + JOY_FRESH) = 0;
@@ -434,6 +450,7 @@ gptr controls_init(gptr ctl) {
 /* Read the menu controls while a match is on, updating the given robots (either may be 0). A pilot
    already beaten by a negative amount (+0x108) is set back to 0. Returns the menu key. */
 uint16_t menu_read_players(gptr har1, gptr har2) {
+    ICOUNT(30);
     joystick_read(U32(g_controls));
     if (har1 && I16(U32(g_pilot1) + 0x108) < 0) U16(U32(g_pilot1) + 0x108) = 0;
     if (har2 && I16(U32(g_pilot2) + 0x108) < 0) U16(U32(g_pilot2) + 0x108) = 0;

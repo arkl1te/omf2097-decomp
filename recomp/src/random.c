@@ -40,6 +40,7 @@ uint32_t random_below(uint32_t n) {
 }
 
 void random_seed(uint32_t seed) {
+    ICOUNT(43);
     if (U8(g_replay_flags) & 2) return;       /* playing back a recording */
     uint32_t count = ++U32(g_rand_seed_count);
     uint8_t c = (uint8_t)count;
@@ -51,6 +52,7 @@ void random_seed(uint32_t seed) {
 
 /* Square root in 8.8 fixed point (of a value with 8 fraction bits), by Newton's method. */
 uint32_t fixed_sqrt(int32_t x) {
+    ICOUNT(59);
     if (x <= 0) return 0;
     uint32_t b = 1u << (((31 - __builtin_clz((uint32_t)x)) + 8) >> 1 & 31);
     for (;;) {

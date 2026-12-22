@@ -9,9 +9,11 @@
 /* Sort the current list by score, highest first, following entry `pos` through the swaps
    (as far as the original manages: moving it down is undone by the next check). */
 int32_t scores_sort(int32_t pos) {
+    ICOUNT(17);
     int changed;
     do {
         changed = 0;
+        ICOUNT(5 + 19 * 13);
         for (int16_t i = 0; i < 19; i++) {
             int32_t page = I16(g_scores_page + 2);
             gptr a = SCORE_ENTRY(page, i), b = SCORE_ENTRY(page, i + 1);
@@ -19,6 +21,7 @@ int32_t scores_sort(int32_t pos) {
             if ((uint16_t)i == (uint16_t)pos) pos++;
             if (i + 1 == (int16_t)pos) pos--;
             uint8_t tmp[0x18];
+            ICOUNT(49);
             memcpy(tmp, mem + a, 0x18);
             memcpy(mem + a, mem + b, 0x18);
             memcpy(mem + b, tmp, 0x18);
@@ -30,6 +33,7 @@ int32_t scores_sort(int32_t pos) {
 
 /* Clear the high score entries (4 lists of 20, 0x18 bytes each, name at +4) whose name is blank. */
 void scores_clear_blank(void) {
+    ICOUNT(1000);
     for (uint32_t e = g_scores; e < g_scores + 4 * 0x1E0; e += 0x18)
         if (str_is_blank(e + 4)) memset(mem + e, 0, 0x18);
 }

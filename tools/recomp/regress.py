@@ -4,17 +4,22 @@
 For every guest function listed in a coverage file (OMF_COVERAGE output of an OMF_TRACE build),
 snapshot one call during a scripted headless session and replay it with difftest.py.
 
-Usage: regress.py omf_binary game_dir COVERAGE out_dir [--keys KEYS] [--ms N] [--jobs N] [--only ADDR,...]
+Usage: regress.py omf_binary game_dir COVERAGE out_dir [--keys KEYS] [--ms N] [--jobs N] [--only ADDR,...] [--sound]
 
 COVERAGE is a coverage file (used with --keys/--ms) or a directory written by coverage.py, in which
 case each function is tested in the shortest scenario from scenarios.json that calls it.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
+
+import linecover
+from coverage import set_sound
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_KEYS = ('3000:ESC,5000:ESC,6000:UP,6500:UP,7000:UP,7500:UP,8000:UP,8500:UP,9000:UP,9500:UP,10000:UP,'
@@ -43,7 +48,9 @@ def run_call(args, addr, nth, keys, ms):
     shutil.copytree(args.game, game)
     env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(ms), OMF_KEYS=keys,
                OMF_SNAP=f'{addr:x}:{nth}', OMF_SNAP_DIR=d)
-    env.pop('SDL_AUDIO_DRIVER', None)
+    set_sound(env, args.sound)
+    if args.lines:
+        env.update(linecover.environment(os.path.join(d, 'gcov')))
     try:
         subprocess.run([args.omf, '--dir', game], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=ms / 1000 + 60)
@@ -68,6 +75,10 @@ def run_call(args, addr, nth, keys, ms):
     status = last if last in ('MATCH', 'MISMATCH', 'INCOMPLETE') else 'ERROR'
     if 'Traceback' in out:
         status = 'ERROR'
+    if args.lines and status == 'MATCH':
+        lines = linecover.collect(os.path.join(d, 'gcov'))
+        with args.lock:
+            linecover.merge(args.total_lines, lines)
     for f in os.listdir(d):
         if f.endswith('.bin') and status == 'MATCH':
             os.remove(os.path.join(d, f))
@@ -86,7 +97,10 @@ def main():
     ap.add_argument('--only', default='')
     ap.add_argument('--difftest-args', default='', help='extra arguments for difftest.py')
     ap.add_argument('--nths', default='3', help='which calls of each function to check, e.g. 1,3,20,200')
+    ap.add_argument('--sound', action='store_true', help='run with sound (silent output); the default is without')
+    ap.add_argument('--lines', help='with the build from linecover.py: write the hand-written lines run in matching calls')
     args = ap.parse_args()
+    args.lock, args.total_lines = threading.Lock(), {}
     args.omf, args.game, args.out = map(os.path.abspath, (args.omf, args.game, args.out))
     args.difftest_args = args.difftest_args.split()
     args.nths = [int(x) for x in args.nths.split(',')]
@@ -98,7 +112,6 @@ def main():
             args.replaced[int(a, 16)] = int(bits)
     funcs = {}
     if os.path.isdir(args.coverage):
-        import json
         scen = json.load(open(os.path.join(HERE, 'scenarios.json')))
         for name, sc in sorted(((k, v) for k, v in scen.items() if not k.startswith('_')), key=lambda kv: -kv[1]['ms']):
             path = os.path.join(args.coverage, f'coverage_{name}.txt')
@@ -122,6 +135,8 @@ def main():
                 with open(os.path.join(args.out, f'{addr:06x}', 'difftest.txt'), 'w') as f:
                     f.write(out)
             print(f'{addr:06x} {status}', flush=True)
+    if args.lines:
+        json.dump(args.total_lines, open(args.lines, 'w'))
     summary = {}
     for s in results.values():
         summary[s] = summary.get(s, 0) + 1

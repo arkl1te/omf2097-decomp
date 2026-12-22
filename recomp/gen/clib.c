@@ -3563,8 +3563,8 @@ void w_array_destroy(void) {
   RET();                                                        // 06bf15
 }
 
-/* w_free @ 0x06bf16 */
-void w_free(void) {
+/* w_free @ 0x06bf16: OMF_GUARD looks for writes past the end of a block */
+void guest_w_free(void) {
   FN_ENTER(0x6bf16u);
   ICOUNT(7);
   PUSH32(EBX);                                                  // 06bf16
@@ -4030,8 +4030,8 @@ L_06c251:
   RET();                                                        // 06c252
 }
 
-/* w_malloc @ 0x06c253 */
-void w_malloc(void) {
+/* w_malloc @ 0x06c253: so that the self-test can make it fail */
+void guest_w_malloc(void) {
   FN_ENTER(0x6c253u);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 06c253

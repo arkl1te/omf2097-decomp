@@ -9,3 +9,6 @@ recomp/work/
 
 # Pilots saved while playing
 C/OMF/*.CHR
+
+# Python caches
+__pycache__/

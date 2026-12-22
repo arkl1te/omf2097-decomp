@@ -32,6 +32,7 @@ static gptr har_pilot(gptr har) { return U32(g_pilot1 + 4 * har_side(har)); }
 
 /* Construct a robot for player 1 (second = 0) or 2. */
 gptr har_init(gptr har, uint32_t second_arg) {
+    ICOUNT(18730);
     uint32_t second = second_arg & 1;
     har = call_guest(w_array_construct, har + HAR_MOVES, MOVES, 0x1B050, 0) - HAR_MOVES;
     memset(mem + har, 0, 0xA294);
@@ -52,11 +53,13 @@ gptr har_init(gptr har, uint32_t second_arg) {
    sequence count as category 11), and at +0x214 a percentage of 100 * (2/3)^n for the n flags
    among bits 0..14 of +0x1E4. */
 void har_init_move_values(gptr har) {
+    ICOUNT(21 + 9 * MOVES);
     for (int16_t i = 0; i < MOVES; i++) {
         gptr m = MOVE(har, i), pilot = har_pilot(har);
         if (!(U8(m + MOVE_FLAGS) & 0x40)) continue;
-        uint32_t category = U8(m + MOVE_CATEGORY);
-        if (strlen(gstr(m + MOVE_KEYS)) > 2) category = 11;
+        uint32_t category = U8(m + MOVE_CATEGORY), len = (uint32_t)strlen(gstr(m + MOVE_KEYS));
+        ICOUNT(276 + len);
+        if (len > 2) category = 11;
         int32_t bonus = 0;
         switch (category) {
         case 2: bonus = I16(pilot + 0xCA) * 9 + 10; break;
@@ -69,15 +72,18 @@ void har_init_move_values(gptr har) {
         I32(m + MOVE_VALUE) += bonus;
         U8(m + 0x214) = 100;
         for (int bit = 0; bit < 15; bit++)
-            if (U16(m + 0x1E4) >> bit & 1) U8(m + 0x214) = (uint8_t)(U8(m + 0x214) * 2 / 3);
+            if (U16(m + 0x1E4) >> bit & 1) ICOUNT(9), U8(m + 0x214) = (uint8_t)(U8(m + 0x214) * 2 / 3);
     }
 }
 
 /* Lower the value of move `move` (from 15 up) by (damage + 5) * the pilot's factor at +0xE0 / 4,
    and do the same for the moves linked to it. */
 void har_wear_move(gptr har, int32_t move, int32_t damage) {
+    ICOUNT(8);
     while (move > 0 && move < MOVES) {
+        ICOUNT(15);
         if (move >= 15) {
+            ICOUNT(13);
             uint32_t f = call_guest(w_int_to_float, (uint32_t)(damage + 5), 0, 0, 0);
             f = call_guest(w_float_mul, f, U32(har_pilot(har) + 0xE0), 0, 0);
             I32(MOVE(har, move) + MOVE_VALUE) -= (int32_t)call_guest(w_float_to_int, f, 0, 0, 0) >> 2;
@@ -90,6 +96,7 @@ void har_wear_move(gptr har, int32_t move, int32_t damage) {
 
 /* Start a robot's move: on the ground, first turn to face an opponent more than 4 pixels behind. */
 void har_start_move(gptr har, uint32_t move_arg) {
+    ICOUNT(76);
     int16_t move = (int16_t)move_arg;
     gptr opponent = U32(har + HAR_OPPONENT);
     if (!U32(0x8E4C0)) {
@@ -126,6 +133,7 @@ void har_start_move(gptr har, uint32_t move_arg) {
 /* Throw a robot into the air (move 9) at speed (forward, vertical), scaled by its factors at
    +0xCC and +0xC8, with `script` (0: the current one) as the animation. */
 void har_launch(gptr har, int32_t forward, int32_t vertical, gptr script) {
+    ICOUNT(38);
     int32_t direction = U8(har + HAR_FACING) & 2 ? -1 : 1;
     U8(har + HAR_STATE) = 9;
     if (script) {
@@ -175,21 +183,21 @@ static void har_stop_at_wall(gptr har, void (*wall_flash)(int32_t)) {
 /* Keep a robot between the walls (x = 20 and 299, or 300 on the ground). */
 void har_clamp_to_arena(gptr har) {
     int32_t left = 20 << 8, right = (U8(har + HAR_FLAGS) & 0x80 ? 300 : 299) << 8;
-    ICOUNT(33);
+    ICOUNT(21);
     if (U8(har + 0x942) & 0x80) return;
     if (I32(har + HAR_X) < left) {
-        ICOUNT(60);
+        ICOUNT(22);
         har_push_opponent(har, left - I32(har + HAR_X), 1);
         I32(har + HAR_X) = left;
         if (!(U8(har + HAR_FLAGS) & 0x80) && I32(har + HAR_SPEED_X) < 0 && U8(har + HAR_STATE) != 9)
-            har_stop_at_wall(har, button20_start);
+            ICOUNT(38), har_stop_at_wall(har, button20_start);
     }
     if (I32(har + HAR_X) > right) {
-        ICOUNT(60);
+        ICOUNT(22);
         har_push_opponent(har, I32(har + HAR_X) - right, -1);
         I32(har + HAR_X) = right;
         if (!(U8(har + HAR_FLAGS) & 0x80) && I32(har + HAR_SPEED_X) > 0 && U8(har + HAR_STATE) != 9)
-            har_stop_at_wall(har, button21_start);
+            ICOUNT(38), har_stop_at_wall(har, button21_start);
     }
 }
 
@@ -203,7 +211,7 @@ static int32_t distance(gptr a, gptr b, uint32_t field) {
    them vertically: move both apart a pixel at a time. */
 void hars_push_apart(gptr a, gptr b) {
     int32_t height = U8((I32(a + HAR_Y) < I32(b + HAR_Y) ? b : a) + 0x8E4);
-    ICOUNT(30);
+    ICOUNT(19);
     if (!((U8(a + HAR_FLAGS) | U8(b + HAR_FLAGS)) & 0x80)) return;
     if (I16(U32(g_pilot1) + 0x108) < 0 || I16(U32(g_pilot2) + 0x108) < 0) return;
     for (;;) {
@@ -224,9 +232,12 @@ void hars_push_apart(gptr a, gptr b) {
    the time of the last change of direction is kept at +0x44. */
 void har_queue_input(gptr har, uint32_t input) {
     uint32_t count = U8(har + HAR_QUEUED);
-    ICOUNT(50);
-    if (count && !((U32(har + HAR_QUEUE + 4 * (count - 1)) ^ input) & 0xFF)) return;
-    ICOUNT(20);
+    ICOUNT(34);
+    if (count && !((U32(har + HAR_QUEUE + 4 * (count - 1)) ^ input) & 0xFF)) {
+        ICOUNT(24);
+        return;
+    }
+    ICOUNT(16);
     U32(har + HAR_QUEUE + 4 * count) = input;
     U8(har + HAR_QUEUED)++;
     if (U8(har + HAR_INPUT) == 9 || U8(g_playing)) return;
@@ -254,7 +265,7 @@ void har_press_keys(gptr har, gptr keys) {
     /* Direction codes by digit. 7 gives the same as 8, unlike in the player's controls. */
     static const uint8_t direction[10] = {0, 0x60, 0x50, 0x40, 0x70, 0, 0x30, 0x80, 0x80, 0x20};
     uint8_t input = 0;
-    ICOUNT(24);
+    ICOUNT(24 + 45);
     for (int32_t i = (int32_t)strlen(gstr(keys)) - 1; i >= 0; i--) {
         uint8_t key = U8(keys + i);
         ICOUNT(30);
@@ -267,6 +278,7 @@ void har_press_keys(gptr har, gptr keys) {
 
 /* Checksum of a robot, to compare both sides of a network game or a recording with the game. */
 uint32_t har_checksum(gptr har) {
+    ICOUNT(556);
     static const struct { uint16_t offset, size; } fields[] = {
         {0x30, 2}, {0x906, 2}, {0x90, 4}, {0xD0, 1}, {0xB8, 4}, {0xBC, 4}, {0xC0, 4}, {0xC4, 4}, {0x8E2, 1}, {0x8E3, 1},
     };

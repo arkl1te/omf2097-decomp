@@ -6,6 +6,7 @@
 #include "structs.h"
 
 gptr sprite_init(gptr s) {
+    ICOUNT(7);
     U32(s + SPRITE_DATA) = 0;
     U16(s + SPRITE_X) = 0;
     U16(s + SPRITE_Y) = 0;
@@ -16,6 +17,7 @@ gptr sprite_init(gptr s) {
 }
 
 gptr sprite_free(gptr s) {
+    ICOUNT(12);
     if (U32(s + SPRITE_DATA) && !U8(s + SPRITE_SHARED)) call_guest(w_free, U32(s + SPRITE_DATA), 0, 0, 0);
     U32(s + SPRITE_DATA) = 0;
     return s;
@@ -29,7 +31,7 @@ void sprite_shift_colors(gptr s) {
     for (uint16_t off = 0; off < U16(s + SPRITE_SIZE);) {
         uint16_t token = U16(data + off);
         off += 2;
-        ICOUNT(27);
+        ICOUNT(25);
         if ((token & 3) != 1) continue;
         uint16_t n = token >> 2;
         ICOUNT(13 + 16 * n);
@@ -41,14 +43,15 @@ void sprite_shift_colors(gptr s) {
 
 /* Clear a 0x4830-byte animation block and its flag byte. */
 gptr anim_block_clear(gptr obj) {
+    ICOUNT(4680);
     memset(mem + obj + 0x0C, 0, 0x4830);
     U8(obj + 8) = 0;
     return obj;
 }
 
 void empty_function(void) {}
-void empty_function2(void) {}
-void empty_function3(void) {}
+void empty_function2(void) { ICOUNT(1); }
+void empty_function3(void) { ICOUNT(1); }
 void empty_function_2stack(uint32_t a, uint32_t b) {}   /* takes two stack arguments */
 
 /* Start a new frame in an animation table: entries of 0x54 bytes from +0x54 up to +0x4830;
@@ -136,12 +139,14 @@ int32_t draw_list_add(gptr table, int32_t start, int32_t x, int32_t y, gptr spri
 
 /* Free and delete the sprite object at *slot. */
 void sprite_delete(gptr slot) {
+    ICOUNT(15);
     if (U32(slot)) call_guest(w_operator_delete, sprite_free(U32(slot)), 0, 0, 0);
     U32(slot) = 0;
 }
 
 /* Is (x, y) inside the sprite (relative to its origin)? */
 uint32_t sprite_hit_test(gptr s, int32_t x, int32_t y) {
+    ICOUNT(12);
     x -= I16(s + SPRITE_X);
     y -= I16(s + SPRITE_Y);
     return x >= 0 && x <= I16(s + SPRITE_WIDTH) && y >= 0 && y < I16(s + SPRITE_HEIGHT);
@@ -150,6 +155,7 @@ uint32_t sprite_hit_test(gptr s, int32_t x, int32_t y) {
 /* Clear bit 0 of every arena object (200 of 0x44 bytes at +0x63FC) whose kind matches `kind`
    (non-zero) or whose owner is `owner` (non-zero). */
 void arena_objects_disable(gptr arena, uint32_t kind_arg, uint32_t owner) {
+    ICOUNT(3015);
     int32_t kind = (int8_t)kind_arg;
     for (int16_t i = 0; i < 200; i++) {
         gptr o = arena + (uint32_t)i * 0x44;
@@ -160,6 +166,7 @@ void arena_objects_disable(gptr arena, uint32_t kind_arg, uint32_t owner) {
 
 /* Same as sprite_delete, returning the slot. */
 gptr sprite_slot_clear(gptr slot) {
+    ICOUNT(9);
     if (U32(slot)) call_guest(w_operator_delete, sprite_free(U32(slot)), 0, 0, 0);
     U32(slot) = 0;
     return slot;
@@ -169,14 +176,17 @@ gptr sprite_slot_clear(gptr slot) {
    type in the low two bits, n above; type 0 sets the current line (g_sprite_line), type 1 is
    followed by n pixels. */
 void sprite_recolor(gptr s) {
+    ICOUNT(16);
     gptr data = U32(s);
     if (!data) return;
     for (uint16_t i = 0; i < U16(s + 4);) {
         uint16_t code = U16(data + i);
         uint16_t n = code >> 2;
         i += 2;
+        ICOUNT(17);
         if ((code & 3) == 0) U16(g_sprite_line) = n;
         else if ((code & 3) == 1) {
+            ICOUNT(8);
             colors_map(data + i, n);
             i += n;
         }
@@ -185,7 +195,8 @@ void sprite_recolor(gptr s) {
 
 /* Recolour every sprite of an animation (count at +0x0A, 16-byte sprites from +0x0C). */
 void anim_recolor(gptr anim) {
-    for (int16_t i = 0; i < U8(anim + 0x0A); i++) sprite_recolor(anim + 0x0C + (uint32_t)i * 16);
+    ICOUNT(17);
+    for (int16_t i = 0; i < U8(anim + 0x0A); i++) ICOUNT(14), sprite_recolor(anim + 0x0C + (uint32_t)i * 16);
 }
 
 /* ---- drawing sprites ---------------------------------------------------------------------- */
@@ -361,7 +372,7 @@ void sprite_draw_with(gptr sprite, int32_t x, int32_t y, uint32_t forward, uint3
 
 /* Draw a sprite at (x, y) as g_draw_flags says. The box it covers is left in g_text_box. */
 void sprite_draw(gptr sprite, int32_t x, int32_t y) {
-    ICOUNT(75);
+    ICOUNT(116);
     if (!U16(sprite + SPRITE_WIDTH)) return;
     struct drawing d = drawing_begin(sprite, x, y);
     U32(0x90EFC) = (uint32_t)d.clip_x1;

@@ -4,6 +4,7 @@
 /* Write the header and, unless the record is marked as not saved (+0x0F) while
    g_skip_unsaved is set, the data. */
 void record_write(gptr rec, int32_t fd) {
+    ICOUNT(22);
     uint32_t f = (uint32_t)(int16_t)fd;
     call_guest(w_write, f, rec + 4, 12, 0);
     if (!U8(rec + 0x0F) || !U8(g_skip_unsaved)) call_guest(w_write, f, U32(rec), U16(rec + 4), 0);
@@ -11,11 +12,13 @@ void record_write(gptr rec, int32_t fd) {
 
 /* Do two records hold the same amount of data? */
 uint32_t record_same_size(gptr a, gptr b) {
+    ICOUNT(11);
     return U16(a + 4) == U16(b + 4);
 }
 
 /* Checksum of the data and the header. */
 uint32_t record_checksum(gptr rec) {
+    ICOUNT(17);
     return data_checksum(U32(rec), U16(rec + 4)) ^ data_checksum(rec + 4, 12);
 }
 
@@ -26,6 +29,7 @@ uint32_t record_checksum(gptr rec) {
    g_shared_headers[g_shared_next]; its data in the file is skipped. +0x0F marks a record
    whose data it does not own. */
 void record_read(gptr rec, int32_t fd_arg) {
+    ICOUNT(48);
     uint32_t fd = (uint32_t)(int16_t)fd_arg;
     call_guest(w_read, fd, rec + 4, 12, 0);
     gptr screen = U32(g_buttons);
@@ -45,6 +49,7 @@ void record_read(gptr rec, int32_t fd_arg) {
         U16(g_shared_next) = 0xFFFF;
         return;
     }
+    ICOUNT(74);
     uint32_t size = U16(rec + 4);
     if (size & 1) size++;
     if (U32(rec)) call_guest(w_free, U32(rec), 0, 0, 0);

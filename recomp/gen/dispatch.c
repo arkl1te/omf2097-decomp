@@ -226,7 +226,7 @@ const struct guest_fn guest_fns[] = {
   {0x39860u, f_039860},
   {0x39880u, f_039880},
   {0x3989cu, f_03989c},
-  {0x398c0u, f_0398c0},
+  {0x398c0u, tournament_enter},
   {0x39f8cu, mechlab_flag_abi},
   {0x39facu, mechlab_flag2_abi},
   {0x39fccu, pilot_value_total_abi},
@@ -1499,6 +1499,11 @@ const struct replaced_fn replaced_fns[] = {
   {0x6a404u, guest_str_descramble, str_descramble_abi, 0, "str_descramble", 0},
 };
 const unsigned replaced_fn_count = 334;
+const struct replaced_fn replaced_isrs[] = {    /* interrupt handlers */
+  {0x38170u, guest_keyboard_interrupt, keyboard_interrupt_abi, 0, "keyboard_interrupt", 0},
+  {0x38228u, guest_timer_interrupt, timer_interrupt_abi, 0, "timer_interrupt", 0},
+  {0}
+};
 const uint32_t guest_entry = 0x6c5bcu;
 const uint32_t guest_initial_esp = 0x99bf8u;
 const uint64_t guest_code_hash = 0x76b8b21c32549b82ull;

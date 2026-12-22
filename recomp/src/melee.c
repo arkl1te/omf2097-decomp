@@ -3,12 +3,14 @@
 
 /* Remember the selections made (copied into the options). */
 void melee_store_choices(void) {
+    ICOUNT(5);
     U8(g_melee_saved) = U8(g_melee_choice_a);
     U8(g_melee_saved + 1) = U8(g_melee_choice_b);
 }
 
 /* Reset the selection screen's state. */
 void melee_reset(void) {
+    ICOUNT(13);
     U16(g_melee_state) = 0;
     U16(g_melee_state + 2) = 5;
     U16(g_melee_state + 4) = 5;
@@ -22,6 +24,7 @@ static uint32_t melee_opponent_count(void) { return U8(g_melee_extra) ? 10 : 9; 
 /* How many opponents are not yet beaten (g_melee_beaten) - or all of them when the player's
    second pilot is at the last one. */
 uint32_t melee_opponents_left(void) {
+    ICOUNT(117);
     uint32_t n = melee_opponent_count(), left = 0;
     for (int16_t i = 0; (uint32_t)(int32_t)i < n; i++)
         if (!U8(g_melee_beaten + i)) left++;
@@ -30,9 +33,12 @@ uint32_t melee_opponents_left(void) {
 
 /* 1 if any opponent is beaten, 11 if only the one after the list is, else 0. */
 uint32_t melee_any_beaten(void) {
+    ICOUNT(13);
     uint32_t n = melee_opponent_count();
-    for (int16_t i = 0; (uint32_t)(int32_t)i < n; i++)
+    for (int16_t i = 0; (uint32_t)(int32_t)i < n; i++) {
+        ICOUNT(8);
         if (U8(g_melee_beaten + i)) return 1;
+    }
     return U8(g_melee_beaten + n) ? 11 : 0;
 }
 
@@ -43,6 +49,7 @@ void scores_name_upper(gptr s) { str_upper(s); }
 /* After a robot's move reaches its last frames, switch its state to 7 - or 6 when the other
    robot's +0x1F1 is 4 - and remember the move. */
 void har_update_move_state(gptr har, gptr other) {
+    ICOUNT(24);
     gptr af = U32(har + 0xF8);
     gptr move = af + U8(af + 0x4C) * 0x230u;
     uint32_t frame = U32(af + 0x98);
@@ -54,15 +61,21 @@ void har_update_move_state(gptr har, gptr other) {
 }
 
 /* Brighten portrait `index` (a 59 x 39 box at g_portrait_pos[index]) by moving colours 0..47
-   up by 48 - only on screen variant 1. */
+   up by 48 - only on screen variant 1.
+   Once both players of a two-player match have chosen, the game draws the screen with no choice, -1,
+   and calls this too. That box ends 13 rows below the frame buffer: the original changed whatever
+   memory came next, often the screen's own buttons, which could crash the game later. */
 void melee_highlight_portrait(int32_t index_arg) {
     int32_t index = (int16_t)index_arg;
+    ICOUNT(20);
     if (U8(g_melee_screen_kind) != 1) return;
+    ICOUNT(59 * (6 + 39 * 21));
     gptr pos = g_portrait_pos + 4 * (uint32_t)index;
     for (int32_t x = 1; x < 60; x++)
         for (int32_t y = 1; y < 40; y++) {
-            gptr p = U32(g_frame_buffer) + (uint32_t)(I16(pos) + x) + (uint32_t)(I16(pos + 2) + y) * 320;
-            if (U8(p) < 48) U8(p) += 48;
+            uint32_t offset = (uint32_t)(I16(pos) + x) + (uint32_t)(I16(pos + 2) + y) * 320;
+            gptr p = U32(g_frame_buffer) + offset;
+            if (offset < 64000 && U8(p) < 48) U8(p) += 48;
         }
 }
 
@@ -70,6 +83,7 @@ void melee_highlight_portrait(int32_t index_arg) {
 gptr name_title_case(gptr name) {
     strcpy(gstr(g_text_buffer), gstr(name));
     int16_t len = (int16_t)strlen(gstr(name));
+    ICOUNT(31 + 19 * len);
     for (int16_t i = 0; i < len; i++) {
         int8_t c = I8(g_text_buffer + i);
         if (i == 0 || U8(g_text_buffer + i - 1) == ' ') {
@@ -83,6 +97,7 @@ gptr name_title_case(gptr name) {
 /* Start a tournament: nobody beaten yet, and a shuffled opponent order (with the extra
    opponent: 0..11; otherwise 0,0,0,1,1,1,2,2,2,3 and slot 10 empty). */
 void melee_shuffle_opponents(void) {
+    ICOUNT(2700);
     uint32_t n;
     memset(mem + g_melee_beaten, 1, 11);
     if (U8(g_melee_extra)) {
@@ -108,8 +123,13 @@ void melee_shuffle_opponents(void) {
 static void net_robot_init(gptr r, gptr name, gptr pilot) {
     U16(r + 0xF4) = 0;
     U16(r + 0x1E) = (U16(r + 0x1E) & 0x83FF) | (((U16(r + 0x1E) >> 5) & 0x1F) << 10);
-    gstrcpy(r + 4, lang_string((int16_t)(U8(r + 0x98) + 0x15)));
-    if (name) gstrcpy(r + 4, name);
+    gptr robot_name = lang_string((int16_t)(U8(r + 0x98) + 0x15));
+    ICOUNT(55 + 5 * (int32_t)strlen(gstr(robot_name)));
+    gstrcpy(r + 4, robot_name);
+    if (name) {
+        ICOUNT(5 * (int32_t)strlen(gstr(name)));
+        gstrcpy(r + 4, name);
+    }
     U8(r + 0x2C) = U8(pilot + 0x2C);
     U8(r + 0x2D) = U8(pilot + 0x2D);
     U8(r + 0x2E) = U8(pilot + 0x2E);

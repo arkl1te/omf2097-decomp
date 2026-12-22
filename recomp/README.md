@@ -57,8 +57,9 @@ The code is turned into readable C in two layers:
    costs in `guest_NAME`): the speed limit counts guest instructions, so uncounted code makes
    fights run faster. `ICOUNT()` in `src/` also lets pending timer ticks and key presses in, so a
    long function without it delays them. `tools/recomp/speedcheck.py WORKDIR` compares the frame
-   counts and lists the functions whose counted cost differs from the original's; the self-test
-   below prints both costs for the same inputs.
+   counts and lists the functions whose counted cost differs from the original's; use `--runs 14`,
+   as every run plays another fight. The self-test below prints both costs for the same inputs.
+   Don't count loops that wait for the screen's retrace: they take real time.
 
 Every replacement is checked against the original machine code:
 
@@ -79,20 +80,59 @@ only hand-written code calls is NOT-REACHED too: direct C calls skip the snapsho
 is checked through its callers (or with the self-test). Most of a run is spent waiting for the
 game, so `--jobs` can be well above the number of cores. A function that waits on the timer
 (`delay_ticks`, `backdrop_free`) gives NO-RETURN, because interrupts are held back inside a
-snapshot; check that the scenarios still run past it.
+snapshot; check that the scenarios still run past it. `coverage.py`, `regress.py` and `speedcheck.py`
+run silent; with `--sound` the sound driver mixes too, into a silent output.
 
 `work/` (not in git) keeps local test data: `game_ref/` (the frozen game copy, rebuilt with
-`git archive HEAD C/OMF | tar -x --strip-components=2 -C work/game_ref`), `cov/coverage_*.txt`
-(functions each scenario calls) and `regress_results.txt` (the last full regression run).
+`git archive HEAD C/OMF | tar -x --strip-components=2 -C work/game_ref`), `cov/coverage_*.txt` and
+`cov_sound/` (functions each scenario calls) and `regress_results.txt` (the last full regression run).
 
 Functions the scenarios never reach (network code, parts of the mech lab) are checked with the
 self-test: the tracing build runs the generated original and the hand-written version on the same
-random inputs and compares the results (spec syntax in `runtime/selftest.c`):
+random inputs and compares the results: registers, memory, and everything they do outside it (ports,
+interrupts, DOS files, sound driver calls, allocations, fatal errors). A spec can also hand out files,
+moving joysticks, failing allocations and a running clock (syntax in `runtime/selftest.c`):
 
 ```
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace 3a0c4:p64 2eb3c:p64,i0..2,b0x84385=0..2
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace $(grep -v "^#" ../tools/recomp/selftests.txt)   # all saved specs
 ```
+
+Two more checks:
+
+- `../.venv/bin/python ../tools/recomp/soak.py ./omf-trace work/game_ref OUT --minutes 40` plays hours
+  of the game with random keys at 30 times the speed (fights, tournaments, mech lab, menus, all the
+  endings) and reports crashes, hangs, fatal errors, writes past the end of a memory block, and sounds,
+  songs or memory piling up. Kept logs are in OUT. `--plan endings --seed 0 --runs 44 --speed 15` shows
+  every tournament ending with every robot.
+- `../.venv/bin/python ../tools/recomp/linecover.py build|selftests|report` lists the lines of `src/`
+  that no matching self-test or replay has run (give the replay `--lines`).
+
+Not tested: network play. The runtime has no modem or network, so only its single functions are checked.
+
+## Bugs fixed
+
+Add every fix here, as they are easy to miss among the changed lines of a rewrite. Bugs of the
+original game, where our code differs from it on purpose:
+
+| Bug | Fixed in |
+|---|---|
+| Tournament files were never closed: the game died after about 13 tournaments in one session | `tournament_enter`, `runtime/hooks.c` |
+| In every two-player match, once both had chosen, memory after the frame buffer was changed, which could crash the game later | `melee_highlight_portrait`, `src/melee.c` |
+| Rectangles, lines and grids whose width wrapped below zero overwrote all of memory | `fill_row`, `src/screen.c` |
+
+Bugs of our own code or runtime, where it did not do what the original did:
+
+| Bug | Fixed in |
+|---|---|
+| Rectangles, lines and grids starting left of the screen could crash | `fill_row`, `src/screen.c` |
+| A blank file name opened the game folder: crash after losing a tournament match without money for repairs | `int21` (open), `runtime/dos.c` |
+| Memory the game freed was never given back | `heap_free`, `heap_resize`, `runtime/dos.c` |
+| Waits ended more than a timer tick late | `POLL_INTERVAL`, `runtime/io.c` |
+| Fights ran 3-4% too fast, as not all code counted its instructions | `ICOUNT` in all of `src/` |
+| Network play sent the wrong robot health (read 2 bytes too early) | `net_send_health`, `src/com.c` |
+| Registers the original keeps were changed (no visible effect known) | `get_ticks`, `src/timing.c`; `music_play`, `src/masicall.c` |
+| A new menu item was marked as ready before its text was set (no visible effect known) | `menu_item_init`, `src/buttons.c` |
 
 ## Environment variables
 
@@ -108,6 +148,10 @@ GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace $(grep -v "^#" ../too
 | `OMF_NO_SOUND=1` | No audio (headless runs are silent unless `SDL_AUDIO_DRIVER` is set, e.g. `disk`) |
 | `OMF_LOG_MASI=1` | Log sound driver calls |
 | `OMF_COVERAGE=file` | (tracing build) write the guest functions called and how often |
+| `OMF_RANDOM_KEYS="seed:KEY KEY ..."` | Keep pressing random keys from the list once `OMF_KEYS` is done |
+| `OMF_EASY_WINS=1` | Player 1 keeps full health and player 2 has almost none, to reach the endings |
+| `OMF_GUARD=1` | Log writes past the end of the game's memory blocks (checked every frame) |
+| `OMF_STATS=1` | Print the sounds, songs and memory in use at exit |
 | `OMF_NO_IDLE=1` | Disable sleeping in the frame-wait hook |
 | `OMF_CYCLES` | Guest CPU speed in instructions per ms, like DOSBox cycles (default 14500; 0 = unlimited). Fight speed depends on it |
 

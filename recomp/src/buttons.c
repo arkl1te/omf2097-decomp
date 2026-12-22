@@ -13,6 +13,7 @@
 
 /* Remove the highlight from active buttons outside any group. */
 void buttons_unhighlight(gptr list) {
+    ICOUNT(563);
     for (int16_t i = 0; i < BUTTONS; i++) {
         gptr b = BUTTON(list, i);
         if ((U8(b + BTN_FLAGS) & 1) && U16(b + BTN_KIND) && !U8(b + BTN_GROUP)) U8(b + BTN_FLAGS) &= 0xFE;
@@ -21,6 +22,7 @@ void buttons_unhighlight(gptr list) {
 
 /* Highlight (from the first frame) every kind-1 button outside any group. */
 void buttons_highlight(gptr list) {
+    ICOUNT(520);
     for (int16_t i = 0; i < BUTTONS; i++) {
         gptr b = BUTTON(list, i);
         if (!(U8(b + BTN_FLAGS) & 1) && U16(b + BTN_KIND) && !U8(b + BTN_GROUP) && U16(b + BTN_KIND) <= 1) {
@@ -32,6 +34,7 @@ void buttons_highlight(gptr list) {
 
 /* Put each of the 40 menu items in state 9. */
 void menu_items_set_state(gptr m) {
+    ICOUNT(453);
     for (int16_t i = 0; i < 40; i++) {
         gptr item = U32(m + 4 + 4 * (uint32_t)i);
         if (item) U16(item + 0x10) = 9;
@@ -41,9 +44,11 @@ void menu_items_set_state(gptr m) {
 /* Save a rectangle (x0 <= x < x1, y0 <= y < y1) of the frame buffer into the 320x200 buffer at
    o + 0x14, at the same position. */
 void backdrop_save_rect(gptr o, int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_arg) {
+    ICOUNT(18);
     int16_t x0 = (int16_t)x0_arg, x1 = (int16_t)x1_arg, y1 = (int16_t)y1_arg;
     if (!U32(o + 0x14)) return;
     for (int16_t y = (int16_t)y0_arg; y < y1; y++) {
+        ICOUNT(28 + (x1 - x0) / 4);
         uint32_t at = (uint32_t)(int32_t)y * 320 + (uint32_t)(int32_t)x0;
         gmemcpy(U32(o + 0x14) + at, U32(g_frame_buffer) + at, (uint32_t)((int32_t)x1 - x0));
     }
@@ -62,21 +67,23 @@ static void button_start(int index, int32_t amount) {
     U8(b + BTN_FLAGS) |= 1;
     U16(b + BTN_FRAME) = (uint16_t)(U16(b + BTN_START_FRAME) - amount);
 }
-void button20_start(int32_t amount) { button_start(20, amount); }
-void button21_start(int32_t amount) { button_start(21, amount); }
+void button20_start(int32_t amount) { ICOUNT(18); button_start(20, amount); }
+void button21_start(int32_t amount) { ICOUNT(18); button_start(21, amount); }
 
 /* Copy a button's rectangle (int16 x0, x1, y0, y1 at +4) to the screen, both ends inclusive,
    unless option bit 0x10 of g_options_hi is set. */
 void button_present(gptr b) {
+    ICOUNT(18);
     if (U8(g_options_hi) & 0x10) return;
     screen_copy_rect(g_screen, I16(b + 4), I16(b + 8), I16(b + 6) + 1, I16(b + 0x0A) + 1);
 }
 
 /* A box filled with a 5-pixel grid (colour 0xAB) and a two-colour frame (0xA2 / 0xA4). */
 void draw_grid_box(int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_arg) {
+    ICOUNT(50);
     int16_t x0 = (int16_t)x0_arg, y0 = (int16_t)y0_arg, x1 = (int16_t)x1_arg, y1 = (int16_t)y1_arg;
-    for (int16_t x = x0; x < x1; x += 5) screen_line(g_screen, x, y0, x, y1, 0xAB);
-    for (int16_t y = y0; y < y1; y += 5) screen_line(g_screen, x0, y, x1, y, 0xAB);
+    for (int16_t x = x0; x < x1; x += 5) ICOUNT(13), screen_line(g_screen, x, y0, x, y1, 0xAB);
+    for (int16_t y = y0; y < y1; y += 5) ICOUNT(11), screen_line(g_screen, x0, y, x1, y, 0xAB);
     screen_rect(g_screen, x0 + 1, y0 + 1, x1, y1, 0xA2);
     screen_rect(g_screen, x0, y0, x1 - 1, y1 - 1, 0xA4);
 }
@@ -84,6 +91,7 @@ void draw_grid_box(int32_t x0_arg, int32_t y0_arg, int32_t x1_arg, int32_t y1_ar
 /* Destroy a menu item: free its text (+0x0C) unless its type (bits 4..7 of +0x12) is 5 or 6,
    which don't own it, and its saved background (+0). */
 gptr menu_item_destroy(gptr item) {
+    ICOUNT(25);
     uint32_t type = (U16(item + 0x12) >> 4) & 0xF;
     if (type != 5 && type != 6 && U32(item + 0x0C)) {
         call_guest(w_free, U32(item + 0x0C), 0, 0, 0);
@@ -122,13 +130,15 @@ gptr menu_item_init(gptr item, int32_t x0, int32_t y0, int32_t x1, int32_t y1, u
     U32(item + ITEM_SAVED) = 0;
     U16(item + ITEM_STATE) = 9;
     U8(item + 0x14) = 0;
-    U8(item + ITEM_FLAGS) = (uint8_t)(type << 4 | (U8(item + ITEM_FLAGS) & 0x0F) | 7);
-    U32(item + ITEM_TEXT) = text;
+    U8(item + ITEM_FLAGS) = (uint8_t)(type << 4 | (U8(item + ITEM_FLAGS) & 0x0F));
     if (type != 5 && type != 6 && text) {
         U32(item + ITEM_TEXT) = mem_alloc((uint32_t)strlen(gstr(text)) + 1);
         if (!U32(item + ITEM_TEXT)) fatal_message(0xA7, 0x28, 0x80208 /* "buttons.cpp" */);
         gstrcpy(U32(item + ITEM_TEXT), text);
+    } else {
+        U32(item + ITEM_TEXT) = text;
     }
+    U8(item + ITEM_FLAGS) |= 7;         /* only now: allocating the text can end in a fatal error */
     if ((uint8_t)save) {
         gptr r = call_guest(w_operator_new, 12, 0, 0, 0);
         if (r) r = saved_rect_create(r, (int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1);
@@ -143,6 +153,7 @@ static void menu_item_delete(gptr slot) {
 
 /* Destroy all items of a menu. */
 gptr menu_items_free(gptr m) {
+    ICOUNT(375);
     for (int i = 0; i < MENU_ITEMS; i++) {
         menu_item_delete(MENU_ITEM(m, i));
         U32(MENU_ITEM(m, i)) = 0;
@@ -152,6 +163,7 @@ gptr menu_items_free(gptr m) {
 
 /* Create menu item `index`, replacing the one there. */
 void menu_item_add(gptr m, int32_t index, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t type, gptr text) {
+    ICOUNT(45);
     gptr slot = MENU_ITEM(m, (int16_t)index);
     menu_item_delete(slot);
     gptr item = call_guest(w_operator_new, 0x18, 0, 0, 0);
@@ -213,6 +225,7 @@ void menu_item_draw(gptr item) {
 
 /* Move a menu's selection to item `index` and redraw both items. */
 void menu_select(gptr m, int32_t index) {
+    ICOUNT(50);
     int16_t old = I16(m), new = (int16_t)index;
     U8(U32(MENU_ITEM(m, old)) + ITEM_FLAGS) = (U8(U32(MENU_ITEM(m, old)) + ITEM_FLAGS) & 0xFD) | 4;
     U16(m) = (uint16_t)new;
@@ -233,29 +246,37 @@ static bool selectable(gptr m, int16_t i) {
 
 /* Select the next selectable item, wrapping around. */
 void menu_select_next(gptr m) {
+    ICOUNT(24);
     int16_t i = I16(m) + 1;
     menu_items_set_state(m);
-    while (!selectable(m, i))
+    while (!selectable(m, i)) {
+        ICOUNT(11);
         if (++i >= MENU_ITEMS) i = 0;
+    }
     menu_select(m, i);
 }
 
 /* Select the previous selectable item, wrapping around. */
 void menu_select_previous(gptr m) {
+    ICOUNT(24);
     int16_t i = I16(m) - 1;
     menu_items_set_state(m);
     if (i < 0) i = MENU_ITEMS - 1;
-    while (!selectable(m, i))
+    while (!selectable(m, i)) {
+        ICOUNT(11);
         if (--i < 0) i = MENU_ITEMS - 1;
+    }
     menu_select(m, i);
 }
 
 /* Draw all items of a menu, the current one as selected. */
 void menu_draw(gptr m) {
+    ICOUNT(331);
     for (int16_t i = 0; i < MENU_ITEMS; i++) {
         gptr item = U32(MENU_ITEM(m, i));
         if (!item) continue;
         if (i == I16(m)) U16(item + ITEM_STATE) = 8;
+        ICOUNT(6);
         menu_item_draw(item);
     }
 }
@@ -264,6 +285,7 @@ void menu_draw(gptr m) {
 
 /* Give every button that has one its alternative animation script `n`. */
 void buttons_use_script(gptr list, uint32_t n) {
+    ICOUNT(422);
     for (int16_t i = 0; i < BUTTONS; i++) {
         gptr b = BUTTON(list, i), script = U32(b + 0x32C + 4 * (uint32_t)(uint8_t)n);
         if ((U8(b + BTN_STYLE) & 0x40) && script && strlen(gstr(script)) > 2) anim_set_script(b + 0x18C, script);
@@ -272,6 +294,7 @@ void buttons_use_script(gptr list, uint32_t n) {
 
 /* Draw button `index` at its current frame into the frame buffer and the saved background. */
 void backdrop_draw_button(gptr o, uint32_t index) {
+    ICOUNT(30);
     frame_restore(o);
     gptr b = BUTTON(o, (uint8_t)index);
     if (U8(b + BTN_STYLE) & 0x40) {
@@ -284,6 +307,7 @@ void backdrop_draw_button(gptr o, uint32_t index) {
 
 /* Draw a sprite into the frame buffer and the saved background, and show it. */
 void backdrop_draw_sprite(gptr o, int32_t x, int32_t y, gptr sprite) {
+    ICOUNT(25);
     frame_restore(o);
     sprite_draw(sprite, (int16_t)x, (int16_t)y);
     frame_save(o);

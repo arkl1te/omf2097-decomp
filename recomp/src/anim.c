@@ -28,6 +28,7 @@ static int32_t guest_atoi(gptr s) { return (int32_t)call_guest(w_atol, s, 0, 0, 
 
 /* Construct an empty animation. */
 gptr anim_init(gptr a) {
+    ICOUNT(87);
     a = call_guest(w_array_construct, a + ANIM_SPRITES, 25, TYPE_SPRITE, 0) - ANIM_SPRITES;
     U32(a + ANIM_POINTS) = 0;
     U16(a + 8) = 0;
@@ -42,6 +43,7 @@ gptr anim_init(gptr a) {
 
 /* Destroy an animation: its collision points, scripts and sprites. */
 gptr anim_free(gptr a) {
+    ICOUNT(47);
     mem_free(U32(a + ANIM_POINTS));
     U32(a + ANIM_POINTS) = 0;
     mem_free(U32(a + ANIM_SCRIPT));
@@ -55,6 +57,7 @@ gptr anim_free(gptr a) {
 
 /* Construct a robot move: an animation, its text (+0x210), input string (+0x1F9) and values. */
 gptr move_init(gptr m) {
+    ICOUNT(119);
     m = anim_init(m);
     U32(m + 0x1E4) = 0;
     memset(mem + m + 0x1F0, 0, 0x1E);
@@ -75,6 +78,7 @@ gptr move_free(gptr m) {
 
 /* Destroy a robot's 70 moves. */
 gptr har_free(gptr har) {
+    ICOUNT(8);
     return call_guest(w_array_destroy, har + 0x970, 70, TYPE_MOVE, 0) - 0x970;
 }
 
@@ -110,6 +114,7 @@ static int16_t copy_duration(gptr s, int32_t left, gptr digits) {
 /* Give an animation a copy of `script` (0: keep the current one) and add up its length. */
 void anim_set_script(gptr a, gptr script) {
     if (!script) return;
+    ICOUNT(100 + 3 * (int32_t)strlen(gstr(script)));
     U16(a + ANIM_LENGTH) = 0;
     mem_free(U32(a + ANIM_SCRIPT));
     U32(a + ANIM_SCRIPT) = mem_alloc((uint32_t)strlen(gstr(script)) + 1);
@@ -119,10 +124,11 @@ void anim_set_script(gptr a, gptr script) {
     U32(digits + 8) = 0;
     while (at < 900 && at < len) {
         gptr s = U32(a + ANIM_SCRIPT);
-        while (!is_letter(I8(s + at))) at++;
+        while (!is_letter(I8(s + at))) at++, ICOUNT(9);
         at++;
         int16_t used = copy_duration(s + at, len - at, digits);
         at += used;
+        ICOUNT(35 + 27 * used);
         U16(a + ANIM_LENGTH) += (uint16_t)guest_atoi(digits);
         if (!used) break;
     }
@@ -150,6 +156,7 @@ static int32_t read_number(gptr s, int16_t *pos, gptr digits) {
 
 /* The number after a script tag; *pos (int16) moves past it. */
 int32_t tag_number(gptr s, gptr pos) {
+    ICOUNT(10);
     int16_t n = 0;
     int32_t value = read_number(s, &n, 0x82E10);
     U16(pos) += (uint16_t)n;
@@ -164,9 +171,11 @@ static void tag_slide(gptr a, gptr s, int16_t *pos, int32_t time, char axis, uin
     int16_t len = (int16_t)strlen(gstr(s)), at = 0;
     U16(a + slide + 4) = (uint16_t)read_number(s, &at, digits);
     *pos += at;
+    ICOUNT(45);
     while (at < 1000 && at < len) {
         for (;; at++) {
             int8_t c = I8(s + at);
+            ICOUNT(13);
             if (c >= 'A' && (c <= 'Z' || at >= 2000)) break;
             if (c == axis && U8(s + at + 1) == '=') {
                 at += 2;
@@ -176,7 +185,9 @@ static void tag_slide(gptr a, gptr s, int16_t *pos, int32_t time, char axis, uin
             }
         }
         at++;
-        at += copy_duration(s + at, len - at, digits);
+        int16_t copied = copy_duration(s + at, len - at, digits);
+        at += copied;
+        ICOUNT(16 + 25 * copied);
         time += guest_atoi(digits);
     }
     uint16_t value = U16(a + slide + 4);
@@ -567,8 +578,8 @@ static void script_tag_axis(struct script *s, int16_t total, char axis) {
 static void script_tag(struct script *s, int16_t total) {
     char c = (char)script_char(s);
     s->pos++;
-    ICOUNT(18);
-    if (strchr("abcjmopsuz", c)) ICOUNT(12);
+    ICOUNT(26);
+    if (strchr("abcjmopsuz", c)) ICOUNT(21);
     switch (c) {
     case 'a': script_tag_a(s); break;
     case 'b': script_tag_b(s); break;
@@ -653,7 +664,7 @@ void anim_run_script(gptr a, int32_t tick_arg) {
     U8(a + ANIM_FLAGS) |= 0x20;
     U32(TAG_SOUND) = 0;
     int16_t len = (int16_t)strlen(gstr(s.text));
-    ICOUNT(112 + len);
+    ICOUNT(290 + len);
     tag_state_reset();
     if (!U16(a + ANIM_LENGTH)) U16(a + ANIM_LENGTH) = 1;
     int16_t t = (int16_t)(tick % I16(a + ANIM_LENGTH));
@@ -685,7 +696,7 @@ void anim_run_script(gptr a, int32_t tick_arg) {
             cut = false;
             break;
         }
-        ICOUNT(33);
+        ICOUNT(80);
         if (total != t && !(t == 1 && total == 0) && !(U8(g_screen_busy) & 1)) U32(TAG_SOUND) = 0;
         int16_t elapsed = (int16_t)(t - total), duration = (int16_t)guest_atoi(SCRIPT_FRAME + 1);
         total = (int16_t)(total + duration);
@@ -697,7 +708,7 @@ void anim_run_script(gptr a, int32_t tick_arg) {
             script_show_letter(&s, (uint8_t)letter, elapsed, duration);
             continue;
         }
-        ICOUNT(23);                     /* over already: its tags no longer count */
+        ICOUNT(83);                     /* over already: its tags no longer count */
         U16(TAG_DRAW) = 0;
         s.tint_count = 0;
         s.other = 0;

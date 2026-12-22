@@ -22,7 +22,6 @@ int log_dos;
 static char game_dir[1024];
 static uint32_t dta_addr = PSP_BASE + 0x80;
 
-static uint32_t heap_next = HEAP_BASE;
 static uint32_t dosmem_next = DOSMEM_BASE;
 static int exit_code_last;
 
@@ -93,7 +92,7 @@ static int virtual_file(const char *dos_name) {
 }
 
 /* ---- file handles ------------------------------------------------------- */
-#define MAX_HANDLES 64
+#define MAX_HANDLES 20           /* as in DOS, and the size of the C library's own table */
 static int handles[MAX_HANDLES];
 
 static int handle_new(int fd) {
@@ -102,7 +101,20 @@ static int handle_new(int fd) {
     return -1;
 }
 
+/* Open files, one bit per handle. */
+uint32_t dos_open_files(void) {
+    uint32_t mask = 0;
+    for (int h = 5; h < MAX_HANDLES; h++) mask |= (uint32_t)(handles[h] >= 0) << h;
+    return mask;
+}
+
+void dos_close_others(uint32_t keep) {
+    for (int h = 5; h < MAX_HANDLES; h++)
+        if (handles[h] >= 0 && !(keep >> h & 1)) { close(handles[h]); handles[h] = -1; }
+}
+
 static int handle_fd(int h) { return (h >= 0 && h < MAX_HANDLES) ? handles[h] : -1; }
+int dos_host_file(int handle) { return handle_fd(handle); }
 
 /* ---- find first / next -------------------------------------------------- */
 static struct {
@@ -167,16 +179,109 @@ static int find_next_entry(void) {
 }
 
 /* ---- memory --------------------------------------------------------------- */
+/* DPMI memory: whole pages from HEAP_BASE up to heap_next, which only rises. Every page below it
+   belongs to one entry of this list, kept in address order; freed ones are handed out again. */
+static struct heap_block { uint32_t addr, size; int used; } *heap_blocks;
+static size_t heap_block_count, heap_block_max;
+static uint32_t heap_next = HEAP_BASE;
+static uint64_t heap_changed;
+
+static void heap_insert(size_t i, uint32_t addr, uint32_t size, int used) {
+    if (heap_block_count == heap_block_max) {
+        heap_block_max = heap_block_max ? 2 * heap_block_max : 256;
+        heap_blocks = realloc(heap_blocks, heap_block_max * sizeof *heap_blocks);
+        if (!heap_blocks) { fprintf(stderr, "out of memory\n"); abort(); }
+    }
+    memmove(heap_blocks + i + 1, heap_blocks + i, (heap_block_count - i) * sizeof *heap_blocks);
+    heap_blocks[i] = (struct heap_block){addr, size, used};
+    heap_block_count++;
+}
+
+static void heap_remove(size_t i) {
+    heap_block_count--;
+    memmove(heap_blocks + i, heap_blocks + i + 1, (heap_block_count - i) * sizeof *heap_blocks);
+}
+
+static struct heap_block *heap_find(uint32_t addr) {
+    for (size_t i = 0; i < heap_block_count; i++)
+        if (heap_blocks[i].used && heap_blocks[i].addr == addr) return &heap_blocks[i];
+    return NULL;
+}
+
+/* Zeroed memory: the smallest freed block that fits, or new memory. 0 when there is none. */
 uint32_t heap_alloc(uint32_t size) {
-    uint32_t a = (heap_next + 0xFFF) & ~0xFFFu;
-    if (a + size > HEAP_END || a + size < a) return 0;
-    heap_next = a + size;
-    memset(mem + a, 0, size);
-    note_write(a, size);
+    if (size > HEAP_END - HEAP_BASE) return 0;
+    uint32_t pages = size ? (size + 0xFFF) & ~0xFFFu : 0x1000;
+    size_t best = heap_block_count;
+    for (size_t i = 0; i < heap_block_count; i++)
+        if (!heap_blocks[i].used && heap_blocks[i].size >= pages &&
+            (best == heap_block_count || heap_blocks[i].size < heap_blocks[best].size)) best = i;
+    uint32_t a;
+    if (best < heap_block_count) {
+        uint32_t rest = heap_blocks[best].size - pages;
+        a = heap_blocks[best].addr;
+        heap_blocks[best].size = pages;
+        heap_blocks[best].used = 1;
+        if (rest) heap_insert(best + 1, a + pages, rest, 0);
+    } else {
+        /* new memory, starting with the last block if that is free */
+        struct heap_block *last = heap_block_count ? &heap_blocks[heap_block_count - 1] : NULL;
+        a = last && !last->used ? last->addr : heap_next;
+        if (pages > HEAP_END - a) return 0;
+        heap_next = a + pages;
+        if (last && !last->used) *last = (struct heap_block){a, pages, 1};
+        else heap_insert(heap_block_count, a, pages, 1);
+    }
+    heap_changed++;
+    memset(mem + a, 0, pages);
+    note_write(a, pages);
+    return a;
+}
+
+/* Give back a block from heap_alloc(). Its contents stay until it is handed out again. */
+int heap_free(uint32_t addr) {
+    struct heap_block *b = heap_find(addr);
+    if (!b) return 0;
+    size_t i = (size_t)(b - heap_blocks);
+    b->used = 0;
+    if (i + 1 < heap_block_count && !heap_blocks[i + 1].used) {
+        heap_blocks[i].size += heap_blocks[i + 1].size;
+        heap_remove(i + 1);
+    }
+    if (i > 0 && !heap_blocks[i - 1].used) {
+        heap_blocks[i - 1].size += heap_blocks[i].size;
+        heap_remove(i);
+    }
+    heap_changed++;
+    return 1;
+}
+
+/* A block of another size with the same contents, usually elsewhere. 0 (old block kept) when
+   there is no memory for it or `addr` is not a block. */
+static uint32_t heap_resize(uint32_t addr, uint32_t size) {
+    struct heap_block *b = heap_find(addr);
+    if (!b) return 0;
+    uint32_t old_size = b->size;
+    uint32_t a = heap_alloc(size);
+    if (!a) return 0;
+    uint32_t n = size < old_size ? size : old_size;
+    memcpy(mem + a, mem + addr, n);
+    note_write(a, n);
+    heap_free(addr);
     return a;
 }
 
 uint32_t heap_top(void) { return heap_next; }
+
+uint64_t heap_changes(void) { return heap_changed; }
+
+/* Memory in use, for the exit report of long test runs. */
+uint32_t heap_used(void) {
+    uint32_t n = 0;
+    for (size_t i = 0; i < heap_block_count; i++)
+        if (heap_blocks[i].used) n += heap_blocks[i].size;
+    return n;
+}
 
 /* ---- int 21h -------------------------------------------------------------- */
 static void int21(void) {
@@ -232,6 +337,15 @@ static void int21(void) {
             flags = m == 0 ? O_RDONLY : m == 1 ? O_WRONLY : O_RDWR;
         } else {
             flags = O_RDWR | O_CREAT | O_TRUNC | (fn == 0x5B ? O_EXCL : 0);
+        }
+        /* DOS opens no directories. A blank name (the tournament of a pilot who is in none) would be
+           the game folder itself. */
+        struct stat st;
+        if (SELFTEST && selftest_open_fails()) { dos_error(2); break; }
+        if (!name[0] || (!stat(path, &st) && S_ISDIR(st.st_mode))) {
+            logmsg("open(%s) refused: not a file", name);
+            dos_error(name[0] ? 5 : 2);
+            break;
         }
         int fd = open(path, flags, 0644);
         if (fd < 0 && fn == 0x3D) fd = virtual_file(name);
@@ -508,13 +622,15 @@ static void int31(void) {
         SI = (uint16_t)(a >> 16); DI = (uint16_t)a;
         break;
     }
-    case 0x0502: break;
+    case 0x0502:
+        if (!heap_free((uint32_t)SI << 16 | DI)) { SET_CF(); AX = 0x8023; }
+        break;
     case 0x0503: {
         uint32_t size = ((uint32_t)BX << 16) | CX;
         uint32_t old = ((uint32_t)SI << 16) | DI;
-        uint32_t a = heap_alloc(size);
+        if (!heap_find(old)) { SET_CF(); AX = 0x8023; break; }
+        uint32_t a = heap_resize(old, size);
         if (!a) { SET_CF(); AX = 0x8013; break; }
-        memmove(mem + a, mem + old, size);
         BX = (uint16_t)(a >> 16); CX = (uint16_t)a;
         SI = BX; DI = CX;
         break;
@@ -538,7 +654,27 @@ static void bios_timer_tick(void) {
 }
 
 /* Default action of a hardware/software interrupt nobody hooked. */
+static void note_service(int vec) {
+    if (vec == 0x21) {
+        if (AH == 0x3D || AH == 0x3C || AH == 0x5B || AH == 0x41)
+            selftest_note("int21 file", AX, 0, mem + DS_EDX, (uint32_t)strnlen((char *)mem + DS_EDX, 512));
+        else if (AH == 0x40) selftest_note("int21 write", BX, ECX, mem + DS_EDX, ECX);
+        else if (AH == 0x3F) selftest_note("int21 read", BX, ECX, NULL, 0);
+        else if (AH == 0x42) selftest_note("int21 seek", (uint32_t)AX << 16 | BX, (uint32_t)CX << 16 | DX, NULL, 0);
+        else if (AH == 0x25) selftest_note("int21 set vector", AL, EDX, NULL, 0);
+        else if (AH == 0x3E) selftest_note("int21 close", BX, 0, NULL, 0);
+        else selftest_note("int21", AH, 0, NULL, 0);
+    } else if (vec == 0x31) {
+        selftest_note("int31", AX, AX == 0x0205 ? EDX : 0, NULL, 0);
+    } else if (vec == 0x10) {
+        selftest_note("int10", AX, 0, NULL, 0);
+    } else {
+        selftest_note("int", (uint32_t)vec, vec == 0x16 || vec == 0x1A ? AH : 0, NULL, 0);
+    }
+}
+
 static void default_handler(int vec) {
+    if (SELFTEST) note_service(vec);
     switch (vec) {
     case 0x08: bios_timer_tick(); raise_interrupt(0x1C); break;
     case 0x09: {
@@ -549,7 +685,9 @@ static void default_handler(int vec) {
     case 0x10: int10(); break;
     case 0x16: int16(); break;
     case 0x1A:
-        if (AH == 0) { uint32_t t = RD32(BDA_BASE + 0x6C); CX = (uint16_t)(t >> 16); DX = (uint16_t)t;
+        if (AH == 0) { uint32_t t = RD32(BDA_BASE + 0x6C);
+                       if (SELFTEST) selftest_clock(&t);
+                       CX = (uint16_t)(t >> 16); DX = (uint16_t)t;
                        AL = RD8(BDA_BASE + 0x70); WR8(BDA_BASE + 0x70, 0); }
         break;
     case 0x1C: case 0x23: case 0x24: break;

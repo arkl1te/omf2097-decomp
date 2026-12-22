@@ -3,6 +3,7 @@
 
 /* Stop with language-file message `id`, reporting the source line and file. */
 void fatal_message(int32_t id, int32_t line, gptr file) {
+    ICOUNT(4);
     gptr text = lang_string((int16_t)id);
     call_guest(fatal_error, text, (uint32_t)(int16_t)line, file, 0);
 }
@@ -13,6 +14,7 @@ void fatal_message(int32_t id, int32_t line, gptr file) {
 
 /* IRQ1: after the previous handler (the BIOS) has run, record the key's state by scancode. */
 void keyboard_interrupt(void) {
+    icount += 33;            /* ICOUNT may call the interrupt code, which is running */
     cpu.df = 0;
     cpu.iflag = 0;
     chain_interrupt(g_old_keyboard_vector);
@@ -28,6 +30,7 @@ void keyboard_interrupt(void) {
 }
 
 gptr keyboard_install(gptr self) {
+    ICOUNT(201);
     memset(mem + g_key_down, 0, 0xFF);
     U32(g_old_keyboard_vector) = call_guest(w_dos_getvect, 9, 0, 0, 0);
     U16(g_old_keyboard_vector + 4) = (uint16_t)call_guest_edx;   /* selector, returned in DX */
@@ -36,6 +39,7 @@ gptr keyboard_install(gptr self) {
 }
 
 gptr keyboard_uninstall(gptr self) {
+    ICOUNT(11);
     call_guest(w_dos_setvect, 9, 0, U32(g_old_keyboard_vector), U16(g_old_keyboard_vector + 4));
     return self;
 }
@@ -45,6 +49,7 @@ gptr keyboard_uninstall(gptr self) {
 /* IRQ0, reprogrammed to g_timer_rate times the BIOS rate: counts g_timer_ticks and passes every
    g_timer_rate-th tick on to the BIOS, which keeps the time of day right. */
 void timer_interrupt(void) {
+    icount += 36;
     cpu.df = 0;
     io_out8(0x20, 0x20);                                    /* end of interrupt */
     if (U16(g_timer_ticks) > 32000) U16(g_timer_ticks) = 0;
@@ -61,6 +66,7 @@ void timer_interrupt(void) {
 }
 
 gptr timer_install(gptr self) {
+    ICOUNT(35);
     U32(g_old_timer_vector) = call_guest(w_dos_getvect, 8, 0, 0, 0);
     U16(g_old_timer_vector + 4) = (uint16_t)call_guest_edx;
     call_guest(w_dos_setvect, 8, 0, 0x38228 /* timer_interrupt */, cpu.cs);
@@ -72,6 +78,7 @@ gptr timer_install(gptr self) {
 }
 
 gptr timer_uninstall(gptr self) {
+    ICOUNT(20);
     call_guest(w_dos_setvect, 8, 0, U32(g_old_timer_vector), U16(g_old_timer_vector + 4));
     io_out8(0x43, 0x36);
     io_out8(0x40, 0xFF);
@@ -82,6 +89,7 @@ gptr timer_uninstall(gptr self) {
 /* ---- small utilities ----------------------------------------------------------------------- */
 
 uint32_t file_exists(gptr name) {
+    ICOUNT(9);
     int32_t fd = (int32_t)call_guest_cdecl(w_sopen, 2, name, 0x200);
     if (fd == -1) return 0;
     call_guest(w_close, (uint32_t)fd, 0, 0, 0);
@@ -92,6 +100,7 @@ uint32_t file_exists(gptr name) {
    gradients either from the standard set (colour 0..15) or the pilot's own (above 15). `second`
    selects the second half (entries 48..). */
 void robot_palette_build(gptr pilot, uint32_t second) {
+    ICOUNT(420);
     uint16_t base = (uint16_t)second ? 0x30 : 0;
     U8(g_replay_flags) |= 0x20;
     int32_t pal = (int16_t)(I16(pilot + 0x1A) >> 8);
@@ -107,6 +116,7 @@ void robot_palette_build(gptr pilot, uint32_t second) {
 
 /* Remember the smallest amount of free memory seen. */
 uint32_t note_free_memory(void) {
+    ICOUNT(5);
     uint32_t m = dpmi_largest_free_block();
     if ((int32_t)m < I32(g_min_free_memory)) U32(g_min_free_memory) = m;
     return m;
@@ -115,6 +125,7 @@ uint32_t note_free_memory(void) {
 /* The computer opponent's parameters for difficulty `level`: one byte from each of eight
    per-level tables. */
 void ai_load_level(int32_t level_arg) {
+    ICOUNT(170);
     int32_t level = (int16_t)level_arg;
     static const uint32_t dest[8] = {0x90b5a, 0x90b5b, 0x90b5d, 0x90b5c, 0x90b5e, 0x90b5f, 0x90b60, 0x90b61};
     for (int t = 0; t < 8; t++) U8(dest[t]) = U8(g_ai_level_tables + 0x32 * t + 2 * (uint32_t)level);
@@ -123,6 +134,7 @@ void ai_load_level(int32_t level_arg) {
 
 /* Free the long-lived game objects at exit. */
 void game_free_globals(void) {
+    ICOUNT(60);
     if (U32(g_timer_installed)) call_guest(w_operator_delete, timer_uninstall(U32(g_timer_installed)), 0, 0, 0);
     if (U32(g_font)) call_guest(w_operator_delete, U32(g_font), 0, 0, 0);
     if (U32(g_controls)) call_guest(w_operator_delete, U32(g_controls), 0, 0, 0);
@@ -145,6 +157,7 @@ void game_free_globals(void) {
 /* Default settings (`s` = g_settings_speed): speed, difficulty and option bits. Option bits
    0x0603 of the word at +0xFA (g_options) are kept. */
 void settings_set_defaults(gptr s) {
+    ICOUNT(40);
     U16(s + 0xEE) = 100;
     U16(s + 0xF0) = 4;
     U16(s + 0xF2) = 0;
@@ -175,11 +188,13 @@ static void save_file(gptr name, gptr data, uint32_t size) {
    recording. After a network game, a player whose input was the network (9) gets back the
    input saved in g_saved_inputs. */
 void settings_save(gptr name) {
+    ICOUNT(14);
     if (U8(g_playing)) return;
     if (U8(g_net_mode) == 1) {
         if (I16(g_player1_input) == 9) U16(g_player1_input) = U8(g_saved_inputs);
         if (I16(g_player2_input) == 9) U16(g_player2_input) = U8(g_saved_inputs + 1);
     }
+    ICOUNT(100 + 9 * (uint32_t)strlen(gstr(name)));
     save_file(name, g_settings_speed, 0x128);
     save_file(0x80dd3 /* "scores.dat" */, g_scores, 0x780);
 }

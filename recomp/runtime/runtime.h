@@ -41,13 +41,39 @@ extern uint16_t pm_vec_sel[256];
 int host_vector_target(uint32_t t);
 void dos_init(const char *game_dir, const char *cmdline);
 void raise_interrupt(int vec);
-uint32_t heap_top(void);
+void lines_reset(void);                                   /* see cpu.c */
+void lines_dump(void);
+uint32_t dos_open_files(void);                            /* bit mask of handles */
+uint32_t heap_top(void);                                  /* end of the DPMI heap so far (never falls) */
+uint32_t heap_used(void);                                 /* bytes in use */
+uint64_t heap_changes(void);                              /* counts every allocation and free */
+int heap_free(uint32_t addr);
 void note_write(uint32_t addr, uint32_t len);   /* service wrote guest memory (for snapshot replay) */
 void host_path(const char *dos, char *out, size_t n);   /* DOS name -> file in the game folder */
 uint32_t heap_alloc(uint32_t size);                       /* guest memory from the DPMI heap */
 
+/* self-test (selftest.c): while it runs, everything a function does outside guest memory (ports,
+   interrupts, sound driver calls) is noted, to compare the original with the hand-written version */
+extern int selftest_active;
+#ifdef OMF_TRACE
+#define SELFTEST selftest_active
+#else
+#define SELFTEST 0
+#endif
+void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, uint32_t len);
+void selftest_masi(uint8_t fn);          /* stands in for the sound driver */
+int selftest_clock(uint32_t *ticks);     /* the BIOS tick count, if the test has its own; else returns 0 */
+int selftest_malloc_fails(uint32_t size);
+int selftest_open_fails(void);
+uint8_t selftest_joystick(int start);    /* what port 0x201 reads */
+void selftest_fatal(void);               /* the game stopped with an error: ends the call */
+int dos_host_file(int handle);           /* the host's descriptor of an open DOS handle */
+void dos_close_others(uint32_t keep);    /* close the handles not in the bit mask */
+void kbd_set_data(uint8_t code);         /* what port 0x60 reads */
+
 /* sound (masi.c) */
 void masi_hle_init(void);
+void masi_stats(int *sample_count, int *song_count);     /* loaded at the moment */
 void masi_hle_call(uint8_t fn);
 
 /* devices (io.c) */
@@ -66,5 +92,6 @@ extern volatile int quit_requested;
 
 /* host front end (host.c) */
 void host_present(void);
+void guard_check(void);                 /* OMF_GUARD: runtime/hooks.c */
 void host_pump(void);
 void host_idle_wait(void);

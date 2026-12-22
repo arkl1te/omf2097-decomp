@@ -18,7 +18,7 @@ SRC_SRCS = $(notdir $(wildcard src/*.c))
 SRC_OBJS = $(addprefix $(B)/src/,$(SRC_SRCS:.c=.o))
 
 $(OUT): $(GEN_OBJS) $(RT_OBJS) $(SRC_OBJS)
-	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+	$(CC) $(CFLAGS) $(SRC_CFLAGS) -o $@ $^ $(LDLIBS)
 
 $(B)/gen/%.o: gen/%.c runtime/cpu.h gen/funcs.h
 	@mkdir -p $(dir $@)
@@ -26,7 +26,7 @@ $(B)/gen/%.o: gen/%.c runtime/cpu.h gen/funcs.h
 
 $(B)/src/%.o: src/%.c src/guest.h runtime/cpu.h gen/funcs.h gen/symbols.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -Isrc $(RUNTIME_CFLAGS) -c -o $@ $<
+	$(CC) $(CFLAGS) -Isrc $(RUNTIME_CFLAGS) $(SRC_CFLAGS) -c -o $@ $<
 
 $(B)/rt/%.o: runtime/%.c runtime/cpu.h runtime/runtime.h gen/funcs.h
 	@mkdir -p $(dir $@)

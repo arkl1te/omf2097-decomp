@@ -103,6 +103,11 @@ static const char sc_shift[128] = {
 };
 static int kbd_e0;
 
+void kbd_set_data(uint8_t code) {
+    kbd_data = code;
+    kbd_e0 = 0;
+}
+
 void bios_kbd_irq(void) {
     uint8_t sc = kbd_data;
     if (sc == 0xE0) { kbd_e0 = 1; return; }
@@ -253,7 +258,7 @@ static uint8_t in8(uint16_t port) {
     case 0x60: return kbd_data;
     case 0x61: return port61;
     case 0x64: return kbd_head != kbd_tail ? 0x1D : 0x1C;
-    case 0x201: return 0xF0;                    /* no joystick axes, no buttons */
+    case 0x201: return SELFTEST ? selftest_joystick(0) : 0xF0;                    /* no joystick axes, no buttons */
     case 0x3C1: return vga.attr[vga.attr_idx & 0x1F];
     case 0x3C5: return vga.seq[vga.seq_idx & 7];
     case 0x3C7: return 3;
@@ -311,6 +316,7 @@ uint32_t io_in32(uint16_t port) {
 }
 
 void io_out8(uint16_t port, uint8_t v) {
+    if (SELFTEST) selftest_note("out", port, v, NULL, 0);
     switch (port) {
     case 0x20: case 0xA0: return;                /* EOI */
     case 0x21: pic_mask = v; return;
@@ -329,7 +335,7 @@ void io_out8(uint16_t port, uint8_t v) {
         return;
     case 0x42: return;
     case 0x61: port61 = v; return;
-    case 0x201: return;
+    case 0x201: if (SELFTEST) selftest_joystick(1); return;
     case 0x3C0:
         if (!vga.attr_flip) vga.attr_idx = v;
         else vga.attr[vga.attr_idx & 0x1F] = v;
@@ -408,7 +414,10 @@ static void cpu_throttle(void) {
 }
 
 /* ---- time-driven events --------------------------------------------------------------- */
-#define POLL_INTERVAL 2048
+/* Loop turns between two looks at the clock. Interrupts can only arrive then, so it also is how late
+   they can be: a turn of a loop that waits for the timer may cost a few hundred instructions, and at
+   2048 turns such waits ended more than a timer tick late. */
+#define POLL_INTERVAL 256
 static int in_check;
 
 void irq_check(void) {
@@ -440,11 +449,12 @@ void irq_check(void) {
         last_frame_index = frame;
         host_pump();
         host_present();
+        guard_check();
     }
     if (quit_requested) { logmsg("quit requested"); _exit(0); }
 
 #ifdef OMF_TRACE
-    if (snap_active()) { in_check = 0; return; }    /* keep snapshot windows deterministic */
+    if (snap_active() || SELFTEST) { in_check = 0; return; }    /* keep snapshot windows deterministic */
 #endif
     kbd_typematic(t);
     if (cpu.iflag) {

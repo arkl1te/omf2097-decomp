@@ -12,9 +12,9 @@ func 0x6c5bc w_cstart            # program entry (cstrt386): DOS extender detect
 func 0x6eb12 w_cmain             # runs initialisers, builds argv, calls main
 func 0x6f165 w_init_argv         # splits the command line into argc/argv
 func 0x6f222 w_split_args        # counts (and with a buffer, stores) command-line arguments
-func 0x6c253 w_malloc
+func 0x6c253 w_malloc hook    # so that the self-test can make it fail
 func 0x6e37c w_nmalloc           # near-heap allocator core
-func 0x6bf16 w_free
+func 0x6bf16 w_free hook      # OMF_GUARD looks for writes past the end of a block
 func 0x6ba1c w_operator_new
 func 0x6ba10 w_operator_delete
 func 0x6b900 w_memset            # (dest=EAX, value=EDX, count=EBX)
@@ -65,7 +65,8 @@ data 0x91eb8 48 g_dpmi_free_info     # DPMI 0500h result
 # ---- main.cpp ------------------------------------------------------------------------
 func 0x38df4 game_main                # parses ADVANCED, IGNORE, PATH=, MASI, TOURN, ... and runs the game
 func 0x383c8 read_setup_ini      # reads LANG="n" from SETUP.INI
-func 0x39524 fatal_error         # (text=EAX, line=EDX, file=EBX): prints the message, restores text mode, exits
+func 0x39524 fatal_error hook    # (text=EAX, line=EDX, file=EBX): prints the message, restores text mode, exits
+func 0x398c0 tournament_enter hook   # (pilot=EAX): read its tournament (.trn) and rank the opponents
 func 0x39518 fatal_message replace void(int32_t id, int32_t line, gptr file)
 func 0x38228 timer_interrupt replace isr
 func 0x38170 keyboard_interrupt replace isr

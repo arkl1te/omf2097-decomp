@@ -33,13 +33,16 @@ void str_upper(gptr s) {
 /* Remove occurrences of `ch`. After removing one the scan moves on, so of two adjacent copies
    only the first goes - as in the original. */
 void str_remove_char(gptr s, uint32_t ch) {
-    for (int16_t i = 0; (uint32_t)(int32_t)i < guest_strlen(s); i++)
+    for (int16_t i = 0; (uint32_t)(int32_t)i < guest_strlen(s); i++) {
+        ICOUNT(17 + (int32_t)guest_strlen(s));
         if (U8(s + i) == (uint8_t)ch) gmemcpy(s + i, s + i + 1, guest_strlen(s + i + 1) + 1);
+    }
 }
 
 /* Replace every `from` with `to`. */
 void str_replace_char(gptr s, uint32_t from, uint32_t to) {
     int16_t len = (int16_t)guest_strlen(s);
+    ICOUNT(22 + 11 * len);
     for (int16_t i = 0; i < len; i++)
         if (U8(s + i) == (uint8_t)from) U8(s + i) = (uint8_t)to;
 }
@@ -47,17 +50,22 @@ void str_replace_char(gptr s, uint32_t from, uint32_t to) {
 /* Does `s` start with `prefix`? */
 uint32_t str_has_prefix(gptr s, gptr prefix) {
     int16_t len = (int16_t)guest_strlen(prefix);
-    for (int16_t i = 0; i < len; i++)
+    ICOUNT(26 + len);
+    for (int16_t i = 0; i < len; i++) {
+        ICOUNT(8);
         if (U8(s + i) != U8(prefix + i)) return 0;
+    }
     return 1;
 }
 
 /* Replace the heap string at *slot with a copy of `src` (or with nothing when src is 0). */
 void str_assign(gptr slot, gptr src) {
+    ICOUNT(17);
     if (!src) {
         U32(slot) = 0;
         return;
     }
+    ICOUNT(18 + 6 * guest_strlen(src));
     if (U32(slot)) call_guest(w_free, U32(slot), 0, 0, 0);
     U32(slot) = mem_alloc(guest_strlen(src) + 1);
     if (!U32(slot)) fatal_message(0xA7, 0x3D, STRINGS_CPP + 0x4C);
@@ -66,6 +74,7 @@ void str_assign(gptr slot, gptr src) {
 
 /* Replace the heap block at *slot with `size` bytes read from file `fd`. */
 void load_block(gptr slot, uint32_t fd, uint32_t size) {
+    ICOUNT(38);
     int16_t n = (int16_t)size;
     if (U32(slot)) call_guest(w_free, U32(slot), 0, 0, 0);
     U32(slot) = mem_alloc((uint32_t)(int32_t)n);
@@ -77,6 +86,7 @@ void load_block(gptr slot, uint32_t fd, uint32_t size) {
 
 /* A block stored as a 16-bit length followed by the data (see write_string). */
 void read_block(gptr slot, uint32_t fd) {
+    ICOUNT(22);
     gptr len = stack_alloc(4);
     if (call_guest(w_read, fd, len, 2, 0) == 0xFFFFFFFF)
         call_guest(fatal_error, 0x81028 /* "ERROR READING FILE\n" */, 0x1C, STRINGS_CPP + 0x2C, 0);
@@ -88,6 +98,7 @@ void read_block(gptr slot, uint32_t fd) {
 /* Write a string as a 16-bit length (including the terminator; 0 for no string) and the text. */
 void write_string(gptr s, uint32_t fd) {
     gptr len = stack_alloc(4);
+    ICOUNT(37);
     U32(len) = s ? guest_strlen(s) + 1 : 0;
     call_guest(w_write, fd, len, 2, 0);
     call_guest(w_write, fd, s, U16(len), 0);
@@ -179,8 +190,11 @@ gptr lang_string(int32_t id_arg) {
    entry), followed by an empty entry. */
 void load_menu_strings(int32_t first, int32_t count) {
     int16_t n = (int16_t)count, i = 0;
-    for (; i < n; i++)
-        strcpy(gstr(g_menu_strings + 0x2B * (uint32_t)(int32_t)i), gstr(lang_string((int16_t)(first + i))));
+    for (; i < n; i++) {
+        gptr text = lang_string((int16_t)(first + i));
+        ICOUNT(18 + 5 * (int32_t)strlen(gstr(text)));
+        strcpy(gstr(g_menu_strings + 0x2B * (uint32_t)(int32_t)i), gstr(text));
+    }
     U8(g_menu_strings + 0x2B * (uint32_t)(int32_t)i) = 0;
 }
 
@@ -188,10 +202,12 @@ void load_menu_strings(int32_t first, int32_t count) {
    character is not examined, so of two consecutive newlines one remains - as in the original. */
 void str_remove_newlines(gptr buf, int32_t len_arg) {
     int32_t len = (int16_t)len_arg;
+    ICOUNT(18 + 7 * len);
     U8(buf + len) = 0;
     for (int32_t i = 0; i < len; i++) {
         if (U8(buf + i) != '\n') continue;
         U8(buf + i) = 0;
+        ICOUNT(6 + 8 * (len - i));
         for (int32_t j = i + 1; j < len; j++) U8(buf + j - 1) = U8(buf + j);
     }
 }
@@ -200,6 +216,7 @@ void str_remove_newlines(gptr buf, int32_t len_arg) {
 void str_pad(gptr unused, gptr s, int32_t width_arg) {
     (void)unused;
     int32_t width = (int16_t)width_arg, n = (int32_t)strlen(gstr(s));
+    ICOUNT(24 + n + (n < width ? 5 * (width - n) : 0));
     for (; n < width; n++) U8(s + n) = ' ';
     U8(s + width) = 0;
 }
@@ -210,6 +227,7 @@ gptr pilot_filename(gptr unused, gptr name) {
     (void)unused;
     gmemcpy(g_pilot_filename, name, 24);
     int16_t len = (int16_t)strlen(gstr(g_pilot_filename));
+    ICOUNT(95 + 13 * len);
     str_upper(g_pilot_filename);
     for (int16_t i = 0; i < len; i++) {
         int8_t c = I8(g_pilot_filename + i);
@@ -225,6 +243,7 @@ gptr pilot_filename(gptr unused, gptr name) {
 uint32_t data_checksum(gptr buf, int32_t len) {
     uint32_t sum = 0;
     uint8_t shift = 0;
+    ICOUNT(19 + (len > 0 ? 13 * len + len / 4 : 0));
     for (int32_t i = 0; i < len; i++) {
         sum ^= (uint32_t)U8(buf + i) << (shift & 31);
         shift += 8;
@@ -235,6 +254,7 @@ uint32_t data_checksum(gptr buf, int32_t len) {
 
 /* Cut trailing spaces. */
 void str_trim_right(gptr s) {
+    ICOUNT(47);
     gptr end = s + (uint32_t)strlen(gstr(s)) - 1;
     while (U8(end) == ' ') {
         U8(end) = 0;
@@ -245,12 +265,14 @@ void str_trim_right(gptr s) {
 /* Insert `ch` at the start. Like the original this also copies the byte before the string. */
 void str_insert_char(gptr s, uint32_t ch) {
     int16_t len = (int16_t)(guest_strlen(s) + 1);
+    ICOUNT(29 + 7 * len);
     for (int16_t i = len; i >= 0; i--) U8(s + i) = U8(s + i - 1);
     U8(s) = (uint8_t)ch;
 }
 
 /* Does `s` start with `prefix`? (A second copy of str_has_prefix, with a 32-bit counter.) */
 uint32_t str_begins_with(gptr s, gptr prefix) {
+    ICOUNT(33);
     int32_t len = (int32_t)guest_strlen(prefix);
     for (int32_t i = 0; i < len; i++)
         if (U8(s + i) != U8(prefix + i)) return 0;
@@ -266,13 +288,14 @@ void str_first_line(gptr s) {
             U8(g_message_buffer + n++) = U8(s++);
             if (U8(s) == '\n') break;
         }
+    ICOUNT(13 + 10 * n);
     U8(g_message_buffer + n) = 0;
 }
 
 /* Copy `count` bytes from src to dst, turning values below 48 into the digits '0'... */
 void digits_to_ascii(uint32_t unused, uint32_t count, gptr src, gptr dst) {
     (void)unused;
-    ICOUNT(7 + 8 * count);
+    ICOUNT(7 + 12 * count);
     while (count--) {
         uint8_t c = U8(src++);
         U8(dst++) = c < 48 ? c + '0' : c;
@@ -282,7 +305,7 @@ void digits_to_ascii(uint32_t unused, uint32_t count, gptr src, gptr dst) {
 /* The same, reading src backwards from its last byte. */
 void digits_to_ascii_reversed(uint32_t unused, uint32_t count, gptr src, gptr dst) {
     (void)unused;
-    ICOUNT(9 + 8 * count);
+    ICOUNT(9 + 12 * count);
     src += count - 1;
     while (count--) {
         uint8_t c = U8(src--);
@@ -293,6 +316,7 @@ void digits_to_ascii_reversed(uint32_t unused, uint32_t count, gptr src, gptr ds
 /* Only spaces (or empty)? */
 uint32_t str_is_blank(gptr s) {
     int32_t len = (int32_t)guest_strlen(s);
+    ICOUNT(27 + 7 * len);
     for (int32_t i = 0; i < len; i++)
         if (U8(s + i) != ' ') return 0;
     return 1;
@@ -302,6 +326,7 @@ uint32_t str_is_blank(gptr s) {
 uint32_t str_visible_length(gptr s) {
     int32_t len = (int32_t)guest_strlen(s);
     uint32_t count = 0;
+    ICOUNT(30 + 12 * len);
     int visible = 1;
     for (int32_t i = 0; i < len; i++) {
         if (U8(s + i) == '{') visible = 0;
@@ -315,12 +340,15 @@ uint32_t str_visible_length(gptr s) {
    spaces (a new sentence); a '.' restarts the space count. */
 void str_capitalize_sentences(gptr s) {
     int16_t len = (int16_t)guest_strlen(s), spaces = 0;
+    ICOUNT(25 + len);
     for (int16_t i = 0; i < len; i++) {
         uint8_t c = U8(s + i);
         if (c == ' ') {
             spaces++;
+            ICOUNT(9);
             continue;
         }
+        ICOUNT(c == '.' ? 13 : 19);
         if (c != '.') {
             if (spaces == 2 && I8(s + i) >= 'a' && I8(s + i) <= 'z') U8(s + i) -= 0x20;
             if (i == 0 && I8(s) >= 'a' && I8(s) <= 'z') U8(s) -= 0x20;
@@ -333,12 +361,14 @@ void str_capitalize_sentences(gptr s) {
 /* Schedule the "talk" sound for character sound `index` (1..26 whose length in the table is
    at least 5), timed in hundredths of a second from the timer. */
 void text_sound_schedule(int32_t index) {
+    ICOUNT(42);
     int16_t slot = (int16_t)U16(g_text_sound_slot);
     int32_t rate = (int16_t)((int32_t)(U16(g_timer_rate) * 0xB6) / 10);
     int32_t now = (int32_t)(U16(g_timer_ticks) * 100) / rate;
     int16_t i = (int16_t)index;
     if ((U8(g_options) & 2) && U16(g_text_sound_len + 2 * i) >= 5 && i < 0x1B && i && U8(g_sfx_volume_setting)) {
         slot++;
+        ICOUNT(36);
         if (slot >= 1) slot = 0;
         U32(g_text_sound_start + 4 * slot) = (uint32_t)now;
         U16(g_text_sound_params + 2 * slot) = U16(g_text_sound_a + 2 * i);
