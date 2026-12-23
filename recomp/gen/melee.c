@@ -6389,7 +6389,7 @@ L_04eab6:
   ICOUNT(4);
   EAX = M32(g_melee_chosen + 2);                                // 04eab6
   EAX = (int32_t)EAX >> 16;                                     // 04eabb
-  if (M32(g_portrait_exists + EAX * 4) != 0) goto L_04ead1;     // 04eac6
+  if (M32(g_robot_files + EAX * 4) != 0) goto L_04ead1;         // 04eac6
   ICOUNT(2);
   M16(g_melee_choice1)--;                                       // 04eac8
   { IRQ_POLL_AT(0x4eacfu); goto L_04eab6; }                     // 04eacf
@@ -6430,7 +6430,7 @@ L_04eb40:
   EAX = (int32_t)EAX >> 16;                                     // 04eb45
   if ((int32_t)EAX >= 10) goto L_04eb57;                        // 04eb4b
   ICOUNT(2);
-  if (M32(g_portrait_exists + EAX * 4) != 0) goto L_04eb60;     // 04eb55
+  if (M32(g_robot_files + EAX * 4) != 0) goto L_04eb60;         // 04eb55
 L_04eb57:
   ICOUNT(2);
   EDX = 0;                                                      // 04eb57
@@ -7064,7 +7064,7 @@ L_04f29d:
   ICOUNT(4);
   EAX = M32(0x81cdc);                                           // 04f29d
   EAX = (int32_t)EAX >> 16;                                     // 04f2a2
-  if (M32(g_portrait_exists + EAX * 4) != 0) goto L_04f2b8;     // 04f2ad
+  if (M32(g_robot_files + EAX * 4) != 0) goto L_04f2b8;         // 04f2ad
   ICOUNT(2);
   M16(g_melee_choice2)--;                                       // 04f2af
   { IRQ_POLL_AT(0x4f2b6u); goto L_04f29d; }                     // 04f2b6
@@ -7104,7 +7104,7 @@ L_04f326:
   EAX = (int32_t)EAX >> 16;                                     // 04f32b
   if ((int32_t)EAX >= 10) goto L_04f33d;                        // 04f331
   ICOUNT(2);
-  if (M32(g_portrait_exists + EAX * 4) != 0) goto L_04f346;     // 04f33b
+  if (M32(g_robot_files + EAX * 4) != 0) goto L_04f346;         // 04f33b
 L_04f33d:
   ICOUNT(2);
   EBX = 0;                                                      // 04f33d

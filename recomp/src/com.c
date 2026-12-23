@@ -360,15 +360,15 @@ void recording_restore_options(gptr saved) {
     U8(g_arena) = v >> ARENA_BIT & 0x1F;
 }
 
-#define PHOTO 0x114                                     /* of a pilot, see part_slot_write */
+#define PHOTO 0x114                                     /* of a pilot, see photo_slot_write */
 static void record_fighter(gptr pilot, uint32_t fd) {
     robot_save(pilot, fd);
-    part_slot_write(pilot + PHOTO, (int32_t)fd);
+    photo_slot_write(pilot + PHOTO, (int32_t)fd);
 }
 
 static void replay_fighter(gptr pilot, uint32_t fd) {
     robot_load(pilot, fd);
-    part_slot_read(pilot + PHOTO, (int32_t)fd);
+    photo_slot_read(pilot + PHOTO, (int32_t)fd);
 }
 
 /* What follows the pilots in a recording, one after another. */

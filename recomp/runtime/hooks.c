@@ -108,18 +108,3 @@ void fatal_error(void) {
     if (EAX && RD8(EAX)) logmsg("game error: %.200s (%.60s, line %u)", (const char *)mem + EAX, (const char *)mem + EBX, EDX);
     guest_fatal_error();
 }
-
-/* Enter a tournament: read it from its .trn file. The original never closes that file, so the game
-   ran out of file handles (DOS gives a program 20) and died after about 13 tournaments in one
-   session. Close what it left open. */
-uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx);   /* src/guest.c */
-
-void tournament_enter(void) {
-    uint32_t before = dos_open_files();
-    guest_tournament_enter();
-    uint32_t left = dos_open_files() & ~before, eax = EAX, ret = cpu.ret;   /* it has already returned */
-    for (uint32_t h = 0; left >> h; h++)
-        if (left >> h & 1) call_guest(w_close, h, 0, 0, 0);
-    EAX = eax;
-    cpu.ret = ret;
-}

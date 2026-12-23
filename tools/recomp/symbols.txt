@@ -67,7 +67,7 @@ data 0x91eb8 48 g_dpmi_free_info     # DPMI 0500h result
 func 0x38df4 game_main                # parses ADVANCED, IGNORE, PATH=, MASI, TOURN, ... and runs the game
 func 0x383c8 read_setup_ini      # reads LANG="n" from SETUP.INI
 func 0x39524 fatal_error hook    # (text=EAX, line=EDX, file=EBX): prints the message, restores text mode, exits
-func 0x398c0 tournament_enter hook   # (pilot=EAX): read its tournament (.trn) and rank the opponents
+func 0x398c0 tournament_enter replace void(gptr pilot)
 func 0x39518 fatal_message replace void(int32_t id, int32_t line, gptr file)
 func 0x38228 timer_interrupt replace isr
 func 0x38170 keyboard_interrupt replace isr
@@ -277,9 +277,9 @@ func 0x2cfbc netmsg_record replace void(gptr msg, uint32_t fd)
 data 0x819d0 80 g_netmsg_sizes       # payload size per message type
 func 0x57220 note_free_memory replace uint32_t(void)
 data 0x84954 4 g_min_free_memory
-func 0x3bfd8 ai_load_level replace void(int32_t level)
-data 0x81e54 400 g_ai_level_tables   # 8 tables of 25 words
-data 0x90b59 9 g_ai_level            # level, then the eight parameters
+func 0x3bfd8 robot_load_limits replace void(int32_t model)
+data 0x81e54 400 g_robot_limit_tables   # 8 tables of 25 words, an entry for each robot model
+data 0x90b59 9 g_robot_limits      # the model, two words of the texts (its arms, legs), the highest levels of the six upgrades
 func 0x45348 sprite_delete replace void(gptr slot)
 func 0x34d14 str_trim_right replace void(gptr s)
 func 0x69648 sample_release replace void(gptr sample)
@@ -309,7 +309,7 @@ data 0x8e610 4 g_font                # the small font object
 func 0x2a208 menu_items_reset replace gptr(gptr m)
 func 0x3bdbc mechlab_present replace void(void)
 func 0x3d798 mechlab_select_button replace void(int32_t index)
-func 0x3b378 robot_number_parts replace void(gptr robot)
+func 0x3b378 pilot_rank_rivals replace void(gptr pilot)
 func 0x480c0 robot_free replace void(gptr robot)
 func 0x27128 arena_objects_disable replace void(gptr arena, uint32_t kind, uint32_t owner)
 data 0x90ac2 3 g_mechlab_busy        # three flags: a dialog or sub-screen is open
@@ -340,10 +340,10 @@ func 0x1e37c har_set_controller replace void(gptr har)
 data 0x8e5bc 1 g_player1_input
 data 0x8e5be 1 g_player2_input
 data 0x8437a 1 g_net_host
-func 0x39f8c mechlab_flag replace uint32_t(uint32_t bit)
-data 0x90abc 4 g_mechlab_flags
-func 0x3a0c4 pilot_value replace uint32_t(gptr p)
-func 0x39fcc pilot_value_total replace uint32_t(gptr p)
+func 0x39f8c robot_has_file replace uint32_t(uint32_t model)
+data 0x90abc 4 g_robots_with_file    # a bit for each model
+func 0x3a0c4 rival_value replace uint32_t(gptr rival)
+func 0x39fcc rival_strength replace uint32_t(gptr rival)
 func 0x2f558 str_first_line replace gptr(gptr s)
 func 0x68888 voice_set_volume_target replace void(int32_t voice, uint32_t volume)
 func 0x688b8 voice_set_pan_source replace void(int32_t voice, uint32_t player)
@@ -368,9 +368,9 @@ func 0x2d3ec netmsg_queue_init replace gptr(gptr q)
 func 0x2ecd4 netmsg_count_local replace void(gptr msg)
 func 0x2ed10 netmsg_count_remote replace void(gptr msg)
 func 0x365d4 delay_short replace void(void)
-func 0x39fac mechlab_flag2 replace uint32_t(uint32_t bit)
-data 0x90ab8 4 g_mechlab_flags2
-func 0x48120 part_slot_clear replace void(gptr slot)
+func 0x39fac robot_is_sold replace uint32_t(uint32_t model)
+data 0x90ab8 4 g_robots_sold         # the same for those that can be bought
+func 0x48120 photo_slot_clear replace void(gptr slot)
 func 0x4a4b8 melee_store_choices replace void(void)
 data 0x847c6 2 g_melee_choice1       # int16: portrait the player has the cursor on, 0..9
 data 0x81cde 2 g_melee_choice2
@@ -417,7 +417,7 @@ func 0x540d8 har_update_move_state replace void(gptr har, gptr other)
 func 0x56854 screen_release replace gptr(gptr screen)
 func 0x5a304 copy_dithered replace stack void(uint32_t level, uint32_t count, gptr src, gptr dst)
 func 0x5f9e0 str_is_blank replace uint32_t(gptr s)
-func 0x48240 part_slot_write replace void(gptr slot, int32_t fd)
+func 0x48240 photo_slot_write replace void(gptr slot, int32_t fd)
 func 0x4a42c melee_highlight_portrait replace void(int32_t index)
 data 0x81ce0 1 g_melee_screen_kind   # 0 pilots, 1 robots, 100 before the first
 data 0x81daa 40 g_portrait_pos        # int16 x, y of each portrait
@@ -518,7 +518,7 @@ data 0x8bc78 1024 g_shared_data      # record data by shared slot
 data 0x8e496 2 g_shared_next         # slot whose header replaces the next record read, -1 = none
 data 0x843b0 4 g_shared_count        # records using shared data
 data 0x843ac 4 g_records_loaded
-func 0x3b834 robot_set_from_template replace void(gptr t, gptr r)
+func 0x3b834 pilot_from_rival replace void(gptr rival, gptr pilot)
 func 0x4a084 net_robots_init replace void(gptr r1, gptr r2)
 func 0x2b75c net_send_event replace void(uint32_t player, uint32_t value)
 data 0x8439c 1 g_record_mode          # 1: write events to the recording file, 2: queue them (network)
@@ -619,7 +619,6 @@ data 0x915f8 12 g_voice_volume
 data 0x91610 12 g_voice_pitch
 func 0x6c3a6 w_itoa                  # (value=EAX, buffer=EDX, radix=EBX) -> buffer
 func 0x6c214 w_register_destructor   # C++ runtime: run the destructor block at EAX on exit
-func 0x1e610 mechlab_draw            # redraws the mech lab's frame (jumps to 0x3d850 with EAX = 0)
 func 0x3bf30 mechlab_panel_fade_out replace void(void)
 func 0x3bf88 mechlab_panel_fade_in replace void(void)
 func 0x3bed8 mechlab_fade_out replace void(void)
@@ -631,10 +630,10 @@ func 0x43e68 gauge_draw replace void(int32_t x, int32_t y, int32_t value, int32_
 func 0x43c70 gauge_draw_small replace void(int32_t x, int32_t y, int32_t value, int32_t count)
 func 0x3c764 pilot_update_prices replace void(gptr p)
 func 0x3d5e4 pilot_drop_unaffordable replace void(gptr p)
-func 0x4816c part_slot_read replace void(gptr slot, int32_t fd)
+func 0x4816c photo_slot_read replace void(gptr slot, int32_t fd)
 func 0x45670 pilot_load_photo replace void(gptr slot)
 func 0x4536c photo_draw replace int16_t(int32_t x, int32_t y, int32_t number, uint32_t step)
-func 0x48130 part_slot_draw replace void(gptr slot, int32_t x, int32_t y)
+func 0x48130 photo_slot_draw replace void(gptr slot, int32_t x, int32_t y)
 func 0x44bd8 pilot_load replace int32_t(gptr p, gptr name)
 func 0x34424 text_draw_styled replace void(gptr font, gptr text, int32_t x, int32_t y)
 func 0x34038 text_apply_tag replace int16_t(gptr s)
@@ -718,13 +717,13 @@ func 0x1e5e8 vs_frame_draw replace void(void)
 func 0x4b3dc vs_continue_box replace int32_t(void)
 func 0x482dc pilot_card_draw replace void(gptr template, int32_t column, uint32_t player)
 func 0x491c8 robot_save replace void(gptr robot, uint32_t fd)
-func 0x3b400 robot_make_template replace void(gptr t, gptr p)
+func 0x3b400 rival_from_pilot replace void(gptr rival, gptr pilot)
 func 0x3b644 opponent_load replace int32_t(gptr t, gptr robot)
 func 0x3bac0 mechlab_start replace void(void)
 func 0x3d4fc pilot_make_offers replace void(gptr p)
 func 0x41be8 mechlab_ask replace int32_t(void)
 func 0x44930 pilot_load_named replace int32_t(gptr p, gptr name)
-func 0x44e48 pilot_restore_parts replace void(gptr p)
+func 0x44e48 pilot_restore_rivals replace void(gptr p)
 func 0x450bc pilot_save replace void(gptr p)
 
 # ---- batch: hitting, blocking and damage; what robots can do and how input moves them -------------
@@ -876,6 +875,96 @@ data 0x90e64 2 g_melee_refresh       # uint16: frames for which the whole screen
 data 0x90e66 2 g_melee_stat          # per player: ability to change, 0..2
 data 0x90e68 2 g_melee_can_change    # per player, 1: has found out how to change abilities
 data 0x821b8 33 g_pilot_colors       # three colours for each pilot
-data 0x81d58 44 g_portrait_exists    # int32 per portrait, 0: none
+data 0x81d58 44 g_robot_files         # gptr per model: the name of its file
 data 0x8e5cc 6 g_robot_colors        # three per player, as set with the keys 1 to 6 (SETUP.CFG)
 data 0x8c67b 256 g_box_shades        # what each colour becomes behind a translucent box
+data 0x81d2c 44 g_robot_prices        # int32 per model
+data 0x81e00 2 g_lab_quit_y           # int16: where the vertical texts QUIT and DONE are
+data 0x81e34 32 g_rival_skill_limits  # per difficulty: highest skill and blocking of a rival (int32)
+data 0x82038 64 g_lab_places_main     # places of the menu entries on each screen, see g_lab_places
+data 0x82078 64 g_lab_places_question
+data 0x820b8 64 g_lab_places_robot
+data 0x820f8 64 g_lab_places_difficulty
+data 0x82138 64 g_lab_places_training
+data 0x82178 64 g_lab_places_scroll
+data 0x84963 1 g_simulation           # 1: the next fight is one in the simulator
+data 0x84986 1 g_order_wanted         # 1: the shareware version's tournament is won, show the invitation to order
+data 0x906e0 4 g_lab_cursor_speed     # int16 x, y
+data 0x906e4 2 g_lab_frame_time       # g_timer_ticks at the last frame
+data 0x906e6 1 g_lab_info_height
+data 0x906e7 1 g_lab_text_row         # int8: height or width of the last text, for the next one
+data 0x906e8 84 g_lab_info            # the line of text about the selected entry
+data 0x907a0 760 g_photo_cache        # five photo slots of 0x98 bytes
+data 0x90a98 2 g_photo_next           # int16: the slot that is replaced next
+data 0x90a9c 2 g_new_pilot_photo      # int16: photo shown last for a new pilot
+data 0x90a9e 2 g_tournament_files     # int16: how many there are
+data 0x90aa8 14 g_photo_file          # name of the file that photos come from
+data 0x90ac0 1 g_lab_panel_dark       # 1: the panel has been faded out already when the next question is asked
+data 0x90ac1 1 g_lab_panel_stays      # 1: the panel isn't faded out after the choice
+data 0x90ac5 1 g_lab_cant_select      # 1: what is shown can't be chosen
+data 0x90ac6 1 g_lab_new_pilot        # 1 while a new pilot enters a tournament; not used
+data 0x90ac8 4 g_photo                # photo slot drawn last
+data 0x90acc 2 g_lab_scroll_start     # int16: what the next choice starts at
+data 0x90ad0 4 g_tournament_fee
+data 0x90ad5 1 g_pilot_keep_photos    # 1: pilot_load doesn't change g_photo_file
+data 0x90ad6 2 g_photos               # int16: how many are in the file
+data 0x90adb 1 g_lab_buying           # 1: upgrades are bought, 0: sold
+data 0x90adc 1 g_lab_offers           # how many robots are on offer
+data 0x90ae6 2 g_lab_details          # 1: the texts about the selected entry are drawn
+data 0x90ae8 2 g_lab_label_frames     # frames for which the texts on the buttons are drawn again, over a pressed button
+data 0x90aec 2 g_lab_entry            # int16: selected entry of the menu
+data 0x90af0 64 g_lab_places          # int16 x, y for each entry: where the cursor goes
+data 0x90b30 4 g_lab_cursor           # int16 x, y
+data 0x90b36 2 g_lab_escaped          # 0xFFFF after Escape
+data 0x90b3e 2 g_lab_cursor_stays     # 1: the cursor doesn't move in the next frame
+data 0x90b42 2 g_lab_list_offers      # int16, 10: the robots on offer are always listed; never set
+data 0x90b7c 90 g_tournament_names    # ten names of 9 bytes, without .TRN
+data 0x90bd6 2 g_saved_pilots         # int16: how many there are besides the first player's
+data 0x90bd8 4 g_saved_pilot_names    # gptr: their files, 14 bytes each
+data 0x90bdc 4 g_lab_photo            # gptr to the sprite of the photo that is shown, 0 = none
+data 0x90be0 428 g_lab_robot          # a pilot record for robots that are shown or priced
+data 0x90d8c 4 g_tournament_usual_worth   # int32: what an entrant usually has
+data 0x90d90 1 g_lab_colors_new       # 1: the robot's colours have changed
+data 0x90d94 4 g_lab_pilot            # gptr: the pilot shown
+data 0x90d98 2 g_photo_fd             # int16, 0 or -1 = closed
+func 0x6ccb6 w_sqrt                   # double
+func 0x6ce4f w_opendir
+func 0x6ce5c w_readdir                # -> entry, its name at +0x1E
+func 0x6ce96 w_closedir
+func 0x6cd10 w_remove
+func 0x6cd16 w_float_cmp
+func 0x3cbb0 pilot_sell_upgrade replace gptr(gptr pilot)
+func 0x3a1a0 rival_spend replace void(gptr rival)
+func 0x3adc0 tournament_round replace void(gptr pilot, uint32_t fought)
+func 0x3d850 lab_frame replace void(gptr places)
+func 0x1e610 mechlab_draw replace void(void)
+func 0x45340 lab_draw_typing replace void(void)
+func 0x48f94 disabled_shade replace void(gptr pixels, uint32_t unused, uint32_t count)
+func 0x4404c lab_show_pilot replace void(gptr pilot)
+func 0x48440 lab_show_opponents replace void(int32_t selected)
+func 0x45840 lab_show_tournament replace void(int32_t number)
+func 0x45d20 tournaments_sort replace void(int32_t count)
+func 0x45f10 choose_tournament replace void(gptr index)
+func 0x45760 choose_photo replace void(gptr index, uint32_t unused1, uint32_t unused2, uint32_t step)
+func 0x4733c choose_saved_pilot replace void(gptr index)
+func 0x48c40 choose_opponent replace void(gptr index)
+func 0x473a0 list_saved_pilots replace int16_t(void)
+func 0x4605c lab_scroll replace int16_t(uint32_t callback)
+func 0x46708 lab_new_tournament replace int16_t(gptr pilot, uint32_t new_pilot)
+func 0x41f08 lab_trade replace void(void)
+func 0x4253c lab_upgrades replace void(gptr pilot)
+func 0x3f218 lab_run replace void(void)
+func 0x3989c lab_robot_init replace void(void)     # C++ constructor of g_lab_robot
+func 0x39880 lab_robot_exit replace void(void)
+func 0x492b0 photo_cache_exit replace void(gptr cache)
+func 0x39860 photo_array_exit replace void(gptr array)
+func 0x63bc8 shop_run                 # the bill after a tournament fight, and what the mechanic says
+func 0x65820 tournament_ending_show   # the end of the tournament that the first pilot has won
+func 0x6c01a w_register_static       # C++ runtime: the same for a static object
+data 0x9073c 2 g_lab_last_main        # int16 for each menu: the entry whose text is shown
+data 0x9073e 2 g_lab_last_training
+data 0x90754 2 g_lab_last_difficulty
+data 0x9076c 2 g_lab_last_question
+data 0x9076e 2 g_lab_last_trade
+data 0x90770 2 g_lab_last_robot
+data 0x90aa0 2 g_lab_last_scroll

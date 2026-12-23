@@ -3727,8 +3727,8 @@ void f_06c00f(void) {
   RET();                                                        // 06c019
 }
 
-/* f_06c01a @ 0x06c01a */
-void f_06c01a(void) {
+/* w_register_static @ 0x06c01a: C++ runtime: the same for a static object */
+void w_register_static(void) {
   FN_ENTER(0x6c01au);
   ICOUNT(6);
   PUSH32(EDX);                                                  // 06c01a
@@ -3981,7 +3981,7 @@ void f_06c209(void) {
 void w_register_destructor(void) {
   FN_ENTER(0x6c214u);
   ICOUNT(1);
-  { f_06c01a(); return; }                                       // 06c214
+  { w_register_static(); return; }                              // 06c214
 }
 
 /* f_06c219 @ 0x06c219 */
@@ -5320,8 +5320,8 @@ L_06cc8d:
   { IRQ_POLL_AT(0x6cc9eu); goto L_06c84d; }                     // 06cc9e
 }
 
-/* f_06ccb6 @ 0x06ccb6 */
-void f_06ccb6(void) {
+/* w_sqrt @ 0x06ccb6: double */
+void w_sqrt(void) {
   FN_ENTER(0x6ccb6u);
   ICOUNT(7);
   PUSH32(EBP);                                                  // 06ccb6
@@ -5373,8 +5373,8 @@ L_06cd06:
   RET();                                                        // 06cd0f
 }
 
-/* f_06cd10 @ 0x06cd10 */
-void f_06cd10(void) {
+/* w_remove @ 0x06cd10 */
+void w_remove(void) {
   FN_ENTER(0x6cd10u);
   ICOUNT(1);
   goto L_06f53e;                                                // 06cd10
@@ -5399,8 +5399,8 @@ L_06f559:
   RET();                                                        // 06f55c
 }
 
-/* f_06cd16 @ 0x06cd16 */
-void f_06cd16(void) {
+/* w_float_cmp @ 0x06cd16 */
+void w_float_cmp(void) {
   FN_ENTER(0x6cd16u);
   ICOUNT(2);
   EAX ^= EDX;                                                   // 06cd16
@@ -5560,8 +5560,8 @@ L_06ce43:
   RET();                                                        // 06ce4e
 }
 
-/* f_06ce4f @ 0x06ce4f */
-void f_06ce4f(void) {
+/* w_opendir @ 0x06ce4f */
+void w_opendir(void) {
   FN_ENTER(0x6ce4fu);
   ICOUNT(5);
   PUSH32(EDX);                                                  // 06ce4f
@@ -5571,8 +5571,8 @@ void f_06ce4f(void) {
   RET();                                                        // 06ce5b
 }
 
-/* f_06ce5c @ 0x06ce5c */
-void f_06ce5c(void) {
+/* w_readdir @ 0x06ce5c: -> entry, its name at +0x1E */
+void w_readdir(void) {
   FN_ENTER(0x6ce5cu);
   ICOUNT(5);
   PUSH32(EBX);                                                  // 06ce5c
@@ -5612,8 +5612,8 @@ L_06ce91:
   RET();                                                        // 06ce95
 }
 
-/* f_06ce96 @ 0x06ce96 */
-void f_06ce96(void) {
+/* w_closedir @ 0x06ce96 */
+void w_closedir(void) {
   FN_ENTER(0x6ce96u);
   ICOUNT(2);
   { uint32_t a = EAX, b = EAX; uint32_t r = (uint32_t)(a & b); cpu.cf = 0; cpu.of = 0; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1;  }  // 06ce96
@@ -10120,7 +10120,7 @@ L_06ef49:
   DL = M8(ECX + 0x19);                                          // 06ef53
   CALL(f_06ee7a, 0x6ef5b);                                      // 06ef56
   EAX = ESP;                                                    // 06ef5b
-  CALL(f_06cd10, 0x6ef62);                                      // 06ef5d
+  CALL(w_remove, 0x6ef62);                                      // 06ef5d
 L_06ef62:
   ICOUNT(7);
   EAX = ESI;                                                    // 06ef62

@@ -1309,7 +1309,7 @@ L_05985e:
   CALL(w_float_add, 0x59887);                                   // 059882
   EDX = EAX;                                                    // 059887
   EAX = ESI;                                                    // 059889
-  CALL(f_06cd16, 0x59890);                                      // 05988b
+  CALL(w_float_cmp, 0x59890);                                   // 05988b
   if ((cpu.sf != cpu.of)) { IRQ_POLL_AT(0x59890u); goto L_0597a1; }  // 059890
   ICOUNT(1);
   S16(ESP + 0x338)++;                                           // 059896
@@ -1355,7 +1355,7 @@ L_0598b8:
   EAX = S32(ESP + 0x310);                                       // 05992d
   S32(ESP + 0x30c) = EDX;                                       // 059934
   EDX = 0;                                                      // 05993b
-  CALL(f_06cd16, 0x59942);                                      // 05993d
+  CALL(w_float_cmp, 0x59942);                                   // 05993d
   if ((cpu.zf | (cpu.sf != cpu.of))) { IRQ_POLL_AT(0x59942u); goto L_0596b8; }  // 059942
   ICOUNT(26);
   EAX = S32(ESP + 0x310);                                       // 059948

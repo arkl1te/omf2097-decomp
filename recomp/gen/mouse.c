@@ -25,7 +25,7 @@ void guest_run_order_program(void) {
   CALL(music_play_abi, 0x578b8);                                // 0578b3
   AH = 0;                                                       // 0578b8
   EDI = g_data_path;                                            // 0578ba
-  M8(0x84986) = AH;                                             // 0578bf
+  M8(g_order_wanted) = AH;                                      // 0578bf
   EAX = g_screen;                                               // 0578c5
   EBX = 0;                                                      // 0578ca
   CALL(palette_fade_out_abi, 0x578d1);                          // 0578cc

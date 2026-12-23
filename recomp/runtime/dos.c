@@ -122,7 +122,23 @@ static struct {
     char pattern[16];
     DIR *d;
     int attrs;
+    char last[256];             /* self-test: the name returned last */
 } find;
+
+/* The next file of the folder. In a self-test they come by name, as it puts back what a run has deleted, which
+   changes their order. */
+static struct dirent *find_next_file(void) {
+    static struct dirent next;
+    struct dirent *e;
+    if (!SELFTEST) return readdir(find.d);
+    bool found = false;
+    rewinddir(find.d);
+    while ((e = readdir(find.d)))
+        if (strcmp(e->d_name, find.last) > 0 && (!found || strcmp(e->d_name, next.d_name) < 0)) next = *e, found = true;
+    if (!found) return NULL;
+    snprintf(find.last, sizeof find.last, "%s", next.d_name);
+    return &next;
+}
 
 static int dos_match(const char *pat, const char *name) {
     /* DOS 8.3 wildcard match: '*' matches to end of the name or extension part. */
@@ -153,7 +169,7 @@ static int dos_match(const char *pat, const char *name) {
 
 static int find_next_entry(void) {
     struct dirent *e;
-    while (find.d && (e = readdir(find.d))) {
+    while (find.d && (e = find_next_file())) {
         if (e->d_name[0] == '.') continue;
         if (!dos_match(find.pattern, e->d_name)) continue;
         char full[1400];
@@ -162,9 +178,11 @@ static int find_next_entry(void) {
         if (stat(full, &st)) continue;
         int is_dir = S_ISDIR(st.st_mode);
         if (is_dir && !(find.attrs & 0x10)) continue;
+        memset(mem + dta_addr, 0, 0x15);                /* DOS's own notes, which we don't need */
         WR8(dta_addr + 0x15, is_dir ? 0x10 : 0x20);
         struct tm tm;
-        localtime_r(&st.st_mtime, &tm);
+        time_t changed = SELFTEST ? 1000000000 : st.st_mtime;           /* the same for both runs of a test */
+        localtime_r(&changed, &tm);
         WR16(dta_addr + 0x16, (tm.tm_hour << 11) | (tm.tm_min << 5) | (tm.tm_sec / 2));
         WR16(dta_addr + 0x18, ((tm.tm_year - 80) << 9) | ((tm.tm_mon + 1) << 5) | tm.tm_mday);
         WR32(dta_addr + 0x1A, (uint32_t)st.st_size);
@@ -173,6 +191,7 @@ static int find_next_entry(void) {
             WR8(dta_addr + 0x1E + i, c);
         }
         note_write(dta_addr, 0x2B);
+        if (SELFTEST) WR16(dta_addr + 0x2B, 0);         /* the C library copies these two bytes too, from a stack nobody set */
         return 1;
     }
     return 0;
@@ -347,6 +366,7 @@ static void int21(void) {
             dos_error(name[0] ? 5 : 2);
             break;
         }
+        if (SELFTEST && flags != O_RDONLY) selftest_keep_file(path);
         int fd = open(path, flags, 0644);
         if (fd < 0 && fn == 0x3D) fd = virtual_file(name);
         if (log_dos || 1) logmsg("open(%s, %s) -> %d", name, fn == 0x3D ? "open" : "create", fd);
@@ -390,6 +410,7 @@ static void int21(void) {
     case 0x41: {
         guest_str(DS_EDX, name, sizeof name);
         host_path(name, path, sizeof path);
+        if (SELFTEST) selftest_keep_file(path);
         if (unlink(path)) dos_error(2); else CLR_CF();
         break;
     }
@@ -440,6 +461,7 @@ static void int21(void) {
         host_path(dirpart, find.dir, sizeof find.dir);
         if (find.d) closedir(find.d);
         find.d = opendir(find.dir);
+        find.last[0] = 0;
         find.attrs = CX;
         if (find_next_entry()) CLR_CF(); else dos_error(18);
         break;
@@ -451,6 +473,7 @@ static void int21(void) {
         guest_str(SEGBASE_ES + EDI, n2, sizeof n2);
         host_path(name, path, sizeof path);
         host_path(n2, p2, sizeof p2);
+        if (SELFTEST) selftest_keep_file(path), selftest_keep_file(p2);
         if (rename(path, p2)) dos_error(5); else CLR_CF();
         break;
     }

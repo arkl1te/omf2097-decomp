@@ -7,6 +7,8 @@
 #define ARENA_FLAGS 0x120           /* uint8, of a screen: bit 1 nothing in it moves; bits 3..6 hazards */
 #define BUTTON(list, i) ((list) + (uint32_t)(i) * 0x1F8)
 enum {
+    BTN_X = 0x18C,              /* int16 */
+    BTN_Y = 0x18E,
     BTN_SPRITES = 0x198,        /* sprites of the button's animation, 0x10 bytes each */
     BTN_SCRIPT = 0x328,         /* gptr */
     BTN_START_FRAME = 0x354,    /* int16: its last frame, or the one it starts at */

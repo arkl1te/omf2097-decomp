@@ -338,6 +338,13 @@ void menu_background_draw_abi(void) {
   RET();
 }
 
+void mechlab_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_mechlab_draw);
+  FN_ENTER(0x1e610u);
+  mechlab_draw();
+  RET();
+}
+
 void tag_number_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_tag_number);
   FN_ENTER(0x1e6e0u);
@@ -1259,45 +1266,87 @@ void fatal_message_abi(void) {
   RET();
 }
 
-void mechlab_flag_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_mechlab_flag);
+void photo_array_exit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_photo_array_exit);
+  FN_ENTER(0x39860u);
+  photo_array_exit((gptr)EAX);
+  RET();
+}
+
+void lab_robot_exit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_robot_exit);
+  FN_ENTER(0x39880u);
+  lab_robot_exit();
+  RET();
+}
+
+void lab_robot_init_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_robot_init);
+  FN_ENTER(0x3989cu);
+  lab_robot_init();
+  RET();
+}
+
+void tournament_enter_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_tournament_enter);
+  FN_ENTER(0x398c0u);
+  tournament_enter((gptr)EAX);
+  RET();
+}
+
+void robot_has_file_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_robot_has_file);
   FN_ENTER(0x39f8cu);
-  EAX = (uint32_t)mechlab_flag((uint32_t)EAX);
+  EAX = (uint32_t)robot_has_file((uint32_t)EAX);
   RET();
 }
 
-void mechlab_flag2_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_mechlab_flag2);
+void robot_is_sold_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_robot_is_sold);
   FN_ENTER(0x39facu);
-  EAX = (uint32_t)mechlab_flag2((uint32_t)EAX);
+  EAX = (uint32_t)robot_is_sold((uint32_t)EAX);
   RET();
 }
 
-void pilot_value_total_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_pilot_value_total);
+void rival_strength_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_rival_strength);
   FN_ENTER(0x39fccu);
-  EAX = (uint32_t)pilot_value_total((gptr)EAX);
+  EAX = (uint32_t)rival_strength((gptr)EAX);
   RET();
 }
 
-void pilot_value_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_pilot_value);
+void rival_value_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_rival_value);
   FN_ENTER(0x3a0c4u);
-  EAX = (uint32_t)pilot_value((gptr)EAX);
+  EAX = (uint32_t)rival_value((gptr)EAX);
   RET();
 }
 
-void robot_number_parts_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_robot_number_parts);
+void rival_spend_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_rival_spend);
+  FN_ENTER(0x3a1a0u);
+  rival_spend((gptr)EAX);
+  RET();
+}
+
+void tournament_round_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_tournament_round);
+  FN_ENTER(0x3adc0u);
+  tournament_round((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void pilot_rank_rivals_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_rank_rivals);
   FN_ENTER(0x3b378u);
-  robot_number_parts((gptr)EAX);
+  pilot_rank_rivals((gptr)EAX);
   RET();
 }
 
-void robot_make_template_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_robot_make_template);
+void rival_from_pilot_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_rival_from_pilot);
   FN_ENTER(0x3b400u);
-  robot_make_template((gptr)EAX, (gptr)EDX);
+  rival_from_pilot((gptr)EAX, (gptr)EDX);
   RET();
 }
 
@@ -1308,10 +1357,10 @@ void opponent_load_abi(void) {
   RET();
 }
 
-void robot_set_from_template_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_robot_set_from_template);
+void pilot_from_rival_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_from_rival);
   FN_ENTER(0x3b834u);
-  robot_set_from_template((gptr)EAX, (gptr)EDX);
+  pilot_from_rival((gptr)EAX, (gptr)EDX);
   RET();
 }
 
@@ -1364,10 +1413,10 @@ void mechlab_panel_fade_in_abi(void) {
   RET();
 }
 
-void ai_load_level_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_ai_load_level);
+void robot_load_limits_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_robot_load_limits);
   FN_ENTER(0x3bfd8u);
-  ai_load_level((int32_t)EAX);
+  robot_load_limits((int32_t)EAX);
   RET();
 }
 
@@ -1382,6 +1431,13 @@ void pilot_update_prices_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_pilot_update_prices);
   FN_ENTER(0x3c764u);
   pilot_update_prices((gptr)EAX);
+  RET();
+}
+
+void pilot_sell_upgrade_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_sell_upgrade);
+  FN_ENTER(0x3cbb0u);
+  EAX = (uint32_t)pilot_sell_upgrade((gptr)EAX);
   RET();
 }
 
@@ -1420,6 +1476,13 @@ void mechlab_select_button_abi(void) {
   RET();
 }
 
+void lab_frame_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_frame);
+  FN_ENTER(0x3d850u);
+  lab_frame((gptr)EAX);
+  RET();
+}
+
 void mechlab_draw_panel_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_mechlab_draw_panel);
   FN_ENTER(0x3eeccu);
@@ -1427,10 +1490,31 @@ void mechlab_draw_panel_abi(void) {
   RET();
 }
 
+void lab_run_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_run);
+  FN_ENTER(0x3f218u);
+  lab_run();
+  RET();
+}
+
 void mechlab_ask_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_mechlab_ask);
   FN_ENTER(0x41be8u);
   EAX = (uint32_t)mechlab_ask();
+  RET();
+}
+
+void lab_trade_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_trade);
+  FN_ENTER(0x41f08u);
+  lab_trade();
+  RET();
+}
+
+void lab_upgrades_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_upgrades);
+  FN_ENTER(0x4253cu);
+  lab_upgrades((gptr)EAX);
   RET();
 }
 
@@ -1445,6 +1529,13 @@ void gauge_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_gauge_draw);
   FN_ENTER(0x43e68u);
   gauge_draw((int32_t)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX);
+  RET();
+}
+
+void lab_show_pilot_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_show_pilot);
+  FN_ENTER(0x4404cu);
+  lab_show_pilot((gptr)EAX);
   RET();
 }
 
@@ -1469,10 +1560,10 @@ void pilot_load_abi(void) {
   RET();
 }
 
-void pilot_restore_parts_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_pilot_restore_parts);
+void pilot_restore_rivals_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_pilot_restore_rivals);
   FN_ENTER(0x44e48u);
-  pilot_restore_parts((gptr)EAX);
+  pilot_restore_rivals((gptr)EAX);
   RET();
 }
 
@@ -1480,6 +1571,13 @@ void pilot_save_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_pilot_save);
   FN_ENTER(0x450bcu);
   pilot_save((gptr)EAX);
+  RET();
+}
+
+void lab_draw_typing_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_draw_typing);
+  FN_ENTER(0x45340u);
+  lab_draw_typing();
   RET();
 }
 
@@ -1504,6 +1602,62 @@ void pilot_load_photo_abi(void) {
   RET();
 }
 
+void choose_photo_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_choose_photo);
+  FN_ENTER(0x45760u);
+  choose_photo((gptr)EAX, (uint32_t)EDX, (uint32_t)EBX, (uint32_t)ECX);
+  RET();
+}
+
+void lab_show_tournament_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_show_tournament);
+  FN_ENTER(0x45840u);
+  lab_show_tournament((int32_t)EAX);
+  RET();
+}
+
+void tournaments_sort_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_tournaments_sort);
+  FN_ENTER(0x45d20u);
+  tournaments_sort((int32_t)EAX);
+  RET();
+}
+
+void choose_tournament_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_choose_tournament);
+  FN_ENTER(0x45f10u);
+  choose_tournament((gptr)EAX);
+  RET();
+}
+
+void lab_scroll_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_scroll);
+  FN_ENTER(0x4605cu);
+  AX = (uint16_t)lab_scroll((uint32_t)EAX);
+  RET();
+}
+
+void lab_new_tournament_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_new_tournament);
+  FN_ENTER(0x46708u);
+  AX = (uint16_t)lab_new_tournament((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void choose_saved_pilot_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_choose_saved_pilot);
+  FN_ENTER(0x4733cu);
+  choose_saved_pilot((gptr)EAX);
+  RET();
+}
+
+void list_saved_pilots_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_list_saved_pilots);
+  FN_ENTER(0x473a0u);
+  AX = (uint16_t)list_saved_pilots();
+  RET();
+}
+
 void robot_free_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_robot_free);
   FN_ENTER(0x480c0u);
@@ -1511,17 +1665,17 @@ void robot_free_abi(void) {
   RET();
 }
 
-void part_slot_clear_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_part_slot_clear);
+void photo_slot_clear_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_photo_slot_clear);
   FN_ENTER(0x48120u);
-  part_slot_clear((gptr)EAX);
+  photo_slot_clear((gptr)EAX);
   RET();
 }
 
-void part_slot_draw_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_part_slot_draw);
+void photo_slot_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_photo_slot_draw);
   FN_ENTER(0x48130u);
-  part_slot_draw((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
+  photo_slot_draw((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
   RET();
 }
 
@@ -1532,17 +1686,17 @@ void sprite_slot_clear_abi(void) {
   RET();
 }
 
-void part_slot_read_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_part_slot_read);
+void photo_slot_read_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_photo_slot_read);
   FN_ENTER(0x4816cu);
-  part_slot_read((gptr)EAX, (int32_t)EDX);
+  photo_slot_read((gptr)EAX, (int32_t)EDX);
   RET();
 }
 
-void part_slot_write_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_part_slot_write);
+void photo_slot_write_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_photo_slot_write);
   FN_ENTER(0x48240u);
-  part_slot_write((gptr)EAX, (int32_t)EDX);
+  photo_slot_write((gptr)EAX, (int32_t)EDX);
   RET();
 }
 
@@ -1550,6 +1704,27 @@ void pilot_card_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_pilot_card_draw);
   FN_ENTER(0x482dcu);
   pilot_card_draw((gptr)EAX, (int32_t)EDX, (uint32_t)EBX);
+  RET();
+}
+
+void lab_show_opponents_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_lab_show_opponents);
+  FN_ENTER(0x48440u);
+  lab_show_opponents((int32_t)EAX);
+  RET();
+}
+
+void choose_opponent_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_choose_opponent);
+  FN_ENTER(0x48c40u);
+  choose_opponent((gptr)EAX);
+  RET();
+}
+
+void disabled_shade_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_disabled_shade);
+  FN_ENTER(0x48f94u);
+  disabled_shade((gptr)EAX, (uint32_t)EDX, (uint32_t)EBX);
   RET();
 }
 
@@ -1564,6 +1739,13 @@ void robot_save_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_robot_save);
   FN_ENTER(0x491c8u);
   robot_save((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void photo_cache_exit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_photo_cache_exit);
+  FN_ENTER(0x492b0u);
+  photo_cache_exit((gptr)EAX);
   RET();
 }
 

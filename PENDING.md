@@ -10,7 +10,7 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 
 ## Status
 
-- 464 functions are hand-written C. `progress.py` shows 460 of 542 (71.4% of the instructions), as it
+- 490 functions are hand-written C. `progress.py` shows 486 of 542 (83.2% of the instructions), as it
   leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
   `mem_free`, `mem_free_slot`).
 - All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
@@ -32,11 +32,12 @@ The fight code is done, and split the way rollback needs it: `fight_run` in `rec
 `har_animate` in `recomp/src/animate.c` (a robot's script, then drawing the robot) and
 `screen_collect_drawings` in `recomp/src/objects.c` (the same for the arena's objects).
 
-Choosing pilots and robots and the one-player game are done too (`recomp/src/melee.c` and `pilots.c`).
+Choosing pilots and robots and the one-player game are done too (`recomp/src/melee.c` and `pilots.c`), and so is
+the mech lab with its tournaments (`recomp/src/lab.c` the menus, `labfight.c`, `labdraw.c`, `rivals.c` and `mechlab.c`).
 
-82 functions are left (23,801 instructions), 17 of them (2,550) for network play only. The largest are
-`f_03f218` (2318), `vs_show` (1403), `f_03d850` (1372), `f_063bc8` (1317) and `har_load` (1107). Most of the
-rest belongs to the mech lab (26 functions, 10,038), then to the screens before and after fights.
+56 functions are left (13,928 instructions), 17 of them (2,550) for network play only. The largest are
+`vs_show` (1403), `shop_run` (1317), `har_load` (1107), `news_show` (951) and `gameplay_menu` (947). Next are the
+screens before and after fights: `vs_show`, `news_show`, `shop_run` and `tournament_ending_show`.
 
 The program also has an old copy of `screen_collect_drawings` at `0x24AC0` that nothing calls. Eight pieces of
 it used to be counted as functions; `symbols.txt` now lists them as dead, so they are neither translated nor
@@ -65,14 +66,21 @@ Mistakes of the original that stay as they are here; changing them is for a sepa
 - [ ] **Bouncing off a wall.** A robot that Flail throws against a wall is no longer mirrored while it bounces
       off, as the letter for its sprite takes the place of the "r" that mirrors it (`bounce_off_wall`).
 - [ ] **Winning without a move.** After a tournament fight that the player won without making a single move,
-      the game can stop with a division by zero: to pick a hidden opponent, `f_03f218` (not converted yet, at
-      `0x418E4`) divides the player's hits by the number of moves. The arena alone would have to beat the
+      the game can stop with a division by zero: to pick a hidden opponent, `comes_now` (`recomp/src/labfight.c`)
+      divides the player's hits by the number of moves. The arena alone would have to beat the
       opponent, so it hardly ever happens, and only three opponents ask for accuracy: Killian (WAR, 50%), Eva
       Earlong (World, 35%) and Bethany (World, 10%).
   - The fix is to multiply instead, `if (!moves || hits * 100 < needed * moves)` for "doesn't appear". It gives
     the same answers otherwise. Without `!moves`, a player who never moved would count as accurate enough.
-  - The next condition, average damage (`0x41947`), divides by the number of hits, which can be 0 as well. That
+  - The next condition, average damage, divides by the number of hits, which can be 0 as well. That
     can't crash here, as it's a floating point division: 0 damage / 0 hits counts as too little.
+- [ ] **Conditions for hidden opponents that no shipped tournament uses.** Only tournaments made by players could
+      run into these two, both in `comes_now` too: the condition for the arena is compared with the field for the
+      robot, and the one for wins divides by the player's losses, which ends the game if there are none.
+- [ ] **More than ten tournament files.** The list of `.TRN` files has room for ten names. An eleventh overwrites the
+      variables behind it (`choose_tournament` and `tournaments_sort` in `recomp/src/lab.c`).
+- [ ] **New pilot without a name.** The question "SELECT PHOTO FOR PILOT" leaves out the name that was typed, as it
+      isn't in the pilot's record yet (`choose_face` in `recomp/src/lab.c`).
 - [ ] **Electric walls of the Power Plant.** The arena's file gives both walls 20 damage, for robots that are
       knocked against them, but it is never dealt: `har_hurt` (`recomp/src/hits.c`) checks the script of the
       temporary move it has just made, which is always empty, not the one it was given. In test fights, robots

@@ -886,7 +886,7 @@ L_067993:
   EAX &= 0xff;                                                  // 067a03
   if (EAX != 5) goto L_067dc7;                                  // 067a0b
   ICOUNT(2);
-  if (M8(0x84963) != 0) goto L_067dc7;                          // 067a18
+  if (M8(g_simulation) != 0) goto L_067dc7;                     // 067a18
   ICOUNT(4);
   EAX = 0;                                                      // 067a1e
   AL = M8(g_match_kind);                                        // 067a20
@@ -2737,12 +2737,12 @@ void guest_menu_background_draw(void) {
   { help_bar_draw_abi(); return; }                              // 01e60b
 }
 
-/* mechlab_draw @ 0x01e610: redraws the mech lab's frame (jumps to 0x3d850 with EAX = 0) */
-void mechlab_draw(void) {
+/* mechlab_draw_abi @ 0x01e610 */
+void guest_mechlab_draw(void) {
   FN_ENTER(0x1e610u);
   ICOUNT(2);
   EAX = 0; cpu.cf = 0; cpu.of = 0; cpu.zf = 1; cpu.sf = 0;      // 01e610
-  { f_03d850(); return; }                                       // 01e612
+  { lab_frame_abi(); return; }                                  // 01e612
 }
 
 /* f_01e618 @ 0x01e618 */

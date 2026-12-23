@@ -172,13 +172,13 @@ enum { ANIM_FIRE_PIT = 5, ANIM_ROUND = 6, ANIM_ROUND_NUMBER = 7, ANIM_YOU_LOSE =
 
 /* ---- before the first round ---------------------------------------------------------------------- */
 
-/* What points are multiplied by: more the better the computer is or the higher the tournament. */
+/* What points are multiplied by: more the better the computer is or the harder the tournament. */
 static void choose_points_factor(void) {
-    static const uint8_t by_level[] = {20, 40, 60, 80, 100, 150, 200}, by_tournament[] = {50, 100, 150, 200};
+    static const uint8_t by_level[] = {20, 40, 60, 80, 100, 150, 200}, by_difficulty[] = {50, 100, 150, 200};
     ICOUNT(35);
-    uint32_t level = U8(g_cpu_level), tournament = U16(U32(g_pilot1) + PILOT_TOURNAMENT) >> 11 & 7;
+    uint32_t level = U8(g_cpu_level), difficulty = U16(U32(g_pilot1) + PILOT_DIFFICULTY) >> 11 & 7;
     if (level < 7) U32(g_points_factor) = by_level[level];
-    if (U8(g_match_kind) == TOURNAMENT) U32(g_points_factor) = tournament < 4 ? by_tournament[tournament] : 50;
+    if (U8(g_match_kind) == TOURNAMENT) U32(g_points_factor) = difficulty < 4 ? by_difficulty[difficulty] : 50;
     if (!by_computer(U32(g_player1)) && !by_computer(U32(g_player2))) U32(g_points_factor) = 100;
 }
 
@@ -960,7 +960,7 @@ static void clean_up(void) {
     recording_close(g_record_mode);
     U8(U32(g_buttons) + ARENA_FLAGS) &= 0xFD;
     robot_free(U32(g_pilot1));
-    U32(U32(g_pilot2) + PILOT_PARTS) = 0;
+    U32(U32(g_pilot2) + PILOT_RIVALS) = 0;
     robot_free(U32(g_pilot2));
     robot_delete(g_player1);
     U32(g_player1) = 0;

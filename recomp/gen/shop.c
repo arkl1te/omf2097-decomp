@@ -109,8 +109,8 @@ void f_063a90(void) {
   RET();                                                        // 063bc5
 }
 
-/* f_063bc8 @ 0x063bc8 */
-void f_063bc8(void) {
+/* shop_run @ 0x063bc8: the bill after a tournament fight, and what the mechanic says */
+void shop_run(void) {
   FN_ENTER(0x63bc8u);
   ICOUNT(27);
   PUSH32(EBX);                                                  // 063bc8
@@ -143,7 +143,7 @@ void f_063bc8(void) {
   S8(ESP + 0x38) = 1;                                           // 063c10
 L_063c15:
   ICOUNT(34);
-  EAX = M32(0x81d2c);                                           // 063c15
+  EAX = M32(g_robot_prices);                                    // 063c15
   EDX = EAX * 4;                                                // 063c1a
   EDX += EAX;                                                   // 063c21
   EAX = EDX;                                                    // 063c23
@@ -523,7 +523,7 @@ L_06412e:
 L_064148:
   ICOUNT(13);
   EAX = M32(g_pilot1);                                          // 064148
-  CALL(f_03cbb0, 0x64152);                                      // 06414d
+  CALL(pilot_sell_upgrade_abi, 0x64152);                        // 06414d
   PUSH32(EAX);                                                  // 064152
   EAX = 0x25e;                                                  // 064153
   CALL(lang_string_abi, 0x6415d);                               // 064158

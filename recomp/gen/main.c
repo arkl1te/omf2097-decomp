@@ -226,7 +226,7 @@ void f_038340(void) {
   PUSH32(EDX);                                                  // 038342
   PUSH32(ESI);                                                  // 038343
   EAX = 0x81cd0;                                                // 038344
-  CALL(f_06c01a, 0x3834e);                                      // 038349
+  CALL(w_register_static, 0x3834e);                             // 038349
   EAX = g_record_mode;                                          // 03834e
   EDX = 1;                                                      // 038353
   EBX = 2;                                                      // 038358
@@ -398,7 +398,7 @@ void f_0384ec(void) {
   M32(0x8376c) = ESI;                                           // 0384fc
 L_038502:
   ICOUNT(2);
-  if (M8(0x84986) == 0) goto L_038510;                          // 038509
+  if (M8(g_order_wanted) == 0) goto L_038510;                   // 038509
   ICOUNT(1);
   CALL(run_order_program_abi, 0x38510);                         // 03850b
 L_038510:
@@ -642,7 +642,7 @@ L_038793:
   if (EDI != 3) goto L_0387bd;                                  // 0387a0
   ICOUNT(10);
   M16(g_player1_input) = 5;                                     // 0387a2
-  CALL(f_03f218, 0x387b0);                                      // 0387ab
+  CALL(lab_run_abi, 0x387b0);                                   // 0387ab
   { uint32_t a = ESP, b = 0xa8; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 0387b0
   EBP = POP32();                                                // 0387b6
   EDI = POP32();                                                // 0387b7
@@ -930,7 +930,7 @@ L_038baf:
   M16(g_player2_input) = AX;                                    // 038bbf
   EAX = M32(g_buttons);                                         // 038bc5
   CALL(screen_play_menu_sound_abi, 0x38bcf);                    // 038bca
-  CALL(f_03f218, 0x38bd4);                                      // 038bcf
+  CALL(lab_run_abi, 0x38bd4);                                   // 038bcf
   { IRQ_POLL_AT(0x38bd4u); goto L_038502; }                     // 038bd4
 L_038bd9:
   ICOUNT(2);

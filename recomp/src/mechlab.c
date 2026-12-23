@@ -1,13 +1,26 @@
-/* mechlab.cpp - the robot customisation screens, rewritten from the recompiled code (in progress). */
+/* mechlab.cpp - the mech lab, where a pilot buys, trains and enters tournaments, rewritten from the recompiled code.
+ *
+ * This file has the panel at the bottom of the lab, prices, photos and the pilots' files; lab.c has the menus,
+ * labdraw.c the rest of the screen and rivals.c the rivals in a tournament. */
 #include <stdlib.h>
 
-#include "guest.h"
+#include "lab.h"
 
-#define ROBOT_PRICES 0x81D2C    /* int32 per model */
+/* The highest levels are in g_robot_limits + 3..8. */
+const struct upgrade upgrades[UPGRADES] = {
+    [ARM_SPEED] = {PILOT_UPGRADES, 10, 2, 5, 1, 6, 0x1D4},      [ARM_POWER] = {PILOT_UPGRADES, 0, 2, 4, 1, 4, 0x1D6},
+    [LEG_SPEED] = {PILOT_UPGRADES + 2, 0, 2, 6, 2, 7, 0x1D8},   [LEG_POWER] = {PILOT_UPGRADES, 5, 2, 3, 2, 5, 0x1DA},
+    [ARMOR] = {PILOT_UPGRADES + 2, 5, 5, 7, 0, 8, 0x1D0},       [STUN_RESISTANCE] = {PILOT_UPGRADES + 2, 10, 3, 8, 0, 9, 0x1D2},
+};
+
+/* The word for a part of the robot, such as FLAIL for its arms; the upgrades of its limbs have one. */
+static gptr part_word(uint32_t part) { return lang_string(U8(g_robot_limits + part) + 0x26F); }
+gptr upgrade_part(int u) { return part_word(upgrades[u].part); }
 
 /* Show the mech lab screen: the bottom area while a dialog is open, otherwise the frame plus
    whichever areas were marked as changed. */
 void mechlab_present(void) {
+    TEST_POINT(0x3BDBC);
     ICOUNT(28);
     if (U8(g_mechlab_busy) || U8(g_mechlab_busy + 1)) {
         screen_copy_rect(g_screen, 0x0A, 0x90, 0x136, 0xC8);
@@ -33,51 +46,32 @@ void mechlab_present(void) {
     }
 }
 
-/* Highlight menu button `index` of the mech lab (buttons 15..25 of the screen's button list),
-   moving the highlight frame from the previously highlighted one. With nothing highlighted
-   before, the frame comes from SI as it was on entry - kept from the original. */
-void mechlab_select_button(int32_t index) {
+/* Show the robot `model` turning, from the frame that the one before had got to. Without one before, it starts at
+   `frame`. */
+void lab_select_robot(int32_t model, uint16_t frame) {
     ICOUNT(189);
-    gptr buttons = U32(g_buttons);
-    uint16_t frame = (uint16_t)ESI;
     for (int16_t i = 0; i < 11; i++) {
-        gptr b = buttons + (uint32_t)(i + 15) * 0x1F8;
-        if (U8(b + 0x380) & 1) frame = U16(b + 0x374);
-        U8(b + 0x380) &= 0xFE;
+        gptr b = BUTTON(U32(g_buttons), ROBOTS + i);
+        if (U8(b + BTN_FLAGS) & 1) frame = U16(b + BTN_FRAME);
+        U8(b + BTN_FLAGS) &= 0xFE;
     }
     if (!U8(g_mechlab_busy) && !U8(g_mechlab_busy + 1) && !U8(g_mechlab_busy + 2)) {
-        gptr b = buttons + (uint32_t)((int16_t)index + 15) * 0x1F8;
-        U16(b + 0x374) = frame;
-        U8(b + 0x380) |= 1;
+        gptr b = BUTTON(U32(g_buttons), ROBOTS + (int16_t)model);
+        U16(b + BTN_FRAME) = frame;
+        U8(b + BTN_FLAGS) |= 1;
     }
-    U8(g_mechlab_button) = (uint8_t)index;
+    U8(g_mechlab_button) = (uint8_t)model;
 }
 
-/* Number a robot's parts 1, 2, ... skipping the robot's own number. */
-void robot_number_parts(gptr robot) {
-    U8(robot + 0x9B) &= 0xF9;
-    U8(robot + 0xB2) &= 0xFE;
-    if (!U32(robot + 0x110)) return;
-    ICOUNT(23);
-    uint32_t number = 1;
-    if (I16(robot + 0xF6) <= 0) return;
-    for (int16_t i = 0;; i++) {
-        ICOUNT(21);
-        gptr part = U32(robot + 0x110) + (uint32_t)i * 0x44;
-        if ((int32_t)(int16_t)number == (int32_t)(U16(robot + 0x1A) & 0xFF)) number++;
-        U8(part + 0x16) = 0;
-        U16(part + 0x16) |= (uint16_t)(number & 0xFF);
-        number++;
-        if ((int16_t)(i + 1) >= I16(robot + 0xF6)) return;
-    }
-}
+/* In the original the frame is what the caller has in SI. */
+void mechlab_select_button(int32_t index) { lab_select_robot(index, (uint16_t)ESI); }
 
-/* Free a robot's parts, sprite and the ten attached buffers. */
+/* Free a pilot's rivals, photo and the ten attached buffers. */
 void robot_free(gptr robot) {
     ICOUNT(81);
-    if (U32(robot + 0x110) && U16(robot + 0xF6)) call_guest(w_free, U32(robot + 0x110), 0, 0, 0);
-    U32(robot + 0x110) = 0;
-    sprite_delete(robot + 0x114);
+    if (U32(robot + PILOT_RIVALS) && U16(robot + PILOT_RIVAL_COUNT)) call_guest(w_free, U32(robot + PILOT_RIVALS), 0, 0, 0);
+    U32(robot + PILOT_RIVALS) = 0;
+    sprite_delete(robot + PILOT_PHOTO);
     for (uint32_t k = 0; k < 10; k++) {
         gptr slot = robot + 4 * k + 0x70;
         if (U32(slot)) call_guest(w_free, U32(slot), 0, 0, 0);
@@ -90,45 +84,23 @@ gptr robot_clear(gptr robot) {
     ICOUNT(140);
     robot_free(robot);
     memset(mem + robot, 0, 0x1AC);
-    return sprite_slot_clear(robot + 0x114) - 0x114;
+    return sprite_slot_clear(robot + PILOT_PHOTO) - 0x114;
 }
 
-/* Is mech lab flag `bit` set? */
-uint32_t mechlab_flag(uint32_t bit) {
+/* Is there a file for this robot? */
+uint32_t robot_has_file(uint32_t model) {
     ICOUNT(12);
-    return (U32(g_mechlab_flags) >> (bit & 31)) & 1;
+    return (U32(g_robots_with_file) >> (model & 31)) & 1;
 }
 
-/* Worth of a pilot's training and robot upgrades plus a fiftieth of their money. The bit fields
-   at +0x18..+0x1F hold the trained values. */
-uint32_t pilot_value(gptr p) {
-    ICOUNT(72);
-    uint32_t w18 = U16(p + 0x18), w1a = U16(p + 0x1A), w1c = U16(p + 0x1C), w1e = U16(p + 0x1E);
-    uint32_t v = 2 * ((w1c >> 7) & 0x7F) + 2 * (w1e & 0x7F) + 2 * (w1c & 0x7F);
-    v += 8 * ((w18 >> 10) & 0x1F) + 8 * (w1a & 0x1F) + 8 * (w18 & 0x1F) + 8 * ((w18 >> 5) & 0x1F);
-    v += 14 * ((w1a >> 5) & 0x1F) + 10 * ((w1a >> 10) & 0x1F);
-    return U32(p + 0x20) / 50 + v;
-}
-
-/* pilot_value plus half of the two 16-bit values at +0x26 and +0x28. */
-uint32_t pilot_value_total(gptr p) {
-    ICOUNT(89);
-    uint32_t w18 = U16(p + 0x18), w1a = U16(p + 0x1A), w1c = U16(p + 0x1C), w1e = U16(p + 0x1E);
-    uint32_t v = 2 * ((w1c >> 7) & 0x7F) + 2 * (w1e & 0x7F) + 2 * (w1c & 0x7F);
-    v += 8 * ((w18 >> 10) & 0x1F) + 8 * (w1a & 0x1F) + 8 * (w18 & 0x1F) + 8 * ((w18 >> 5) & 0x1F);
-    v += 14 * ((w1a >> 5) & 0x1F) + 10 * ((w1a >> 10) & 0x1F);
-    v += (uint32_t)(I16(p + 0x26) / 2) + (uint32_t)(I16(p + 0x28) / 2);
-    return U32(p + 0x20) / 50 + v;
-}
-
-/* Is mech lab flag `bit` of the second flag word set? */
-uint32_t mechlab_flag2(uint32_t bit) {
+/* Can this robot be bought? */
+uint32_t robot_is_sold(uint32_t model) {
     ICOUNT(12);
-    return (U32(g_mechlab_flags2) >> (bit & 31)) & 1;
+    return (U32(g_robots_sold) >> (model & 31)) & 1;
 }
 
-/* Empty a part slot. */
-void part_slot_clear(gptr slot) {
+/* Empty a photo slot. */
+void photo_slot_clear(gptr slot) {
     U32(slot) = 0;
     U8(slot + 0x94) = 0;
 }
@@ -141,13 +113,13 @@ void robot_load(gptr robot, uint32_t fd) {
     str_descramble(robot, 0x1AC);
     memset(mem + robot + 0x70, 0, 0x28);
     for (uint32_t k = 0; k < 10; k++) read_block(robot + 0x70 + 4 * k, fd);
-    U32(robot + 0x110) = 0;
-    U32(robot + 0x114) = 0;
+    U32(robot + PILOT_RIVALS) = 0;
+    U32(robot + PILOT_PHOTO) = 0;
 }
 
-/* Write a part slot: its type byte (+0x94), two flag bits of +0x96, the 0x90-byte part data
-   and, when it has one, its attached record. */
-void part_slot_write(gptr slot, int32_t fd_arg) {
+/* Write a photo slot: whether it can be browsed to (+0x94), two flag bits of +0x96, 0x90 bytes with the three
+   colours of the robot and, when it has one, its sprite. */
+void photo_slot_write(gptr slot, int32_t fd_arg) {
     ICOUNT(49);
     uint32_t fd = (uint32_t)(int16_t)fd_arg;
     gptr tmp = stack_alloc(8);
@@ -171,10 +143,10 @@ void pilot_apply_colors(gptr pilot, uint32_t second_arg) {
     ICOUNT(540);
     uint32_t first = (uint16_t)second_arg ? 0x30 : 0;
     U8(g_replay_flags) |= 0x20;
-    gmemcpy(g_color_gradients, g_pilot_palettes + (uint32_t)I8(pilot + 0x1B) * 0x300, 0x300);
+    gmemcpy(g_color_gradients, g_pilot_palettes + (uint32_t)I8(pilot + PILOT_MODEL) * 0x300, 0x300);
     memset(mem + g_robot_palette + first * 3, 0, 0x90);
     for (uint32_t i = 0; i < 3; i++) {
-        uint8_t c = U8(pilot + 0x2C + i);
+        uint8_t c = U8(pilot + PILOT_COLORS + i);
         gptr src = c <= 15 ? g_color_gradients + c * 0x30u : pilot + 0x118 + i * 0x30;
         gmemcpy(g_robot_palette + (i * 16 + first) * 3, src, 0x30);
     }
@@ -182,11 +154,11 @@ void pilot_apply_colors(gptr pilot, uint32_t second_arg) {
     set_palette_range(g_screen, first, 0x30, g_robot_palette + first * 3);
 }
 
-/* Reset a robot record to an empty one: no parts, no blocks, and the stats bitfields
+/* Reset a robot record to an empty one: no rivals, no blocks, and the stats bitfields
    cleared (their unused high bits are kept). */
 gptr robot_reset(gptr r) {
     ICOUNT(436);
-    part_slot_clear(r + 0x114);
+    photo_slot_clear(r + PILOT_PHOTO);
     U8(r + 0xBD) &= 0xE1;
     U8(r + 0x9B) &= 0xC7;
     U8(r + 0x98) = 0;
@@ -197,14 +169,14 @@ gptr robot_reset(gptr r) {
     memset(mem + r + 0x5B, 0, 0x0D);
     memset(mem + r + 0x70, 0, 0x28);
     U16(r + 0xF4) = 0;
-    U32(r + 0x28) = 0;
-    U8(r + 0x2F) = 0;
+    U32(r + PILOT_MONEY) = 0;
+    U8(r + PILOT_TOURNAMENT_FILE) = 0;
     U16(r + 0xE8) = 0;
     U16(r + 0xEA) = 0;
     U16(r + 0xEC) = 0;
-    U16(r + 0xF6) = 0;
-    U32(r + 0xFC) = 0;
-    U32(r + 0x110) = 0;
+    U16(r + PILOT_RIVAL_COUNT) = 0;
+    U32(r + PILOT_OFFERS) = 0;
+    U32(r + PILOT_RIVALS) = 0;
     U8(r + 0xB4) = 0;
     static const struct { uint16_t off, keep; } fields[] = {
         {0xBE, 0xF800}, {0xC0, 0xC000}, {0xC2, 0xC000}, {0x9E, 0xF800}, {0x1A, 0x0000},
@@ -238,30 +210,6 @@ void palette_fade_toward(uint32_t level_arg, uint32_t target_arg, uint32_t first
     set_palette_range(g_screen, first, count, g_palette_faded + first * 3u);
 }
 
-/* Fill a robot record from a pilot template (name at +0, stats bitfields at +0x16..+0x1E,
-   colours at +0x30): name, stats, colours, money (+0x20) and two flags of +0x36. */
-void robot_set_from_template(gptr t, gptr r) {
-    ICOUNT(151 + 5 * strlen(gstr(t)));
-    gstrcpy(r + 4, t);
-    U16(r + 0xB2) = (U16(r + 0xB2) & 0xFFFD) | ((U16(t + 0x36) >> 2 & 1) << 1);
-    U16(r + 0x1AA) = (U16(r + 0x1AA) & 0xFC00) | U8(t + 0x24);
-    U16(r + 0x1C) = (U16(r + 0x1C) & 0x8000) | (U16(t + 0x18) & 0x7FFF);
-    U16(r + 0x1E) = (U16(r + 0x1E) & 0x8000) | (U16(t + 0x1A) & 0x7FFF);
-    U16(r + 0x22) = (U16(r + 0x22) & 0xFF80) | (U16(t + 0x1E) & 0x7F);
-    U16(r + 0x20) = (U16(r + 0x20) & 0xC000) | (U16(t + 0x1C) & 0x3FFF);
-    U16(r + 0x24) = U16(t + 0x26);
-    U16(r + 0x26) = U16(t + 0x28);
-    U32(r + 0x28) = U32(t + 0x2C);
-    U16(r + 0x1A) = U16(t + 0x16);
-    U16(r + 0x16) = U16(t + 0x12);
-    U16(r + 0x18) = U16(t + 0x14);
-    U8(r + 0x2C) = U8(t + 0x30);
-    U8(r + 0x2D) = U8(t + 0x31);
-    U8(r + 0x2E) = U8(t + 0x32);
-    U16(r + 0x9E) = (U16(r + 0x9E) & 0xFEFF) | ((U16(t + 0x36) >> 1 & 1) << 8);
-    U32(r + 0x100) = U32(t + 0x20);
-}
-
 /* For each colour 0..127, the colour 128..255 nearest to it in the robot palette (sum of the
    component differences) goes into g_blend_table. As in the original, a better match must beat
    the green and blue difference of the last one found. */
@@ -279,61 +227,44 @@ void blend_table_build(void) {
     }
 }
 
-/* A part's price: the price table entry (in tens of credits) for part `level`. */
-static int32_t training_price(uint32_t level) { return U16(g_training_prices + 2 * level) * 10; }
-
 /* Work out which of the 16 mech lab menu entries (g_mechlab_enabled) are available on the
    current screen (g_mechlab_screen), from the pilot's money and the robot's levels. */
 void mechlab_update_enabled(void) {
     ICOUNT(94);
     gptr e = g_mechlab_enabled, p = U32(g_pilot1);
     int16_t screen = I16(g_mechlab_screen);
-    int32_t money = I32(p + 0x28);
+    int32_t money = I32(p + PILOT_MONEY);
     memset(mem + e, 0, 16);
-    if (screen == 6) ICOUNT(26), memset(mem + e, 1, 16);
-    if (screen == 2) {                                   /* main menu */
+    if (screen == SCREEN_DIFFICULTY) ICOUNT(26), memset(mem + e, 1, 16);
+    if (screen == SCREEN_MAIN) {
         ICOUNT(50);
         memset(mem + e, 1, 16);
         if (U8(g_pilot_missing)) {
             U8(e + 1) = U8(e + 8) = U8(e + 3) = U8(e + 4) = U8(e + 10) = U8(e + 2) = 0;
         } else {
-            if (U8(p + 0x1A) == 1) U8(e + 1) = 0;
-            if (!U8(p + 0x2F))                           /* no robot name: nothing to change */
+            if (U8(p + PILOT_RANK) == 1) U8(e + 1) = 0;
+            if (!U8(p + PILOT_TOURNAMENT_FILE))         /* in no tournament */
                 U8(e + 1) = U8(e + 8) = U8(e + 4) = U8(e + 2) = U8(e + 3) = 0;
         }
     }
-    if (screen == 1) {                                   /* training: the next level of each ability */
-        uint32_t power = (U16(p + 0x20) >> 7) & 0x7F, agility = U8(p + 0x20) & 0x7F, endurance = U8(p + 0x22) & 0x7F;
-        if (training_price(power) <= money && power < 24) U8(e + 1) = 1;
-        if (training_price(agility) <= money && agility < 24) U8(e + 2) = 1;
-        if (training_price(endurance) <= money && endurance < 24) U8(e + 3) = 1;
+    if (screen == SCREEN_TRAINING) {                     /* the next level of each ability */
+        for (int a = 0; a < ABILITIES; a++)
+            if (training_price(ability(p, a)) <= money && ability(p, a) < HIGHEST_ABILITY) U8(e + 1 + (uint32_t)a) = 1;
         U8(e + 4) = 1;
         ICOUNT(49);
     }
-    if (screen == 4) {
+    if (screen == SCREEN_SCROLL) {
         ICOUNT(28);
         memset(mem + e, 1, 16);
-        if (U8(0x90AC5)) U8(e + 1) = 0;
+        if (U8(g_lab_cant_select)) U8(e + 1) = 0;
     }
-    if (screen != 0) return;
-    uint16_t s1c = U16(p + 0x1C), s1e = U16(p + 0x1E);
-    ICOUNT(U8(0x90ADB) ? 75 : 20);
-    if (U8(0x90ADB)) {                                   /* upgrades affordable and below the cap */
-        if (I32(g_upgrade_costs + 0x00) <= money && (uint32_t)(s1c >> 10 & 0x1F) < U8(g_ai_level + 5)) U8(e + 6) = 1;
-        if (I32(g_upgrade_costs + 0x08) <= money && (uint32_t)(s1e & 0x1F) < U8(g_ai_level + 6)) U8(e + 7) = 1;
-        if (I32(g_upgrade_costs + 0x04) <= money && (uint32_t)(s1c & 0x1F) < U8(g_ai_level + 4)) U8(e + 4) = 1;
-        if (I32(g_upgrade_costs + 0x0C) <= money && (uint32_t)(s1c >> 5 & 0x1F) < U8(g_ai_level + 3)) U8(e + 5) = 1;
-        if (I32(g_upgrade_costs + 0x10) <= money && (uint32_t)(s1e >> 5 & 0x1F) < U8(g_ai_level + 7)) U8(e + 8) = 1;
-        if (I32(g_upgrade_costs + 0x14) <= money && (uint32_t)(s1e >> 10 & 0x1F) < U8(g_ai_level + 8)) U8(e + 9) = 1;
-    } else {                                             /* downgrades: anything above 0 */
-        if (s1c >> 10 & 0x1F) U8(e + 6) = 1;
-        if (s1e & 0x1F) U8(e + 7) = 1;
-        if (s1c & 0x1F) U8(e + 4) = 1;
-        if (s1c >> 5 & 0x1F) U8(e + 5) = 1;
-        if (s1e >> 5 & 0x1F) U8(e + 8) = 1;
-        if (s1e >> 10 & 0x1F) U8(e + 9) = 1;
+    if (screen != SCREEN_ROBOT) return;
+    ICOUNT(U8(g_lab_buying) ? 75 : 20);
+    for (int u = 0; u < UPGRADES; u++) {
+        bool can = U8(g_lab_buying) ? upgrade_cost(u) <= money && upgrade_level(p, u) < upgrade_limit(u) : upgrade_level(p, u);
+        if (can) U8(e + upgrades[u].entry) = 1;
     }
-    if (U32(p + 0xFC)) U8(e + 10) = 1;
+    if (U32(p + PILOT_OFFERS)) U8(e + 10) = 1;
     U8(e + 11) = 1;
 }
 
@@ -344,8 +275,8 @@ void mechlab_update_enabled(void) {
 void mechlab_panel_fade_out(void) {
     ICOUNT(16 + 16 * 15);
     for (int32_t level = 0; level < 64; level += 4) {
-        U16(0x90B3E) = 1;
-        call_guest(mechlab_draw, 0, 0, 0, 0);
+        U16(g_lab_cursor_stays) = 1;
+        lab_frame(0);
         mechlab_present();
         palette_fade_toward((uint32_t)level, 0xA8, 0x40, 0x22);
     }
@@ -356,7 +287,7 @@ void mechlab_panel_fade_in(void) {
     ICOUNT(15 + 16 * 15);
     for (int32_t level = 64; level > 0; level -= 4) {
         palette_fade_toward((uint32_t)level, 0xA8, 0x40, 0x22);
-        call_guest(mechlab_draw, 0, 0, 0, 0);
+        lab_frame(0);
         mechlab_present();
     }
 }
@@ -365,8 +296,8 @@ void mechlab_panel_fade_in(void) {
 void mechlab_fade_out(void) {
     ICOUNT(19 + 17 * 15);
     for (int32_t level = 0; level <= 64; level += 4) {
-        U16(0x90B3E) = 1;
-        call_guest(mechlab_draw, 0, 0, 0, 0);
+        U16(g_lab_cursor_stays) = 1;
+        lab_frame(0);
         mechlab_present();
         palette_fade_toward((uint32_t)level, 0, 0, 0xFF);
     }
@@ -374,19 +305,16 @@ void mechlab_fade_out(void) {
 
 /* ---- the panel at the bottom of the screen ------------------------------------------------ */
 
-#define LAB_BUTTON(i) (U32(g_buttons) + (uint32_t)(i) * 0x1F8)
-#define LAB_SPRITE(i) (U32(g_buttons) + (uint32_t)(i) * 0x10)   /* sprites of the button animations */
-
 /* Play the "pressed" animation of button `index`, showing the frame of `letter` (0 = 'A'). */
 void mechlab_press_button(int32_t index, uint32_t letter) {
     ICOUNT(45);
-    gptr script = stack_alloc(12), button = LAB_BUTTON((int16_t)index);
+    gptr script = stack_alloc(12), button = BUTTON(U32(g_buttons), (int16_t)index);
     gstrcpy(script, 0x80CB5 /* "A5" */);
     U8(script) = (uint8_t)(letter + 'A');
-    anim_set_script(button + 0x18C, script);
-    U8(button + 0x380) |= 1;
-    U16(button + 0x374) = 0;
-    U16(0x90AE8) = 6;
+    anim_set_script(button + BTN_X, script);
+    U8(button + BTN_FLAGS) |= 1;
+    U16(button + BTN_FRAME) = 0;
+    U16(g_lab_label_frames) = 6;
     stack_free(12);
 }
 
@@ -398,7 +326,7 @@ void mechlab_draw_disabled(int32_t button, int32_t count) {
         ICOUNT(6);
         if (U8(g_mechlab_enabled + 1 + (uint32_t)i)) continue;
         ICOUNT(16);
-        sprite_draw_with(LAB_BUTTON((int16_t)button) + 0x18C + 0x0C + (uint32_t)i * 16, 0, 0, 0x48F94, 0);
+        sprite_draw_with(LAB_SPRITE((int16_t)button, i), 0, 0, 0x48F94 /* disabled_shade */, 0);
     }
 }
 
@@ -408,19 +336,19 @@ static void draw_label(int32_t x, int32_t y, int32_t id, uint32_t width, uint32_
     text_draw_wrapped(U32(g_font), x, y, text, 0x46, 0xFF, width, lines, 6, 0);
 }
 
-/* The same for a message with the word for a level (g_ai_level + `which`) in it. */
-static void draw_level_label(int32_t x, int32_t y, int32_t id, uint32_t which) {
-    gptr level = lang_string(U8(g_ai_level + which) + 0x26F);
-    call_guest_cdecl(w_sprintf, 3, g_text_buffer, lang_string(id), level);
+/* The same for a message with the word for a part of the robot in it. */
+static void draw_part_label(int32_t x, int32_t y, int32_t id, uint32_t part) {
+    gptr word = part_word(part);
+    call_guest_cdecl(w_sprintf, 3, g_text_buffer, lang_string(id), word);
     text_draw_wrapped(U32(g_font), x, y, g_text_buffer, 0x46, 0xFF, 12, 2, 6, 0);
 }
 
 /* The texts on the buttons of the current screen's panel. */
 void mechlab_draw_labels(void) {
     ICOUNT(50);
-    ai_load_level(I8(U32(g_pilot1) + 0x1B));
+    robot_load_limits(pilot_model(U32(g_pilot1)));
     switch (I16(g_mechlab_screen)) {
-    case 2:                                              /* main menu */
+    case SCREEN_MAIN:
         ICOUNT(142);
         draw_label(0x5F, 0x98, 0x1C6, 30, 2);
         draw_label(0x48, 0xA5, 0x1C4, 12, 2);
@@ -431,36 +359,36 @@ void mechlab_draw_labels(void) {
         draw_label(0x112, 0xA9, 0x1C7, 12, 2);
         draw_label(0x112, 0xB9, 0x1C8, 12, 2);
         draw_label(0x112, 0x99, 0x1C9, 12, 2);
-        draw_label(0x1D, I16(0x81E00), 0x1DC, 12, 8);
+        draw_label(0x1D, I16(g_lab_quit_y), 0x1DC, 12, 8);
         break;
-    case 0:                                              /* training and robot upgrades */
+    case SCREEN_ROBOT:
         ICOUNT(151);
-        draw_label(0x1D, I16(0x81E00), 0x1DB, 12, 8);
-        draw_level_label(0xAF, 0x96, 0x1D3, 1);
-        draw_level_label(0x69, 0x96, 0x1D5, 1);
-        draw_level_label(0xAF, 0xA8, 0x1D7, 2);
-        draw_level_label(0x69, 0xA8, 0x1D9, 2);
+        draw_label(0x1D, I16(g_lab_quit_y), 0x1DB, 12, 8);
+        draw_part_label(0xAF, 0x96, 0x1D3, 1);
+        draw_part_label(0x69, 0x96, 0x1D5, 1);
+        draw_part_label(0xAF, 0xA8, 0x1D7, 2);
+        draw_part_label(0x69, 0xA8, 0x1D9, 2);
         draw_label(0x3E, 0xB5, 0x1CD, 12, 2);
         draw_label(0x69, 0xBB, 0x1CF, 12, 2);
         draw_label(0xA0, 0xBB, 0x1D1, 12, 2);
         break;
-    case 1:
+    case SCREEN_TRAINING:
         ICOUNT(61);
-        draw_label(0x1D, I16(0x81E00), 0x1DB, 12, 8);
+        draw_label(0x1D, I16(g_lab_quit_y), 0x1DB, 12, 8);
         draw_label(0x44, 0x98, 0x1C1, 12, 2);
         draw_label(0x75, 0x98, 0x1C2, 12, 2);
         draw_label(0xA6, 0x98, 0x1C3, 12, 2);
         break;
-    case 3:                                              /* yes or no */
+    case SCREEN_QUESTION:
         ICOUNT(28);
         draw_label(0x72, 0xB4, 0xE6, 12, 2);
         draw_label(0xCD, 0xB4, 0xE5, 12, 2);
         break;
-    case 4:                                              /* a message to confirm */
+    case SCREEN_SCROLL:
         ICOUNT(14);
         draw_label(0xA1, 0xB4, 0xE0, 12, 2);
         break;
-    case 6:                                              /* four choices */
+    case SCREEN_DIFFICULTY:
         ICOUNT(56);
         draw_label(0x35, 0xAC, 0x1BD, 20, 4);
         draw_label(0x7C, 0xAC, 0x1BE, 20, 4);
@@ -481,55 +409,55 @@ void mechlab_draw_panel(void) {
     ICOUNT(54);
     int16_t screen = I16(g_mechlab_screen);
     frame_restore(U32(g_buttons));
-    sprite_draw(U32(g_buttons) + 0x1D28, 0, 0);
+    sprite_draw(LAB_SPRITE(BACKGROUNDS, 0), 0, 0);
     mechlab_update_enabled();
     switch (screen) {
-    case 2:
+    case SCREEN_MAIN:
         ICOUNT(9);
-        sprite_draw(LAB_SPRITE(0x3B), 0, 0);
-        mechlab_draw_disabled(8, 10);
+        sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
+        mechlab_draw_disabled(ENTRIES_MAIN, 10);
         mechlab_draw_labels();
         break;
-    case 3:
+    case SCREEN_QUESTION:
         ICOUNT(37);
-        sprite_draw(LAB_SPRITE(0x3C), 0, 0);
+        sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
         mechlab_draw_labels();
         draw_panel_message(0xA4);
         break;
-    case 4:
+    case SCREEN_SCROLL:
         ICOUNT(46);
-        sprite_draw(LAB_SPRITE(0x3D), 0, 0);
-        mechlab_draw_disabled(7, 3);
+        sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
+        mechlab_draw_disabled(ENTRIES_SCROLL, 3);
         mechlab_draw_labels();
         draw_panel_message(0xA4);
         break;
-    case 6:
+    case SCREEN_DIFFICULTY:
         ICOUNT(45);
-        sprite_draw(LAB_SPRITE(0x3F), 0, 0);
-        mechlab_draw_disabled(2, 4);
+        sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
+        mechlab_draw_disabled(ENTRIES_DIFFICULTY, 4);
         mechlab_draw_labels();
         draw_panel_message(0xA0);
         break;
-    case 0:
+    case SCREEN_ROBOT:
         ICOUNT(19);
-        sprite_draw(LAB_SPRITE(0x39), 0, 0);
-        sprite_draw(U32(g_buttons) + 0xB70 + U8(g_ai_level) * 16u, 0, 0);
-        mechlab_draw_disabled(3, 11);
+        sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
+        sprite_draw(LAB_SPRITE(KITS, U8(g_robot_limits)), 0, 0);
+        mechlab_draw_disabled(ENTRIES_ROBOT, 11);
         mechlab_draw_labels();
         break;
-    case 1:
+    case SCREEN_TRAINING:
         ICOUNT(9);
-        sprite_draw(LAB_SPRITE(0x3A), 0, 0);
-        mechlab_draw_disabled(9, 4);
+        sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
+        mechlab_draw_disabled(ENTRIES_TRAINING, 4);
         mechlab_draw_labels();
         break;
-    case 100: {                                          /* the robots on offer */
+    case SCREEN_TRADE: {
         int16_t x = 0;
         ICOUNT(3 + 32 * 10);
         for (int16_t i = 0; i < 32; i++) {
-            if (!(U32(U32(g_pilot1) + 0xFC) & 1u << i)) continue;
+            if (!(U32(U32(g_pilot1) + PILOT_OFFERS) & 1u << i)) continue;
             ICOUNT(15);
-            sprite_draw(U32(g_buttons) + 0x1B30 + (uint32_t)i * 16, 0xA0 - U8(0x90ADC) * 0x1D + x, 0x93);
+            sprite_draw(LAB_SPRITE(OFFERS, i), 0xA0 - U8(g_lab_offers) * 0x1D + x, 0x93);
             x += 0x3A;
         }
         break;
@@ -572,12 +500,6 @@ void gauge_draw_small(int32_t x, int32_t y, int32_t value, int32_t count) {
 
 /* ---- prices ------------------------------------------------------------------------------- */
 
-/* The six upgrades of a robot: where the level is kept (5 bits), its weight in the price and its
-   place in g_upgrade_costs. */
-static const struct { uint8_t field, shift, weight, cost; } upgrades[6] = {
-    { 0x1C, 10, 2, 0 }, { 0x1C, 0, 2, 1 }, { 0x1E, 0, 2, 2 }, { 0x1C, 5, 2, 3 }, { 0x1E, 5, 5, 4 }, { 0x1E, 10, 3, 5 },
-};
-
 /* Work out what the next level of each upgrade costs in g_upgrade_costs (when selling, 70% of
    the current level's price) and the worth of a pilot's robot (+0x104): 85% of all it has.
    Prices are a factor for the robot model times one for the level. The level factors run to 9;
@@ -587,45 +509,44 @@ void pilot_update_prices(gptr p) {
     gptr tables = stack_alloc(0x58), by_model = tables, by_level = tables + 0x2C;
     gmemcpy(by_model, 0x81FE4, 11 * 4);
     gmemcpy(by_level, 0x82010, 10 * 4);
-    int32_t model = I8(p + 0x1B);
+    int32_t model = I8(p + PILOT_MODEL);
     U32(tables + 0x54) = (p & 0xFFFF0000) | (uint16_t)model;
     if (model < 0) ICOUNT(2), model = 0;
-    uint32_t factor = U32(by_model + (uint32_t)model * 4), offset = U8(0x90ADB);
+    uint32_t factor = U32(by_model + (uint32_t)model * 4), offset = U8(g_lab_buying);
     if (!offset) ICOUNT(65);
-    for (int k = 0; k < 6; k++) {
-        uint32_t level = U16(p + upgrades[k].field) >> upgrades[k].shift & 0x1F;
-        uint32_t cost = factor * U32(by_level + (level + offset) * 4) * upgrades[k].weight;
+    for (int k = 0; k < UPGRADES; k++) {
+        uint32_t cost = factor * U32(by_level + (upgrade_level(p, k) + offset) * 4) * upgrades[k].weight;
         if (!offset) cost = (uint32_t)((int32_t)(cost * 70) / 100);
-        U32(g_upgrade_costs + (uint32_t)upgrades[k].cost * 4) = cost;
+        U32(g_upgrade_costs + (uint32_t)k * 4) = cost;
     }
     uint32_t worth = 0;
     ICOUNT(25 * 50);
     for (uint32_t i = 0; i < 25; i++)
-        for (int k = 0; k < 6; k++) {
-            if (i > (U16(p + upgrades[k].field) >> upgrades[k].shift & 0x1Fu)) continue;
+        for (int k = 0; k < UPGRADES; k++) {
+            if (i > upgrade_level(p, k)) continue;
             ICOUNT(11);
             worth += factor * U32(by_level + i * 4) * upgrades[k].weight;
         }
-    worth += U32(ROBOT_PRICES + (uint32_t)model * 4);
-    U32(p + 0x104) = (uint32_t)((int32_t)(worth * 85) / 100);
+    worth += U32(g_robot_prices + (uint32_t)model * 4);
+    U32(p + PILOT_ROBOT_WORTH) = (uint32_t)((int32_t)(worth * 85) / 100);
     stack_free(0x58);
 }
 
 /* Take away the robots (bits of +0xFC) a pilot can't afford any more with the money and the worth
    of the current robot, as long as any are on offer. */
 void pilot_drop_unaffordable(gptr p) {
-    int32_t total = (int32_t)(U32(p + 0x28) + U32(p + 0x104));
+    int32_t total = (int32_t)(U32(p + PILOT_MONEY) + U32(p + PILOT_ROBOT_WORTH));
     ICOUNT(20);
-    if (!U8(0x90ADC)) return;
+    if (!U8(g_lab_offers)) return;
     ICOUNT(7 + 32 * 6);
     pilot_update_prices(p);
     for (uint32_t i = 0; i < 32; i++) {
-        if (total >= I32(ROBOT_PRICES + i * 4)) continue;
+        if (total >= I32(g_robot_prices + i * 4)) continue;
         ICOUNT(6);
-        if (!(U32(p + 0xFC) & 1u << i)) continue;
+        if (!(U32(p + PILOT_OFFERS) & 1u << i)) continue;
         ICOUNT(7);
-        U32(p + 0xFC) ^= 1u << i;
-        U8(0x90ADC)--;
+        U32(p + PILOT_OFFERS) ^= 1u << i;
+        U8(g_lab_offers)--;
     }
 }
 
@@ -635,12 +556,12 @@ void pilot_drop_unaffordable(gptr p) {
    number. */
 #define PHOTO_NUMBER 0x96
 #define PHOTO_SELECTABLE 0x94   /* byte: nonzero for the photos that can be browsed to */
-#define PHOTO_FILE I16(0x90D98) /* handle, 0 or -1 when closed */
-#define PHOTO_CACHE(i) (0x907A0 + (uint32_t)(i) * 0x98)
+#define PHOTO_FILE I16(g_photo_fd) /* handle, 0 or -1 when closed */
+#define PHOTO_CACHE(i) (g_photo_cache + (uint32_t)(i) * 0x98)
 #define PHOTOS_CACHED 5
 
-/* Read a part slot written by part_slot_write, replacing its sprite if the file has one. */
-void part_slot_read(gptr slot, int32_t fd_arg) {
+/* Read a part slot written by photo_slot_write, replacing its sprite if the file has one. */
+void photo_slot_read(gptr slot, int32_t fd_arg) {
     ICOUNT(42);
     uint32_t fd = (uint32_t)(int16_t)fd_arg;
     gptr tmp = stack_alloc(8);
@@ -666,12 +587,12 @@ static void photos_open(gptr name, uint32_t line, gptr file) {
     ICOUNT(6);
     if (PHOTO_FILE != 0 && PHOTO_FILE != -1) return;
     ICOUNT(13);
-    U16(0x90D98) = (uint16_t)call_guest_cdecl(w_sopen, 2, 0x90AA8, 0x200);
+    U16(g_photo_fd) = (uint16_t)call_guest_cdecl(w_sopen, 2, g_photo_file, 0x200);
     if (PHOTO_FILE == -1) {
         call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xA8), name);
         call_guest(fatal_error, g_message_buffer, line, file, 0);
     }
-    call_guest(w_read, (uint32_t)PHOTO_FILE, 0x90AD6, 2, 0);
+    call_guest(w_read, (uint32_t)PHOTO_FILE, g_photos, 2, 0);
 }
 
 /* Load photo `number` into a slot. */
@@ -681,7 +602,7 @@ static void photo_load(gptr slot, int32_t number) {
     call_guest(w_lseek, (uint32_t)PHOTO_FILE, 0xC8 + (uint32_t)number * 4, 0, 0);
     call_guest(w_read, (uint32_t)PHOTO_FILE, at, 4, 0);
     call_guest(w_lseek, (uint32_t)PHOTO_FILE, U32(at), 0, 0);
-    part_slot_read(slot, PHOTO_FILE);
+    photo_slot_read(slot, PHOTO_FILE);
     stack_free(4);
 }
 
@@ -693,7 +614,7 @@ void pilot_load_photo(gptr slot) {
 }
 
 /* Draw photo `number` at (x, y), from a cache of the last five; the current one is left in
-   0x90AC8. With `step` 1 (forward) or another value (back), look from there for the next photo that
+   g_photo. With `step` 1 (forward) or another value (back), look from there for the next photo that
    can be browsed to. Returns the number of the one shown. A number of -1 empties the cache and
    closes the file; all arguments 0 only empties it. */
 int16_t photo_draw(int32_t x_arg, int32_t y_arg, int32_t number_arg, uint32_t step_arg) {
@@ -711,7 +632,7 @@ int16_t photo_draw(int32_t x_arg, int32_t y_arg, int32_t number_arg, uint32_t st
         for (uint32_t i = 0; i < PHOTOS_CACHED; i++) sprite_delete(PHOTO_CACHE(i));
         if (number != -1) return 0;
         if (PHOTO_FILE) call_guest(w_close, (uint32_t)PHOTO_FILE, 0, 0, 0);
-        U16(0x90D98) = 0xFFFF;
+        U16(g_photo_fd) = 0xFFFF;
         return 0;
     }
     photos_open(0x80D1D /* "PHOTOS.DAT" */, 0xFDF, 0x80D28 /* "mechlab.cpp" */);
@@ -724,7 +645,7 @@ int16_t photo_draw(int32_t x_arg, int32_t y_arg, int32_t number_arg, uint32_t st
         i++;
     }
     bool cached = i < PHOTOS_CACHED;
-    if (!cached) i = I16(0x90A98);
+    if (!cached) i = I16(g_photo_next);
     gptr slot = PHOTO_CACHE(i);
     for (;; cached = false) {
         if (!cached) {
@@ -735,17 +656,17 @@ int16_t photo_draw(int32_t x_arg, int32_t y_arg, int32_t number_arg, uint32_t st
         if (!step || U8(slot + PHOTO_SELECTABLE)) break;
         ICOUNT(18);
         number += step == 1 ? 1 : -1;
-        if (number >= I16(0x90AD6)) number = 0;
-        if (number < 0) number = (int16_t)(U16(0x90AD6) - 1);
+        if (number >= I16(g_photos)) number = 0;
+        if (number < 0) number = (int16_t)(U16(g_photos) - 1);
     }
-    if (++I16(0x90A98) >= PHOTOS_CACHED) U16(0x90A98) = 0;
+    if (++I16(g_photo_next) >= PHOTOS_CACHED) U16(g_photo_next) = 0;
     if (U32(slot)) sprite_draw(U32(slot), x, y);
-    U32(0x90AC8) = slot;
+    U32(g_photo) = slot;
     return number;
 }
 
 /* Draw the sprite of a part slot, if it has one. */
-void part_slot_draw(gptr slot, int32_t x, int32_t y) {
+void photo_slot_draw(gptr slot, int32_t x, int32_t y) {
     ICOUNT(10);
     if (U32(slot)) sprite_draw(U32(slot), (int16_t)x, (int16_t)y);
 }
@@ -753,10 +674,10 @@ void part_slot_draw(gptr slot, int32_t x, int32_t y) {
 /* ---- pilot files ---------------------------------------------------------------------------- */
 
 #define PILOT_SIZE 0x1AC
-#define PART_SIZE 0x44
+#define RIVAL_SIZE 0x44
 #define PATH_SIZE 0xA0          /* the game's folder (at most 127 characters) and the file name */
 
-static uint32_t parts_size(gptr p) { return (uint32_t)(I16(p + 0xF6) * PART_SIZE); }
+static uint32_t rivals_size(gptr p) { return (uint32_t)(I16(p + PILOT_RIVAL_COUNT) * RIVAL_SIZE); }
 
 /* The path of file `name` in the game's folder. */
 static void data_path(gptr path, gptr name) {
@@ -767,44 +688,44 @@ static void data_path(gptr path, gptr name) {
 
 /* Load the parts of pilot `p` from its file, whose record has been read; `line` and `file` are for
    the error when there is no memory. */
-static void pilot_load_parts(gptr p, uint32_t fd, int32_t line, gptr file) {
+static void pilot_load_rivals(gptr p, uint32_t fd, int32_t line, gptr file) {
     ICOUNT(45);
-    uint32_t size = parts_size(p);
-    U32(p + 0x110) = mem_alloc(size);
-    if (!U32(p + 0x110)) fatal_message(0xA7, line, file);
-    call_guest(w_read, fd, U32(p + 0x110), size, 0);
-    str_descramble(U32(p + 0x110), size);
+    uint32_t size = rivals_size(p);
+    U32(p + PILOT_RIVALS) = mem_alloc(size);
+    if (!U32(p + PILOT_RIVALS)) fatal_message(0xA7, line, file);
+    call_guest(w_read, fd, U32(p + PILOT_RIVALS), size, 0);
+    str_descramble(U32(p + PILOT_RIVALS), size);
 }
 
 /* The photo at the end of a pilot's file. */
 static void pilot_read_photo(gptr p, uint32_t fd) {
-    U32(p + 0x114) = 0;
-    part_slot_read(p + 0x114, (int32_t)fd);
+    U32(p + PILOT_PHOTO) = 0;
+    photo_slot_read(p + PILOT_PHOTO, (int32_t)fd);
     call_guest(w_close, fd, 0, 0, 0);
 }
 
 /* Free the parts, buffers and photo of pilot `p` and read its record, parts and photo. */
 static void pilot_read(gptr p, uint32_t fd, int32_t line, gptr file) {
-    if (U32(p + 0x110)) call_guest(w_free, U32(p + 0x110), 0, 0, 0);
-    U32(p + 0x110) = 0;
-    sprite_delete(p + 0x114);
+    if (U32(p + PILOT_RIVALS)) call_guest(w_free, U32(p + PILOT_RIVALS), 0, 0, 0);
+    U32(p + PILOT_RIVALS) = 0;
+    sprite_delete(p + PILOT_PHOTO);
     robot_load(p, fd);
-    pilot_load_parts(p, fd, line, file);
-    robot_number_parts(p);
+    pilot_load_rivals(p, fd, line, file);
+    pilot_rank_rivals(p);
     pilot_read_photo(p, fd);
 }
 
 /* From now on photos come from the file the pilot's record names. */
 static void photos_use(gptr p) {
     ICOUNT(20);
-    gstrcpy(0x90AA8, p + 0x5B);
+    gstrcpy(g_photo_file, p + PILOT_PHOTO_FILE);
     photo_draw(0, 0, -1, 0);
 }
 
-/* A copy of two bits: the level of the opponents the pilot last chose. */
-static void pilot_copy_level(gptr p) {
+/* What to call a pilot comes with the photo. */
+void pilot_take_pronouns(gptr p) {
     ICOUNT(13);
-    U16(p + 0x9E) = (uint16_t)((U16(p + 0x9E) & 0xF9FF) | (U16(p + 0x1AA) >> 10 & 3) << 9);
+    U16(p + PILOT_RANKING) = (uint16_t)((U16(p + PILOT_RANKING) & 0xF9FF) | (U16(p + PILOT_PHOTO_NUMBER) >> 10 & 3) << 9);
 }
 
 /* Load the pilot saved in file `name` of the game's folder: the record, its ten buffers, parts
@@ -817,9 +738,9 @@ int32_t pilot_load(gptr p, gptr name) {
     if (fd == -1) return -1;
     ICOUNT(20);
     pilot_read(p, (uint32_t)fd, 0xF3F, 0x80D05 /* "mechlab.cpp" */);
-    if (!U8(0x90AD5)) {
+    if (!U8(g_pilot_keep_photos)) {
         photos_use(p);
-        U8(0x90AD5) = 0;
+        U8(g_pilot_keep_photos) = 0;
     }
     return 0;
 }
@@ -834,13 +755,13 @@ int32_t pilot_load_named(gptr p, gptr name) {
     U8(g_pilot_missing) = fd == -1;
     if (fd == -1) return -1;
     pilot_read(p, (uint32_t)fd, 0xF16, 0x80CF9 /* "mechlab.cpp" */);
-    pilot_copy_level(p);
+    pilot_take_pronouns(p);
     photos_use(p);
     return 0;
 }
 
 /* Bring the parts and photo of pilot `p` back to what its file holds. The record stays as it is. */
-void pilot_restore_parts(gptr p) {
+void pilot_restore_rivals(gptr p) {
     ICOUNT(75);
     gptr path = stack_alloc(PATH_SIZE), saved = stack_alloc(PILOT_SIZE);
     robot_reset(saved);
@@ -849,7 +770,7 @@ void pilot_restore_parts(gptr p) {
     int32_t fd = (int16_t)call_guest_cdecl(w_sopen, 2, path, 0x200);
     if (fd != -1) {
         robot_load(saved, (uint32_t)fd);                 /* only to get past the record */
-        pilot_load_parts(p, (uint32_t)fd, 0xF6C, 0x80D11 /* "mechlab.cpp" */);
+        pilot_load_rivals(p, (uint32_t)fd, 0xF6C, 0x80D11 /* "mechlab.cpp" */);
         pilot_read_photo(p, (uint32_t)fd);
     }
     robot_clear(saved);
@@ -871,7 +792,7 @@ void robot_save(gptr robot, uint32_t fd) {
    either. */
 void pilot_save(gptr p) {
     ICOUNT(10);
-    if (!U32(p + 0x110)) return;
+    if (!U32(p + PILOT_RIVALS)) return;
     ICOUNT(130);
     gptr path = stack_alloc(PATH_SIZE);
     U32(p) = 1;
@@ -885,87 +806,32 @@ void pilot_save(gptr p) {
         text_box_show(g_message_buffer, 0x28, 0x3C, 0x118, 0x64);
     }
     robot_save(p, fd);
-    uint32_t size = parts_size(p);
-    str_scramble(U32(p + 0x110), size);
-    call_guest(w_write, fd, U32(p + 0x110), size, 0);
-    str_descramble(U32(p + 0x110), size);
-    if (U32(p + 0x114)) part_slot_write(p + 0x114, (int32_t)fd);
+    uint32_t size = rivals_size(p);
+    str_scramble(U32(p + PILOT_RIVALS), size);
+    call_guest(w_write, fd, U32(p + PILOT_RIVALS), size, 0);
+    str_descramble(U32(p + PILOT_RIVALS), size);
+    if (U32(p + PILOT_PHOTO)) photo_slot_write(p + PILOT_PHOTO, (int32_t)fd);
     call_guest(w_close, fd, 0, 0, 0);
     stack_free(PATH_SIZE);
 }
 
-/* ---- opponents -------------------------------------------------------------------------------- */
-
-/* Fill a pilot template (0x37 bytes) from a pilot: the reverse of robot_set_from_template. A robot
-   model of -1 means that the pilot buys one: a random one out of those on offer, of the first three
-   without the full story, that the money is enough for. */
-void robot_make_template(gptr t, gptr p) {
-    ICOUNT(160 + 5 * strlen(gstr(p + 4)));
-    gstrcpy(t, p + 4);
-    U16(t + 0x36) = (uint16_t)((U16(t + 0x36) & 0xFFF9) | (U16(p + 0xB2) >> 1 & 1) << 2 | (U16(p + 0x9E) >> 8 & 1) << 1);
-    U8(t + 0x24) = U8(p + 0x1AA);
-    U16(t + 0x18) = (U16(t + 0x18) & 0x8000) | (U16(p + 0x1C) & 0x7FFF);
-    U16(t + 0x1A) = (U16(t + 0x1A) & 0x8000) | (U16(p + 0x1E) & 0x7FFF);
-    U16(t + 0x1E) = (U16(t + 0x1E) & 0xFF80) | (U16(p + 0x22) & 0x7F);
-    U16(t + 0x1C) = (U16(t + 0x1C) & 0xC000) | (U16(p + 0x20) & 0x3FFF);
-    U32(t + 0x2C) = U32(p + 0x28);
-    U16(t + 0x16) = U16(p + 0x1A);
-    U16(t + 0x12) = U16(p + 0x16);
-    U16(t + 0x14) = U16(p + 0x18);
-    U16(t + 0x26) = U16(p + 0x24);
-    U16(t + 0x28) = U16(p + 0x26);
-    U8(t + 0x30) = U8(p + 0x2C);
-    U8(t + 0x31) = U8(p + 0x2D);
-    U8(t + 0x32) = U8(p + 0x2E);
-    U32(t + 0x20) = U32(p + 0x100);
-    if (I8(t + 0x17) != -1) return;
-    uint32_t model;
-    do {
-        ICOUNT(18);
-        model = random_below(11);
-        if (!U8(g_melee_extra)) model = random_below(3);
-    } while (!mechlab_flag(model) || I32(t + 0x2C) < I32(ROBOT_PRICES + model * 4));
-    U8(t + 0x17) = (uint8_t)model;
-    U32(t + 0x2C) -= U32(ROBOT_PRICES + model * 4);
-}
-
-/* Load the opponent of template `t` from the tournament file of the first pilot (+0x2F) into `robot`.
-   Returns 0, or -1 without the file. */
-int32_t opponent_load(gptr t, gptr robot) {
-    ICOUNT(90);
-    int32_t fd = (int16_t)call_guest_cdecl(w_sopen, 2, U32(g_pilot1) + 0x2F, 0x200);
-    robot_free(robot);
-    if (fd == -1) return -1;
-    gptr at = stack_alloc(4);
-    call_guest(w_lseek, (uint32_t)fd, 0x12C + U16(t + 0x34) * 4u, 0, 0);
-    call_guest(w_read, (uint32_t)fd, at, 4, 0);
-    call_guest(w_lseek, (uint32_t)fd, U32(at), 0, 0);
-    stack_free(4);
-    robot_load(robot, (uint32_t)fd);
-    robot_set_from_template(t, robot);
-    pilot_load_photo(robot + 0x114);
-    pilot_copy_level(robot);
-    call_guest(w_close, (uint32_t)fd, 0, 0, 0);
-    return 0;
-}
-
 /* ---- robots for sale ---------------------------------------------------------------------------- */
 
-/* Choose up to five random robots to offer a pilot (bits of +0xFC, their number in 0x90ADC), out of
+/* Choose up to five random robots to offer a pilot (bits of +0xFC, their number in g_lab_offers), out of
    those the money and the worth of the present robot are enough for, without its own model. */
 void pilot_make_offers(gptr p) {
     enum { OFFERS = 5 };
     ICOUNT(45 + 32 * 6);
-    int32_t money = (int32_t)(U32(p + 0x28) + U32(p + 0x104));
-    U32(p + 0xFC) = 0;
-    U8(0x90ADC) = 0;
+    int32_t money = (int32_t)(U32(p + PILOT_MONEY) + U32(p + PILOT_ROBOT_WORTH));
+    U32(p + PILOT_OFFERS) = 0;
+    U8(g_lab_offers) = 0;
     pilot_update_prices(p);
     uint32_t possible = 0;
     int32_t count = 0;
     for (uint32_t i = 0; i < 32; i++) {
-        if (money < I32(ROBOT_PRICES + i * 4)) continue;
+        if (money < I32(g_robot_prices + i * 4)) continue;
         ICOUNT(3);
-        if (!mechlab_flag2(i) || (int32_t)i == I16(p + 0x1A) >> 8) continue;
+        if (!robot_is_sold(i) || (int32_t)i == I16(p + 0x1A) >> 8) continue;
         ICOUNT(12);
         possible ^= 1u << i;
         count++;
@@ -975,8 +841,8 @@ void pilot_make_offers(gptr p) {
         uint32_t i = random_below(32);
         if (!((uint32_t)(int32_t)(int16_t)possible & 1u << i)) continue;     /* 16 bits, as in the original */
         ICOUNT(12);
-        U32(p + 0xFC) |= 1u << i;
-        U8(0x90ADC)++;
+        U32(p + PILOT_OFFERS) |= 1u << i;
+        U8(g_lab_offers)++;
         possible ^= 1u << i;
         left--;
     }
@@ -1004,85 +870,21 @@ void mechlab_start(void) {
     frame_restore(U32(g_buttons));
     anim_table_new_frame(U32(g_anim_table));
     U8(U32(g_controls) + 0x414) = 0;
-    U32(0x8E4BC) = 0;
-    call_guest(f_04404c, U32(g_pilot1), 0, 0, 0);
+    U32(g_fight_wait) = 0;
+    lab_show_pilot(U32(g_pilot1));
     mechlab_draw_panel();
     palette_build_luminance(g_screen);
     bios_keys_drop();
 }
 
-/* Ask a question (g_message_buffer) in the lab's bottom panel. Returns 1 for the left answer, which
-   is selected first, 0 for the right one and -1 for Escape. An answer counts when the animation of
-   its button has got to frame 7. */
-int32_t mechlab_ask(void) {
-    enum { LEFT = 1, RIGHT = 2, QUESTION = 3, ENTRIES = 0x90AF0, ENTRIES_SIZE = 0x40 };
-    const gptr selected = 0x90AEC, cursor = 0x90B30, press = BUTTON(U32(g_buttons), 29) + BTN_FRAME;
-    ICOUNT(75);
-    gptr entries = stack_alloc(ENTRIES_SIZE);
-    uint8_t before[ENTRIES_SIZE];
-    uint16_t screen_before = U16(g_mechlab_screen), selected_before = U16(selected);
-    gmemcpy(entries, 0x82078, ENTRIES_SIZE);
-    memcpy(before, mem + ENTRIES, ENTRIES_SIZE);
-    U16(0x90AE6) = 0;
-    if (!U8(0x90AC0)) mechlab_panel_fade_out();
-    U8(0x90AC0) = 0;
-    U16(g_mechlab_screen) = QUESTION;
-    U16(selected) = LEFT;
-    mechlab_draw_panel();
-    arena_update_hazards(U32(g_buttons));
-    call_guest(f_03d850, entries, 0, 0, 0);
-    U8(g_mechlab_redraw_bottom) = 1;
-    mechlab_panel_fade_in();
-    U16(0x90AE6) = 1;
+/* ---- C++ constructors and destructors --------------------------------------------------------------- */
 
-    int32_t result = 0;
-    uint16_t wait = 0;                                  /* frames without moves */
-    bool there = false, done = false;                   /* the cursor has got to the selected answer */
-    while (!done) {
-        ICOUNT(75);
-        mechlab_update_enabled();
-        gptr place = ENTRIES + (uint32_t)I16(selected) * 4;
-        bool now = U16(cursor) == U16(place) && U16(cursor + 2) == U16(place + 2);
-        if (now && !there) wait = 4;
-        there = now;
-        int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFE), move = key;
-        if (wait) wait--, move = 0;
-        if (key == KEY_ESCAPE) {
-            done = true;
-            U16(0x90B36) = 0xFFFF;
-            result = -1;
-        }
-        if (there && I16(selected) == LEFT) {
-            if (move == KEY_RIGHT || move == KEY_PAGE_DOWN || move == KEY_PAGE_UP) U16(selected) = RIGHT;
-        } else if (there && I16(selected) == RIGHT) {
-            if (move == KEY_LEFT || move == KEY_END || move == KEY_HOME) U16(selected) = LEFT;
-        }
-        if (U8(U32(g_player1) + 0x38) & 1) {
-            U16(press) = 3;
-            wait = 5;
-        }
-        if (I16(press) == 7) {
-            ICOUNT(20);
-            if (I16(selected) == LEFT || I16(selected) == RIGHT) {
-                result = I16(selected) == LEFT;
-                mechlab_press_button(6, result ? 0 : 1);
-                done = true;
-            }
-            U8(g_mechlab_redraw_info) = 1;
-        }
-        if (U16(0x9076C) != U16(selected)) {
-            U16(0x9076C) = U16(selected);
-            U8(g_mechlab_redraw_info) = 1;
-        }
-        U16(BUTTON(U32(g_buttons), 1) + BTN_FRAME) = U16(0x90B36);
-        call_guest(mechlab_draw, 0, 0, 0, 0);
-        mechlab_present();
-    }
-    mechlab_panel_fade_out();
-    U16(g_mechlab_screen) = screen_before;
-    U16(selected) = selected_before;
-    memcpy(mem + ENTRIES, before, ENTRIES_SIZE);
-    mechlab_draw_panel();
-    stack_free(ENTRIES_SIZE);
-    return result;
+void lab_robot_init(void) {
+    ICOUNT(9);
+    call_guest(w_register_static, 0x81DE4, 0, 0, 0);
+    robot_reset(g_lab_robot);
+    U32(0x81DEC) = 1;
 }
+void lab_robot_exit(void) {}
+void photo_cache_exit(gptr cache) { call_guest(w_array_destroy, cache, 5, 0x49260, 0); }
+void photo_array_exit(gptr array) { call_guest(w_array_destroy, array, 300, 0x397F0, 0); }

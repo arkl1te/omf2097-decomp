@@ -7,6 +7,7 @@
 #define HAR_STUN_WAIT 0x0C      /* uint16: set while a stunned robot can't be stunned again */
 #define HAR_MAY_START 0x0E      /* uint16: one bit for each category of move it may start */
 #define HAR_BUTTONS 0x34        /* bit 0 punch, bit 1 kick, bits 4..7 direction (uint32 as queued) */
+#define HAR_PRESSED 0x38        /* uint32: the same, without what was held before */
 #define HAR_DIRECTION 0x40      /* uint8: direction as seen by the robot, 0 = none, from 1 = up clockwise */
 #define HAR_AI_INPUT 0x3C       /* uint32: input the computer wants to give, as HAR_BUTTONS, not mirrored */
 #define HAR_DIR_SINCE 0x44      /* uint32: time of the last change of direction (hundredths of a second), 0 = none */
@@ -144,19 +145,33 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define MOVE_VALUE 0x228        /* int32: grows with the pilot's and robot's levels, shrinks with each hit */
 
 #define PILOT_NAME 0x04
+#define PILOT_WINS 0x16         /* uint16 */
+#define PILOT_LOSSES 0x18       /* uint16 */
+#define PILOT_RANK 0x1A         /* uint8: in its tournament, 0 = none */
 #define PILOT_MODEL 0x1B        /* int8: robot */
+#define PILOT_UPGRADES 0x1C     /* uint16 [2]: levels of the robot, 5 bits each, see upgrades in mechlab.c */
 #define PILOT_ABILITIES 0x20    /* uint16: agility in bits 0..6, power in bits 7..13 */
 #define PILOT_ENDURANCE 0x22    /* uint8, bits 0..6 */
 #define PILOT_SKILL 0x24        /* int16: how good the computer is with this pilot */
 #define PILOT_BLOCKS 0x26       /* int16: and at blocking */
-#define PILOT_WINNINGS 0x28     /* int32: points of a one-player game */
+#define PILOT_MONEY 0x28        /* int32: in the mech lab; the points of a one-player game */
 #define PILOT_COLORS 0x2C       /* uint8 [3]: of the robot */
+#define PILOT_TOURNAMENT_FILE 0x2F      /* char [13] */
+#define PILOT_TOURNAMENT_NAME 0x3C      /* char [31] */
+#define PILOT_PHOTO_FILE 0x5B   /* char [13] */
+#define PILOT_BONUS 0x68        /* float: factor of the bonuses in its tournament */
+#define PILOT_PRIZES 0x6C       /* float: factor of the prizes, and of how fast the rivals get better */
 #define PILOT_NUMBER 0x98       /* uint8: which of the game's own pilots, 0..10; also its photo */
-#define PILOT_TOURNAMENT 0x9A   /* uint16, bits 11..13: which one */
+#define PILOT_DIFFICULTY 0x9A   /* uint16, bits 11..13: of its tournament, 0 (aluminum) to 3 (heavy metal); bits 1..6: the
+                                   arena it fights in and 1, 0 = any */
 #define PILOT_FLAGS 0x9B        /* bit 0 beaten by the arena, bit 1 scrapped, bit 2 destroyed */
+#define PILOT_RANKING 0x9E      /* uint16, bit 8: can get past others in the ranking; bits 9..10: what the news call it, he,
+                                   she or it */
 #define PILOT_DAMAGE_DONE 0xA0  /* uint16, low 12 bits */
 #define PILOT_HITS 0xA2         /* uint16, low 9 bits */
+#define PILOT_ATTACKS 0xA4       /* uint16, low 12 bits: attacks made, of which PILOT_HITS hit */
 #define PILOT_ENHANCED 0xA6     /* uint8 per robot: levels of its extra moves */
+#define PILOT_SECRETS 0xB2      /* uint16, bit 0: its robot has got an enhancement; bit 1: it is a hidden opponent */
 #define PILOT_MOOD 0xBE         /* uint16: what the computer does after a hit, chances in percent above */
 #define PILOT_LIKES 0xCA        /* int16: how much the computer likes throws, special moves, jumping, low, high and
                                    middle ones */
@@ -170,8 +185,14 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define PILOT_HEALTH_MAX 0x10A
 #define PILOT_LAST_X 0x10C      /* int16: where the robot was at the end of the fight */
 #define PILOT_LAST_Y 0x10E
-#define PILOT_PARTS 0x110       /* gptr */
-#define PILOT_PHOTO 0x114       /* gptr: sprite */
+#define PILOT_RIVAL_COUNT 0xF6  /* int16: of its tournament, */
+#define PILOT_RANKED 0xF8       /* int16: and those that aren't hidden */
+#define PILOT_OFFERS 0xFC       /* uint32: a bit for each robot that it can change its own for */
+#define PILOT_PRIZE 0x100       /* uint32: what beating it brings, besides its worth */
+#define PILOT_ROBOT_WORTH 0x104 /* int32: money it gets for its robot */
+#define PILOT_RIVALS 0x110      /* gptr: see RIVAL in lab.h */
+#define PILOT_PHOTO 0x114       /* photo slot: gptr to a sprite, the three colours of its robot (0x90 bytes) */
+#define PILOT_PHOTO_NUMBER 0x1AA        /* uint16 of the slot, low 10 bits; bits 10..11 for PILOT_RANKING */
 
 /* The 4-bit field in the middle of HAR_RANGE. */
 static inline uint32_t har_range(gptr har) { return U16(har + HAR_RANGE) >> 7 & 0xF; }
@@ -225,6 +246,20 @@ static inline void object_skip_frames(gptr o, uint32_t n) { U16(o + OBJECT_TIMIN
 static inline uint32_t pilot_power(gptr pilot) { return U16(pilot + PILOT_ABILITIES) >> 7 & 0x7F; }
 static inline uint32_t pilot_agility(gptr pilot) { return U16(pilot + PILOT_ABILITIES) & 0x7F; }
 static inline uint32_t pilot_endurance(gptr pilot) { return U8(pilot + PILOT_ENDURANCE) & 0x7F; }
+
+/* Abilities, in the order the screens show them. */
+enum { POWER, AGILITY, ENDURANCE, ABILITIES };
+
+static inline uint32_t ability(gptr pilot, int which) {
+    return which == POWER ? pilot_power(pilot) : which == AGILITY ? pilot_agility(pilot) : pilot_endurance(pilot);
+}
+
+static inline void ability_set(gptr pilot, int which, uint32_t value) {
+    if (which == POWER) U16(pilot + PILOT_ABILITIES) = (uint16_t)((U16(pilot + PILOT_ABILITIES) & 0xC07F) | (value & 0x7F) << 7);
+    else if (which == AGILITY) U16(pilot + PILOT_ABILITIES) = (uint16_t)((U16(pilot + PILOT_ABILITIES) & 0xFF80) | (value & 0x7F));
+    else U8(pilot + PILOT_ENDURANCE) = (uint8_t)((U8(pilot + PILOT_ENDURANCE) & 0x80) | (value & 0x7F));
+}
+
 static inline bool pilot_beaten(gptr pilot) { return I16(pilot + PILOT_HEALTH) < 0; }
 /* Note in the move that `har` goes on with which move it came from. */
 static inline void move_link(gptr next, uint32_t from) { U8(next + MOVE_NEXT) = (uint8_t)((U8(next + MOVE_NEXT) & 0x80) | (from & 0x7F)); }

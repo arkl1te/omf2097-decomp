@@ -10,7 +10,7 @@
 #include "float.h"
 #include "tags.h"
 
-enum { GROUND = 190, ANIM = 0x18C /* a button's animation */, BTN_X = 0x18C, BTN_Y = 0x18E, BTN_POINTS = 0x37F, BTN_HAZARD = 0x37D };
+enum { GROUND = 190, ANIM = 0x18C /* a button's animation */, BTN_POINTS = 0x37F, BTN_HAZARD = 0x37D };
 enum { CASTS_SHADOW = 0x1000, TEXT_SPRITE = 0x2000 };
 #define PIXELS(n) ((int32_t)((uint32_t)(n) << 8))
 

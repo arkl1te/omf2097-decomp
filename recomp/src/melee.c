@@ -168,8 +168,8 @@ void pilot_card_draw(gptr template, int32_t column, uint32_t player_arg) {
     U16(g_clip + 4) = (uint16_t)(x + 0x42);
     U16(g_clip + 2) = 4;
     U16(g_clip + 6) = 0x3B;
-    if (player == 1) part_slot_draw(U32(g_pilot1) + 0x114, (int16_t)x, 9);
-    else if (player == 2) part_slot_draw(U32(g_pilot2) + 0x114, (int16_t)x, 9);
+    if (player == 1) photo_slot_draw(U32(g_pilot1) + 0x114, (int16_t)x, 9);
+    else if (player == 2) photo_slot_draw(U32(g_pilot2) + 0x114, (int16_t)x, 9);
     else photo_draw((int16_t)x, 9, U8(template + 0x24), 0);
     uint32_t rank = U8(template + 0x16);
     gptr text;
@@ -212,7 +212,7 @@ void melee_next_opponent(void) {
         if (!left) {
             ICOUNT(12);
             unchoose();
-            U32(PILOT(0) + PILOT_WINNINGS) = U32(g_points);
+            U32(PILOT(0) + PILOT_MONEY) = U32(g_points);
             ending_show();
             if (!U8(g_demo)) enter_score();
             melee_reset();
@@ -283,7 +283,7 @@ static bool fight_opponent(void) {
         }
         if ((!lost || U8(g_hidden_opponent)) && !U8(g_demo)) return true;      /* losing to a hidden one doesn't count */
 
-        U32(PILOT(0) + PILOT_WINNINGS) = U32(g_points);
+        U32(PILOT(0) + PILOT_MONEY) = U32(g_points);
         U32(g_points) = 0;
         call_guest(news_show, PILOT(0), PILOT(1), 0, 0);
         if (U8(g_fight_left) == 1 || !by_computer(1)) return false;
@@ -403,13 +403,13 @@ static void move_cursor(int side, struct choosing *c) {
         choice--;
         if (choice == -1) choice = 4;
         else if (choice == 4) choice = 9;
-        while (!U32(g_portrait_exists + 4 * (uint32_t)choice)) choice--;
+        while (!U32(g_robot_files + 4 * (uint32_t)choice)) choice--;
         break;
     case RIGHT:
         choice++;
         if (choice == 5) choice = 0;
         if (choice == 10) choice = 5;
-        if (choice >= PORTRAITS || !U32(g_portrait_exists + 4 * (uint32_t)choice)) choice = 0;
+        if (choice >= PORTRAITS || !U32(g_robot_files + 4 * (uint32_t)choice)) choice = 0;
         break;
     case DOWN:
         if (choice < COLUMNS) choice += COLUMNS;

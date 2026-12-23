@@ -42,7 +42,7 @@ void f_02b064(void) {
   ICOUNT(9);
   PUSH32(EDX);                                                  // 02b064
   EAX = 0x81964;                                                // 02b065
-  CALL(f_06c01a, 0x2b06f);                                      // 02b06a
+  CALL(w_register_static, 0x2b06f);                             // 02b06a
   EAX = 0x83170;                                                // 02b06f
   EDX = 1;                                                      // 02b074
   CALL(netmsg_init_abi, 0x2b07e);                               // 02b079
@@ -345,7 +345,7 @@ L_02b3a1:
   EAX = M32(g_pilot1);                                          // 02b3c1
   EDX = (int32_t)EDX >> 16;                                     // 02b3c6
   EAX += 0x114;                                                 // 02b3c9
-  CALL(part_slot_read_abi, 0x2b3d3);                            // 02b3ce
+  CALL(photo_slot_read_abi, 0x2b3d3);                           // 02b3ce
   EAX = M32(g_pilot2);                                          // 02b3d3
   EDX = M32(ECX + 4);                                           // 02b3d8
   CALL(robot_load_abi, 0x2b3e0);                                // 02b3db
@@ -354,7 +354,7 @@ L_02b3a1:
   EDX = (int32_t)EDX >> 16;                                     // 02b3e8
   EAX += 0x114;                                                 // 02b3eb
   EBX = 8;                                                      // 02b3f0
-  CALL(part_slot_read_abi, 0x2b3fa);                            // 02b3f5
+  CALL(photo_slot_read_abi, 0x2b3fa);                           // 02b3f5
   EDX = g_points;                                               // 02b3fa
   EAX = M32(ECX + 4);                                           // 02b3ff
   CALL(w_read, 0x2b407);                                        // 02b402
@@ -436,7 +436,7 @@ L_02b4da:
   EAX = M32(g_pilot1);                                          // 02b4ea
   EDX = (int32_t)EDX >> 16;                                     // 02b4ef
   EAX += 0x114;                                                 // 02b4f2
-  CALL(part_slot_write_abi, 0x2b4fc);                           // 02b4f7
+  CALL(photo_slot_write_abi, 0x2b4fc);                          // 02b4f7
   EAX = M32(g_pilot2);                                          // 02b4fc
   EDX = M32(ECX + 4);                                           // 02b501
   CALL(robot_save_abi, 0x2b509);                                // 02b504
@@ -445,7 +445,7 @@ L_02b4da:
   EDX = (int32_t)EDX >> 16;                                     // 02b511
   EAX += 0x114;                                                 // 02b514
   EBX = 8;                                                      // 02b519
-  CALL(part_slot_write_abi, 0x2b523);                           // 02b51e
+  CALL(photo_slot_write_abi, 0x2b523);                          // 02b51e
   EDX = g_points;                                               // 02b523
   EAX = M32(ECX + 4);                                           // 02b528
   CALL(w_write, 0x2b530);                                       // 02b52b
@@ -1870,13 +1870,13 @@ L_02c5f8:
   EAX <<= 2;                                                    // 02c623
   if (EDX == M32(EAX + 0x819a4)) goto L_02c63c;                 // 02c62c
   ICOUNT(4);
-  EDI = M32(g_portrait_exists + EAX);                           // 02c62e
+  EDI = M32(g_robot_files + EAX);                               // 02c62e
   PUSH32(EDI);                                                  // 02c634
   EAX = 0xae;                                                   // 02c635
   goto L_02c648;                                                // 02c63a
 L_02c63c:
   ICOUNT(3);
-  ESI = M32(g_portrait_exists + EAX);                           // 02c63c
+  ESI = M32(g_robot_files + EAX);                               // 02c63c
   PUSH32(ESI);                                                  // 02c642
   EAX = 0xaf;                                                   // 02c643
 L_02c648:
@@ -1952,13 +1952,13 @@ L_02c6d7:
   EAX <<= 2;                                                    // 02c702
   if (EDX == M32(EAX + 0x819a4)) goto L_02c71b;                 // 02c70b
   ICOUNT(4);
-  EDI = M32(g_portrait_exists + EAX);                           // 02c70d
+  EDI = M32(g_robot_files + EAX);                               // 02c70d
   PUSH32(EDI);                                                  // 02c713
   EAX = 0xae;                                                   // 02c714
   goto L_02c727;                                                // 02c719
 L_02c71b:
   ICOUNT(3);
-  ESI = M32(g_portrait_exists + EAX);                           // 02c71b
+  ESI = M32(g_robot_files + EAX);                               // 02c71b
   PUSH32(ESI);                                                  // 02c721
   EAX = 0xaf;                                                   // 02c722
 L_02c727:

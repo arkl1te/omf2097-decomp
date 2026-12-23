@@ -91,13 +91,16 @@ run silent; with `--sound` the sound driver mixes too, into a silent output.
 `git archive HEAD C/OMF | tar -x --strip-components=2 -C work/game_ref`), `cov/coverage_*.txt` and
 `cov_sound/` (functions each scenario calls) and `regress_results.txt` (the last full regression run).
 
-Functions the scenarios never reach (network code, parts of the mech lab) are checked with the
+Functions the scenarios never reach (network code, for example) are checked with the
 self-test: the tracing build runs the generated original and the hand-written version on the same
 random inputs and compares the results: registers, memory, and everything they do outside it (ports,
-interrupts, DOS files, sound driver calls, allocations, fatal errors). A spec can also hand out files,
-moving joysticks, failing allocations, a running clock, simulated typing for menus that wait for a key,
-a recording to play, and changes of memory in the middle of a call, as a script or a key makes them
-(syntax in `runtime/selftest.c`). A spec that starts with `fight/` is tested in a running fight, one with
+interrupts, DOS files, sound driver calls, allocations, fatal errors). Files that a run writes or deletes are
+compared as well and put back before the next one. A spec can also hand out files, change some in the test's own
+copy of the game, and give moving joysticks, failing allocations, a running clock, keys typed at random or in a
+given order for menus that wait for one, a recording to play, and changes of memory in the middle of a call, as a
+script or a key makes them (syntax in `runtime/selftest.c`). To find where a long call goes wrong, run its spec with
+`OMF_SELFTEST_TRACE=100`: it then compares all memory at every 100th look at the clock and shows the first bytes that
+differ, and which robot, pilot or screen they belong to. A spec that starts with `fight/` is tested in a running fight, one with
 `lab/` in the mech lab, and one with `melee/` on the screen for choosing a pilot:
 
 ```
@@ -112,7 +115,8 @@ sets up a custom keyboard, and a test can't hold one.
 
 Whole fights are compared like this too (`fight/30c08:...`, the fight loop): setting up the arena, all rounds,
 the bonuses, Fire and Ice, menus, and playing a recording. So are whole games for one or two players
-(`4dc30:...`), from choosing the pilots to the end.
+(`4dc30:...`), from choosing the pilots to the end, and whole visits to the mech lab (`lab/3f218:...`): new pilots,
+upgrades, tournaments with their fights, and the simulator.
 
 `OMF_SELFTEST_MS=T` starts a test T ms into the run, so that `OMF_KEYS` can bring the game to some
 screen first; `OMF_SELFTEST_IN=ADDR` starts it when the game next calls the function at ADDR.
@@ -122,7 +126,12 @@ into, the original works out which cells to refresh in the sprite's first visibl
 variables it never set. `sprite_draw` starts them at 0. Both can refresh a few cells too many, but not always
 the same ones. The cells drawn into are always refreshed, so nothing on the screen differs, but a replay of a
 function that draws such a sprite (`photo_draw` or `draw_list_draw`, for example) can report a MISMATCH in
-`g_dirty_cells`. The specs for fights leave those cells out (`X0x8728c=10`).
+`g_dirty_cells`. The specs for fights leave those cells out (`X0x8728c=10`), those for the mech lab
+five rows (`=50`), as its photos stick out more.
+
+Whole fights can also differ, rarely, after a hazard of the arena has hit a robot: the original never sets the number
+of the move that does it (`hazard_hit`), so what was in memory decides which of the opponent's moves the computer
+values less from then on. The specs of the mech lab switch hazards off for that reason.
 
 A replay of `run_order_program` always reports a MISMATCH: it starts another program, and the C library
 keeps its stack pointer (`0x82978`) meanwhile, which differs. The two fixes in `input_menu` (see "Bugs
@@ -156,7 +165,7 @@ original game, where our code differs from it on purpose:
 
 | Bug | Fixed in |
 |---|---|
-| Tournament files were never closed: the game died after about 13 tournaments in one session | `tournament_enter`, `runtime/hooks.c` |
+| Tournament files were never closed: the game died after about 13 tournaments in one session | `tournament_enter`, `src/rivals.c` |
 | Every recording kept with `SAVE_REC` on the command line left two files open: no file could be opened after about seven in one session | `file_copy`, `src/com.c` |
 | In every two-player match, once both had chosen, memory after the frame buffer was changed, which could crash the game later | `melee_highlight_portrait`, `src/melee.c` |
 | Rectangles, lines and grids whose width wrapped below zero overwrote all of memory | `fill_row`, `src/screen.c` |

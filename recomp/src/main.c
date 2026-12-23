@@ -124,12 +124,12 @@ uint32_t note_free_memory(void) {
 
 /* The computer opponent's parameters for difficulty `level`: one byte from each of eight
    per-level tables. */
-void ai_load_level(int32_t level_arg) {
+void robot_load_limits(int32_t level_arg) {
     ICOUNT(170);
     int32_t level = (int16_t)level_arg;
     static const uint32_t dest[8] = {0x90b5a, 0x90b5b, 0x90b5d, 0x90b5c, 0x90b5e, 0x90b5f, 0x90b60, 0x90b61};
-    for (int t = 0; t < 8; t++) U8(dest[t]) = U8(g_ai_level_tables + 0x32 * t + 2 * (uint32_t)level);
-    U8(g_ai_level) = (uint8_t)level_arg;
+    for (int t = 0; t < 8; t++) U8(dest[t]) = U8(g_robot_limit_tables + 0x32 * t + 2 * (uint32_t)level);
+    U8(g_robot_limits) = (uint8_t)level_arg;
 }
 
 /* A new object of `size` bytes, set up by `init`; 0 without memory. */

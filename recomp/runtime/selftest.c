@@ -6,7 +6,7 @@
  * memory but the dead stack, the display palette, interrupt vectors, and the ports, interrupts and
  * sound driver calls it used, in order) and exits with status 0 when every run matched. A stand-in
  * for the sound driver gives random answers, the same ones to both. A fatal error of the game, or a
- * division by zero, ends the call instead of the program.
+ * division by zero, ends the call instead of the program. Files that a run changes are compared too, and put back.
  *
  * SPEC lists the arguments in calling order (EAX, EDX, EBX, ECX, then the stack), comma-separated:
  *   pN      pointer to N random bytes (pN..M: bytes 0..M)   zN   pointer to N zero bytes
@@ -54,9 +54,18 @@
  *           or an interrupt changes in the middle of a call
  *   KN      someone types: about every Nth look at the BIOS keyboard finds a key (KN..0: F9 and F10 too;
  *           KN..1: only 1 to 6, F1, F9, Y, Enter and Escape)
+ *   STEXT   with KN: first, exactly every Nth look, these keys, up to the next comma: ! Enter, # Escape, ^ _ < >
+ *           arrows, ~ a space, . none, to wait. All keys typed but letters, the random ones too, are then held for a
+ *           moment, so that they also press the players' buttons; $ is Enter without that, to end a text, and ] the right
+ *           arrow held for 400 looks
+ *   WNAME=OFFSET:HEX  first write these bytes into the game's file NAME, or a new one; only for a private copy of the game, as
+ *           selftest.sh makes
  *   XADDR=N don't compare the N bytes at ADDR, for what the original computes from variables it never
  *           set
  * OMF_SELFTEST_N sets the number of runs (default 500), OMF_SELFTEST_SEED the random seed.
+ * OMF_SELFTEST_TRACE=N finds where a long call goes wrong: for a run that doesn't match, all memory is compared at
+ * every Nth look at the clock (field c), and the first bytes that differ are shown. Some differences are only a
+ * matter of order. N = 100 or so, as this is slow.
  * OMF_SELFTEST_MS=T waits T ms before the test, so that OMF_KEYS can bring the game somewhere first,
  * such as into a fight. The test starts at the next frame of a menu or scene; a fight's loop never
  * gets there, so there give OMF_SELFTEST_IN=ADDR too: the test starts when the game next calls the
@@ -65,6 +74,7 @@
 #define _GNU_SOURCE
 #include <setjmp.h>
 #include <execinfo.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,9 +135,57 @@ void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, u
     noting->n++;
 }
 
+/* ---- files a run changes: compared like its other effects, and put back after it --------------------------- */
+
+static struct kept_file { char *path; uint8_t *data; int64_t size; } *kept;      /* size -1: there was none */
+static size_t kept_count;
+
+static uint8_t *read_file(const char *path, int64_t *size) {
+    int fd = open(path, O_RDONLY);
+    *size = -1;
+    if (fd < 0) return NULL;
+    *size = lseek(fd, 0, SEEK_END);
+    uint8_t *data = malloc((size_t)*size + 1);
+    if (pread(fd, data, (size_t)*size, 0) != *size) fatal("self-test: reading %s", path);
+    close(fd);
+    return data;
+}
+
+void selftest_keep_file(const char *path) {
+    for (size_t i = 0; i < kept_count; i++)
+        if (!strcmp(kept[i].path, path)) return;
+    kept = realloc(kept, (kept_count + 1) * sizeof *kept);
+    struct kept_file *f = &kept[kept_count++];
+    f->path = strdup(path);
+    f->data = read_file(path, &f->size);
+}
+
+static void put_files_back(void) {
+    for (size_t i = 0; i < kept_count; i++) {
+        struct kept_file *f = &kept[i];
+        int64_t size;
+        uint8_t *now = read_file(f->path, &size);
+        selftest_note("file changed", (uint32_t)size, (uint32_t)strlen(f->path), now, size > 0 ? (uint32_t)size : 0);
+        free(now);
+        if (f->size < 0) {
+            unlink(f->path);
+        } else {
+            int fd = open(f->path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (fd < 0 || write(fd, f->data, (size_t)f->size) != f->size) fatal("self-test: writing %s", f->path);
+            close(fd);
+        }
+        free(f->path);
+        free(f->data);
+    }
+    kept_count = 0;
+}
+
 static uint32_t malloc_fails, open_fails, joysticks;
 static uint8_t axes_moving, axes_stuck;
 static uint32_t key_every, key_choices;
+static const char *key_script = "", *key_next;
+#define KEYS_DOWN 0x8484Cu       /* the game's table of the keys that are held, by scan code */
+static uint32_t key_looks, key_down, key_down_for;      /* with a key script: looks so far, the last key, and for how many looks */
 #define MAX_CHANGES 40
 static struct { uint32_t every, addr, value; } changes[MAX_CHANGES];        /* the A fields */
 static uint32_t change_count, clock_reads;
@@ -179,16 +237,121 @@ int selftest_key(int take, uint16_t *key) {
                                     0x1579, 0x314E, 0x1E61, 0x0E08, 0x5300, /* KN..0: */ 0x4300, 0x4400};
     static const uint16_t other_keys[] = {0x0231, 0x0332, 0x0433, 0x0534, 0x0635, 0x0736, 0x4300, 0x1C0D, 0x011B, 0x3B00, 0x1579};
     if (!key_every) return -1;
-    if (!key_waiting && (take || answer() % key_every == 0)) key_waiting = key_choices ? keys[answer() % key_choices] : other_keys[answer() % (sizeof other_keys / sizeof *other_keys)];
+    if (key_down_for && !--key_down_for) mem[KEYS_DOWN + key_down] = 0;
+    uint16_t before = key_waiting;
+    bool scripted = *key_next && *key_next != ',', only_typed = false, long_time = false;
+    if (!key_waiting && scripted && (take || ++key_looks % key_every == 0)) {
+        static const struct { char c; uint16_t key; } named[] = {
+            {'!', 0x1C0D}, {'#', 0x011B}, {'^', 0x4800}, {'_', 0x5000}, {'<', 0x4B00}, {'>', 0x4D00}, {'~', 0x3920},
+            {'$', 0x1C0D}, {']', 0x4D00}, {'.', 0},
+        };
+        char c = *key_next++;
+        key_waiting = 0x1E00 | (uint8_t)c;
+        for (unsigned i = 0; i < sizeof named / sizeof *named; i++)
+            if (named[i].c == c) key_waiting = named[i].key;
+        only_typed = c == '$';
+        long_time = c == ']';
+    }
+    if (!key_waiting && !scripted && (take || answer() % key_every == 0)) key_waiting = key_choices ? keys[answer() % key_choices] : other_keys[answer() % (sizeof other_keys / sizeof *other_keys)];
+    uint8_t letter = (uint8_t)key_waiting;
+    if (*key_script && key_waiting != before && !only_typed && (!letter || letter == '\r' || letter == 0x1B)) {
+        if (key_down_for) mem[KEYS_DOWN + key_down] = 0;
+        key_down = key_waiting >> 8;
+        key_down_for = long_time ? 400 : 4;
+        mem[KEYS_DOWN + key_down] = 1;
+    }
     *key = key_waiting;
     if (take) key_waiting = 0;
     return *key != 0;
+}
+
+/* ---- OMF_SELFTEST_TRACE: where the memory of the two versions first differs ------------------------------- */
+
+#define PAGE 4096u
+#define LOW_PAGES (STACK_BOTTOM / PAGE)
+static uint32_t trace_every, trace_heap, trace_n, trace_count, trace_max;       /* clock reads, bytes of heap; samples */
+static uint32_t *trace_hashes;                                                  /* of the original, per sample and page */
+static uint8_t *trace_copy;                                                     /* memory of the other version there */
+static enum { TRACE_OFF, TRACE_ORIGINAL, TRACE_NEW, TRACE_SHOW } tracing;
+static struct { uint32_t addr, size; } left_out[20];                            /* the X fields */
+static uint32_t left_out_count;
+
+/* A page of the game's memory, without what the spec leaves out. */
+static const uint8_t *trace_page(uint32_t page) {
+    static uint8_t copy[PAGE];
+    uint32_t at = page < LOW_PAGES ? page * PAGE : HEAP_BASE + (page - LOW_PAGES) * PAGE;
+    const uint8_t *p = mem + at;
+    for (uint32_t i = 0; i < left_out_count; i++)
+        for (uint32_t a = left_out[i].addr; a < left_out[i].addr + left_out[i].size; a++) {
+            if (a - at >= PAGE) continue;
+            if (p != copy) p = memcpy(copy, p, PAGE);
+            copy[a - at] = 0;
+        }
+    return p;
+}
+
+static uint32_t hash_page(const uint8_t *p) {
+    uint64_t h = 1469598103934665603ull, v;
+    for (uint32_t i = 0; i < PAGE; i += 8) memcpy(&v, p + i, 8), h = (h ^ v) * 1099511628211ull, h ^= h >> 29;
+    return (uint32_t)(h >> 16);
+}
+
+/* The object of the game that a heap address is in. */
+static const char *whose(uint32_t at) {
+    static const struct { const char *name; uint32_t pointer, size; } objects[] = {
+        {"robot 1", 0x84970, 0xA294}, {"robot 2", 0x84974, 0xA294}, {"pilot 1", 0x84978, 0x1AC}, {"pilot 2", 0x8497C, 0x1AC},
+        {"screen", 0x8E614, 0x991C}, {"frame buffer", 0x8E484, 64000}, {"draw list", 0x8E4D4, 0x483C},
+    };
+    static char text[60];
+    text[0] = 0;
+    for (unsigned i = 0; i < sizeof objects / sizeof *objects; i++) {
+        uint32_t start = RD32(objects[i].pointer);
+        if (start && at - start < objects[i].size) snprintf(text, sizeof text, "  (%s + 0x%x)", objects[i].name, at - start);
+    }
+    return text;
+}
+
+static void trace_show(void) {
+    uint32_t pages = LOW_PAGES + trace_heap / PAGE, shown = 0;
+    const uint8_t *page = NULL;
+    fprintf(stderr, "  at look %u at the clock:\n", trace_n * trace_every);
+    for (uint32_t i = 0; i < pages * PAGE && shown < 24; i++) {
+        if (i % PAGE == 0) page = trace_page(i / PAGE);
+        uint8_t original = page[i % PAGE];
+        if (original == trace_copy[i]) continue;
+        uint32_t at = i / PAGE < LOW_PAGES ? i : HEAP_BASE + i - LOW_PAGES * PAGE;
+        fprintf(stderr, "    [%06x] = %02x, expected %02x%s\n", at, trace_copy[i], original, whose(at));
+        shown++;
+    }
+}
+
+static void trace_sample(void) {
+    uint32_t pages = LOW_PAGES + trace_heap / PAGE;
+    if (tracing == TRACE_OFF || clock_reads % trace_every) return;
+    if (tracing == TRACE_SHOW && clock_reads / trace_every == trace_n) {
+        trace_show();
+        longjmp(fatal_jump, 4);
+    }
+    uint32_t n = clock_reads / trace_every;
+    if (tracing == TRACE_ORIGINAL) {
+        if (n >= trace_max) trace_hashes = realloc(trace_hashes, (size_t)(trace_max = 2 * n + 64) * pages * 4);
+        for (uint32_t i = 0; i < pages; i++) trace_hashes[(size_t)n * pages + i] = hash_page(trace_page(i));
+        trace_count = n;
+    }
+    if (tracing != TRACE_NEW || n > trace_count) return;
+    for (uint32_t i = 0; i < pages; i++) {
+        if (hash_page(trace_page(i)) == trace_hashes[(size_t)n * pages + i]) continue;
+        for (uint32_t k = 0; k < pages; k++) memcpy(trace_copy + k * PAGE, trace_page(k), PAGE);
+        trace_n = n;
+        longjmp(fatal_jump, 3);
+    }
 }
 
 int selftest_clock(uint32_t *ticks) {
     if (!clock_on) return 0;
     *ticks = clock_now;
     clock_reads++;
+    trace_sample();
     for (uint32_t i = 0; i < change_count; i++)
         if (clock_reads % changes[i].every == 0) mem[changes[i].addr] = (uint8_t)changes[i].value;
     if (++clock_now >= 0x1800B0) clock_now = 0;          /* midnight */
@@ -293,6 +456,22 @@ static void make_recording(uint8_t hidden) {
     call_guest(w_close, (uint32_t)handle, 0, 0, 0);
 }
 
+static void patch_file(const char *text, uint32_t len) {
+    char name[80], path[1024], *hex;
+    uint32_t n = (uint32_t)strcspn(text, "=");
+    if (n >= len || n >= sizeof name) fatal("self-test: bad W field");
+    snprintf(name, sizeof name, "%.*s", (int)n, text);
+    host_path(name, path, sizeof path);
+    long at = strtol(text + n + 1, &hex, 0);
+    int fd = open(path, O_WRONLY | O_CREAT, 0644);
+    for (hex++; fd >= 0 && hex + 1 < text + len; hex += 2, at++) {
+        unsigned byte;
+        if (sscanf(hex, "%2x", &byte) != 1 || pwrite(fd, &(uint8_t){(uint8_t)byte}, 1, at) != 1) fatal("self-test: bad W field");
+    }
+    if (fd < 0) fatal("self-test: no file %s", name);
+    close(fd);
+}
+
 static int parse_spec(const char *spec, struct arg *args) {
     int n = 0;
     uint32_t owner = 0;
@@ -304,10 +483,12 @@ static int parse_spec(const char *spec, struct arg *args) {
             g->addr = (uint32_t)strtoul(spec, &end, 0);
             spec = *end == '=' ? end + 1 : end;
         }
-        if (g->kind == 't' || g->kind == 'T') {
+        if (g->kind == 't' || g->kind == 'T' || g->kind == 'S' || g->kind == 'W') {
             g->a = (uint32_t)strcspn(spec, ",");
             g->text = spec;
             g->buf = g->kind == 't' ? heap_alloc(g->a + 16) : g->addr;
+            if (g->kind == 'S') key_script = spec;
+            if (g->kind == 'W') patch_file(spec, g->a);
             spec += g->a + (spec[g->a] == ',');
             continue;
         }
@@ -459,6 +640,8 @@ static int call_fn(guest_fn_t fn, int side, int interrupt) {
     clock_reads = 0;
     answers = answers_start;
     key_waiting = 0;
+    key_next = key_script;
+    key_looks = key_down_for = 0;
     axes_moving = axes_stuck = 0;
     if (file_fd >= 0) {
         if (ftruncate(file_fd, 0) || pwrite(file_fd, file_data, file_len, 0) != (ssize_t)file_len) fatal("self-test file");
@@ -492,6 +675,7 @@ static int call_fn(guest_fn_t fn, int side, int interrupt) {
         selftest_note("left files open", dos_open_files(), 0, NULL, 0);
         dos_close_others(open_files);
     }
+    put_files_back();
     if (file_fd >= 0) {
         off_t position = lseek(file_fd, 0, SEEK_CUR), size = lseek(file_fd, 0, SEEK_END);
         uint8_t *now = malloc((size_t)size + 1);
@@ -551,6 +735,7 @@ void selftest_run(void) {
         if (args[i].kind == 'j') joysticks = 1;
         if (args[i].kind == 'K') key_every = args[i].a, key_choices = args[i].b == args[i].a ? 16 : args[i].b == 1 ? 0 : 18;
         if (args[i].kind == 'R') make_recording((uint8_t)args[i].a);
+        if (args[i].kind == 'X' && left_out_count < 20) left_out[left_out_count].addr = args[i].addr, left_out[left_out_count++].size = args[i].a;
         if (args[i].kind == 'A') {
             if (change_count == MAX_CHANGES || !args[i].a) fatal("self-test: bad A field");
             changes[change_count].every = args[i].a;
@@ -577,6 +762,7 @@ void selftest_run(void) {
         memcpy(low_start, mem, LOW_SIZE);
         memcpy(heap_start, mem + HEAP_BASE, heap_size);
     }
+    if (getenv("OMF_SELFTEST_TRACE")) trace_every = (uint32_t)atoi(getenv("OMF_SELFTEST_TRACE"));
     int failures = 0, judged = 0;
     int32_t *missing = calloc((size_t)runs + 1, sizeof *missing);      /* instructions not counted, per run */
     lines_reset();
@@ -592,7 +778,7 @@ void selftest_run(void) {
             uint32_t x = make_arg(&args[i]), owner = args[i].owner == LAST_MOVE ? move : args[i].owner;
             if (args[i].kind == 'M') move = x;
             if (args[i].kind == 'b') mem[args[i].addr] = (uint8_t)x;
-            else if (strchr("rnuvyljTKXPAR", args[i].kind)) continue;
+            else if (strchr("rnuvyljTKSWXPAR", args[i].kind)) continue;
             else if (args[i].kind == 'c') clock_on = 1, clock_start = x;
             else if (args[i].kind == 'k') keys = 1, key = (uint8_t)x;
             else if (args[i].kind == 'e')
@@ -715,6 +901,22 @@ void selftest_run(void) {
                 if (shown++ < 8) fprintf(stderr, "  run %d: [%08x] = %02x, expected %02x\n", run, HEAP_BASE + a, mem[HEAP_BASE + a], heap1[a]);
                 bad = 1;
             }
+        if (bad && trace_every && clock_on) {
+            guest_fn_t functions[] = {f->original, f->replacement, f->original};
+            trace_heap = heap_size / PAGE * PAGE;
+            trace_copy = realloc(trace_copy, LOW_PAGES * PAGE + trace_heap);
+            trace_n = trace_count = 0;
+            for (int pass = 0; pass < 3 && (pass < 2 || trace_n); pass++) {     /* the original, the other, then up to there */
+                memcpy(mem, low0, LOW_SIZE);
+                memcpy(mem + HEAP_BASE, heap0, heap_size);
+                load_regs(&before);
+                load_palette(pal0);
+                run_originals = pass != 1;
+                tracing = pass == 0 ? TRACE_ORIGINAL : pass == 1 ? TRACE_NEW : TRACE_SHOW;
+                call_fn(functions[pass], pass == 1, interrupt);
+                tracing = TRACE_OFF;
+            }
+        }
         if (bad) {
             fprintf(stderr, "  run %d args:", run);
             for (int i = 0; i < n; i++) fprintf(stderr, " 0x%x", v[i]);

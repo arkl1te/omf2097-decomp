@@ -2239,7 +2239,7 @@ void guest_robot_reset(void) {
   PUSH32(EDI);                                                  // 057404
   ECX = EAX;                                                    // 057405
   EAX += 0x114;                                                 // 057407
-  CALL(part_slot_clear_abi, 0x57411);                           // 05740c
+  CALL(photo_slot_clear_abi, 0x57411);                          // 05740c
   ECX = EAX - 0x114;                                            // 057411
   AH = M8(ECX + 0xbd);                                          // 057417
   DL = M8(ECX + 0x9b);                                          // 05741d

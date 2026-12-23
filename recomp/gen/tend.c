@@ -65,8 +65,8 @@ L_065815:
   RET();                                                        // 06581d
 }
 
-/* f_065820 @ 0x065820 */
-void f_065820(void) {
+/* tournament_ending_show @ 0x065820: the end of the tournament that the first pilot has won */
+void tournament_ending_show(void) {
   FN_ENTER(0x65820u);
   ICOUNT(41);
   PUSH32(EBX);                                                  // 065820
