@@ -765,8 +765,8 @@ L_0277f5:
   RET();                                                        // 0277fb
 }
 
-/* f_0277fc @ 0x0277fc */
-void f_0277fc(void) {
+/* arena_object_hit_abi @ 0x0277fc */
+void guest_arena_object_hit(void) {
   FN_ENTER(0x277fcu);
   ICOUNT(11);
   PUSH32(ESI);                                                  // 0277fc
@@ -1007,14 +1007,14 @@ L_027a44:
   ECX = 0x3f700000;                                             // 027abc
   EAX = M32(EAX + 0xc4);                                        // 027ac1
   EBX = 0;                                                      // 027ac7
-  CALL(f_06addc, 0x27ace);                                      // 027ac9
-  CALL(f_06afd9, 0x27ad3);                                      // 027ace
-  CALL(f_06b42c, 0x27ad8);                                      // 027ad3
+  CALL(w_int_to_double, 0x27ace);                               // 027ac9
+  CALL(w_double_mul, 0x27ad3);                                  // 027ace
+  CALL(w_double_to_float, 0x27ad8);                             // 027ad3
   ECX = 0x40590000;                                             // 027ad8
   EBX = 0;                                                      // 027add
-  CALL(f_06b478, 0x27ae4);                                      // 027adf
-  CALL(f_06afd9, 0x27ae9);                                      // 027ae4
-  CALL(f_06b4da, 0x27aee);                                      // 027ae9
+  CALL(w_float_to_double, 0x27ae4);                             // 027adf
+  CALL(w_double_mul, 0x27ae9);                                  // 027ae4
+  CALL(w_double_to_uint, 0x27aee);                              // 027ae9
   M8(ESI + 0x641c) = AL;                                        // 027aee
   EAX = M32(ESI + 0x6430);                                      // 027af4
   M8(EAX + 0x222) &= 0xf0;                                      // 027afa
@@ -1393,7 +1393,7 @@ L_02829b:
   M8(EAX + 0x120) = DL;                                         // 0282ec
   EDX = g_music_wanted;                                         // 0282f2
   EAX = ECX;                                                    // 0282f7
-  M32(0x8e4bc) = EDI;                                           // 0282f9
+  M32(g_fight_wait) = EDI;                                      // 0282f9
   CALL(w_read, 0x28304);                                        // 0282ff
   EDX = S32(ESP + 0x20);                                        // 028304
   EBX = 1;                                                      // 028308

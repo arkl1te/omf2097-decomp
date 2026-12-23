@@ -281,7 +281,7 @@ void guest_round_lamps_show(void) {
   PUSH32(EBP);                                                  // 055ee9
   EBP = M32(g_buttons);                                         // 055eea
   EAX = 0;                                                      // 055ef0
-  AL = M8(0x847e4);                                             // 055ef2
+  AL = M8(g_match_kind);                                        // 055ef2
   { uint32_t a = EAX, b = 2; uint32_t r = (uint32_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1;  }  // 055ef7
   if (!cpu.zf) goto L_056043;                                   // 055efa
   ICOUNT(12);

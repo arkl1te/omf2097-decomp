@@ -1190,7 +1190,7 @@ L_0596b8:
   EDX = 0xbf800000u;                                            // 0596bf
   CALL(w_float_mul, 0x596c9);                                   // 0596c4
   EDX = 0x3f800000;                                             // 0596c9
-  CALL(f_06b620, 0x596d3);                                      // 0596ce
+  CALL(w_float_add, 0x596d3);                                   // 0596ce
   CALL(w_float_to_int, 0x596d8);                                // 0596d3
   S16(ESP + 0x318) = AX;                                        // 0596d8
   EAX = S32(ESP + 0x336);                                       // 0596e0
@@ -1306,7 +1306,7 @@ L_05985e:
   ESI = EAX;                                                    // 059879
   EAX = EDX;                                                    // 05987b
   EDX = 0x3f800000;                                             // 05987d
-  CALL(f_06b620, 0x59887);                                      // 059882
+  CALL(w_float_add, 0x59887);                                   // 059882
   EDX = EAX;                                                    // 059887
   EAX = ESI;                                                    // 059889
   CALL(f_06cd16, 0x59890);                                      // 05988b
@@ -1360,7 +1360,7 @@ L_0598b8:
   ICOUNT(26);
   EAX = S32(ESP + 0x310);                                       // 059948
   EDX = 0x3f800000;                                             // 05994f
-  CALL(f_06b620, 0x59959);                                      // 059954
+  CALL(w_float_add, 0x59959);                                   // 059954
   CALL(w_float_to_int, 0x5995e);                                // 059959
   S16(ESP + 0x318) = AX;                                        // 05995e
   EAX = S32(ESP + 0x336);                                       // 059966

@@ -391,6 +391,43 @@ void text_draw_page(gptr font, int32_t id, int32_t x, int32_t y, uint32_t color,
     stack_free(4);
 }
 
+/* Draw at most `lines` lines of `text` at (x, y), wrapped to `page_width` pixels, in large letters. */
+void text_draw_lines(gptr font, gptr text, int32_t x, int32_t y, uint32_t color, uint32_t piece_color,
+                     uint32_t page_width, uint32_t lines) {
+    ICOUNT(60);
+    int32_t line_y = 0;
+    U16(g_text_page_width) = (uint16_t)page_width;
+    U8(g_text_size) = U8(g_text_spacing) = STYLE_LARGE;
+    U16(g_text_offset_y) = 0;
+    U16(g_text_width) = (uint16_t)(page_width - 24);
+    U8(g_text_shadow) = 0;
+    U8(g_text_default_color) = U8(g_text_color) = (uint8_t)color;
+    U16(g_text_margin) = 12;
+    U16(g_text_center) = 0xA1;
+    U8(font + FONT_FLAGS) |= 0x80;
+    gptr next = stack_alloc(4), s = g_message_buffer;
+    for (int32_t line = 0; line < (int16_t)lines; line++, text = U32(next)) {
+        ICOUNT(18);
+        int32_t length = (int16_t)text_line_break_pixels(text, next, I16(g_text_width));
+        if (length == -1) {                              /* the end */
+            ICOUNT(35);
+            gstrcpy(s, 0x809BB /* "" */);
+            text_draw_tagged(font, s, (int16_t)x, (int16_t)y + line_y, (uint8_t)piece_color, (uint8_t)piece_color);
+            break;
+        }
+        ICOUNT(75 + 5 * length);
+        gmemcpy(s, text, (uint32_t)length + 1);
+        str_remove_newlines(s, length);
+        uint32_t copied = (uint32_t)strlen(gstr(s));
+        for (; (int32_t)copied < length; copied++) U8(s + copied) = ' ';
+        U8(s + (uint32_t)length) = 0;
+        str_trim_right(s);
+        text_draw_tagged(font, s, (int16_t)x, (int16_t)y + line_y, (uint8_t)piece_color, (uint8_t)piece_color);
+        line_y += U8(g_text_spacing);
+    }
+    stack_free(4);
+}
+
 /* ---- text drawn with the shading tables ---------------------------------------------------- */
 
 /* Working variables of text_draw_shaded, kept as the original leaves them. */

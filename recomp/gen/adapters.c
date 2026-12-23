@@ -23,6 +23,27 @@ void arena_spawn_scrap_abi(void) {
   RET();
 }
 
+void har_hurt_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_hurt);
+  FN_ENTER(0x101f8u);
+  har_hurt((uint32_t)EAX, (gptr)EDX, (uint32_t)EBX, (uint32_t)ECX);
+  RET();
+}
+
+void har_hit_wall_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_hit_wall);
+  FN_ENTER(0x10280u);
+  har_hit_wall((int32_t)EAX, (int32_t)EDX, (uint32_t)EBX, (uint32_t)ECX);
+  RET();
+}
+
+void har_scatter_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_scatter);
+  FN_ENTER(0x10668u);
+  har_scatter((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (uint32_t)ECX, (uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (int32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16));
+  RET_N(16);
+}
+
 void empty_function_2stack_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_empty_function_2stack);
   FN_ENTER(0x11158u);
@@ -44,11 +65,39 @@ void af_moves_clear_flag10_abi(void) {
   RET();
 }
 
+void har_update_state_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_update_state);
+  FN_ENTER(0x112a4u);
+  har_update_state((gptr)EAX);
+  RET();
+}
+
 void har_play_sound_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_play_sound);
   FN_ENTER(0x11870u);
   EAX = (uint32_t)har_play_sound((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (uint32_t)ECX, (int32_t)S32(ESP + 4), (int32_t)S32(ESP + 8));
   RET_N(8);
+}
+
+void har_control_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_control);
+  FN_ENTER(0x1667cu);
+  har_control((gptr)EAX);
+  RET();
+}
+
+void har_check_hit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_check_hit);
+  FN_ENTER(0x16c88u);
+  AL = (uint8_t)har_check_hit((gptr)EAX);
+  RET();
+}
+
+void har_can_start_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_can_start);
+  FN_ENTER(0x16f74u);
+  EAX = (uint32_t)har_can_start((gptr)EAX, (int32_t)EDX);
+  RET();
 }
 
 void har_input_matches_abi(void) {
@@ -86,10 +135,45 @@ void object_target_distance_abi(void) {
   RET();
 }
 
+void har_hit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_hit);
+  FN_ENTER(0x17ea8u);
+  EAX = (uint32_t)har_hit((gptr)EAX, (gptr)EDX, (uint32_t)EBX);
+  RET();
+}
+
 void har_launch_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_launch);
   FN_ENTER(0x18918u);
   har_launch((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (gptr)ECX);
+  RET();
+}
+
+void har_take_damage_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_take_damage);
+  FN_ENTER(0x189ccu);
+  har_take_damage((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (gptr)ECX);
+  RET();
+}
+
+void har_take_hit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_take_hit);
+  FN_ENTER(0x18de4u);
+  har_take_hit((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4), (gptr)S32(ESP + 8), (uint32_t)S32(ESP + 12));
+  RET_N(12);
+}
+
+void har_block_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_block);
+  FN_ENTER(0x1a00cu);
+  har_block((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void har_show_points_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_show_points);
+  FN_ENTER(0x1a594u);
+  har_show_points((gptr)EAX, (gptr)EDX, (uint32_t)EBX, (uint32_t)ECX);
   RET();
 }
 
@@ -111,6 +195,13 @@ void empty_function3_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_empty_function3);
   FN_ENTER(0x1aab4u);
   empty_function3();
+  RET();
+}
+
+void har_recover_moves_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_recover_moves);
+  FN_ENTER(0x1aae0u);
+  har_recover_moves((gptr)EAX);
   RET();
 }
 
@@ -366,10 +457,24 @@ void screen_animate_abi(void) {
   RET();
 }
 
+void arena_object_hit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_arena_object_hit);
+  FN_ENTER(0x277fcu);
+  EAX = (uint32_t)arena_object_hit((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX);
+  RET();
+}
+
 void screen_play_menu_sound_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_screen_play_menu_sound);
   FN_ENTER(0x27ce0u);
   EAX = (uint32_t)screen_play_menu_sound((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
+  RET();
+}
+
+void arena_objects_after_hit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_arena_objects_after_hit);
+  FN_ENTER(0x27cfcu);
+  arena_objects_after_hit((gptr)EAX, (int32_t)EDX);
   RET();
 }
 
@@ -814,10 +919,24 @@ void number_format_abi(void) {
   RET();
 }
 
+void fight_photo_take_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_fight_photo_take);
+  FN_ENTER(0x30608u);
+  fight_photo_take();
+  RET();
+}
+
 void fight_frame_show_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_fight_frame_show);
   FN_ENTER(0x30908u);
   fight_frame_show();
+  RET();
+}
+
+void hars_check_hits_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_hars_check_hits);
+  FN_ENTER(0x3092cu);
+  hars_check_hits();
   RET();
 }
 
@@ -896,6 +1015,13 @@ void str_trim_right_abi(void) {
   FN_ENTER(0x34d14u);
   str_trim_right((gptr)EAX);
   RET();
+}
+
+void text_draw_lines_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_text_draw_lines);
+  FN_ENTER(0x34d48u);
+  text_draw_lines((gptr)EAX, (gptr)EDX, (int32_t)EBX, (int32_t)ECX, (uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16));
+  RET_N(16);
 }
 
 void text_draw_wrapped_abi(void) {
@@ -1452,6 +1578,13 @@ void har_queue_input_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_queue_input);
   FN_ENTER(0x51318u);
   har_queue_input((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void har_read_inputs_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_read_inputs);
+  FN_ENTER(0x52f50u);
+  har_read_inputs((gptr)EAX);
   RET();
 }
 

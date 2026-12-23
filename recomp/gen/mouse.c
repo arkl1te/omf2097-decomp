@@ -673,7 +673,7 @@ L_057ffd:
   if (S8(ESP) == 0) goto L_05800d;                              // 058001
   ICOUNT(2);
   EAX = M32(g_player1);                                         // 058003
-  CALL(f_052f50, 0x5800d);                                      // 058008
+  CALL(har_read_inputs_abi, 0x5800d);                           // 058008
 L_05800d:
   ICOUNT(4);
   EAX = 0;                                                      // 05800d
@@ -681,7 +681,7 @@ L_05800d:
   if (EAX != 0x64) goto L_058021;                               // 058015
   ICOUNT(2);
   EAX = M32(g_player2);                                         // 058017
-  CALL(f_052f50, 0x58021);                                      // 05801c
+  CALL(har_read_inputs_abi, 0x58021);                           // 05801c
 L_058021:
   ICOUNT(8);
   EAX = M32(g_controls);                                        // 058021

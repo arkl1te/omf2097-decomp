@@ -16,6 +16,7 @@
 #define g_voice_channel 0x82558u   /* 12 bytes */
 #define g_music_max_volume 0x82564u   /* 32 bytes */
 #define g_music_slot 0x82584u   /* 1 bytes */
+#define g_typed_keys 0x82dfcu   /* 21 bytes */
 #define g_net_out_sent 0x82f6cu   /* 4 bytes */
 #define g_net_out 0x83180u   /* 500 bytes */
 #define g_net_out_len 0x8356cu   /* 4 bytes */
@@ -44,9 +45,11 @@
 #define g_records_loaded 0x843acu   /* 4 bytes */
 #define g_shared_count 0x843b0u   /* 4 bytes */
 #define g_shared_headers 0x843b4u   /* 1024 bytes */
+#define g_points_factor 0x847b8u   /* 4 bytes */
 #define g_cheat_847bd 0x847bdu   /* 1 bytes */
 #define g_help_color 0x847bfu   /* 1 bytes */
 #define g_melee_choice_a 0x847c6u   /* 1 bytes */
+#define g_match_kind 0x847e4u   /* 1 bytes */
 #define g_sound_override 0x84834u   /* 4 bytes */
 #define g_sound_tags 0x84844u   /* 2 bytes */
 #define g_key_down 0x8484cu   /* 128 bytes */
@@ -64,7 +67,8 @@
 #define g_music_loaded 0x86aa4u   /* 4 bytes */
 #define g_message_buffer 0x86aa8u   /* 256 bytes */
 #define g_text_buffer 0x86f58u   /* 200 bytes */
-#define g_menu_strings 0x87020u   /* 568 bytes */
+#define g_menu_strings 0x87020u   /* 560 bytes */
+#define g_points 0x87250u   /* 8 bytes */
 #define g_text_color 0x87258u   /* 1 bytes */
 #define g_text_size 0x87259u   /* 1 bytes */
 #define g_text_spacing 0x8725au   /* 1 bytes */
@@ -87,6 +91,7 @@
 #define g_dirty_cells 0x8728cu   /* 2000 bytes */
 #define g_cell_dst 0x87a60u   /* 8000 bytes */
 #define g_cell_src 0x899a4u   /* 8000 bytes */
+#define g_shake 0x8b8f2u   /* 2 bytes */
 #define g_cheat_8b93e 0x8b93eu   /* 1 bytes */
 #define g_argc 0x8b940u   /* 4 bytes */
 #define g_argv 0x8b944u   /* 4 bytes */
@@ -115,6 +120,8 @@
 #define g_shared_next 0x8e496u   /* 2 bytes */
 #define g_clip 0x8e49cu   /* 8 bytes */
 #define g_text_box 0x8e4a4u   /* 16 bytes */
+#define g_fight_wait 0x8e4bcu   /* 4 bytes */
+#define g_fight_over 0x8e4c0u   /* 4 bytes */
 #define g_draw_scale 0x8e4c5u   /* 1 bytes */
 #define g_screen_busy 0x8e4d0u   /* 1 bytes */
 #define g_anim_table 0x8e4d4u   /* 4 bytes */

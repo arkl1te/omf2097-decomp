@@ -3,7 +3,7 @@
  * The arena holds 200 objects of 0x44 bytes starting at +0x63FC. */
 #include <stdlib.h>
 
-#include "guest.h"
+#include "har.h"
 
 static uint32_t object_kind(gptr o) { return (uint16_t)(U16(o + OBJ_KIND) << 2) >> 8; }
 
@@ -528,7 +528,7 @@ void hazard_hit(gptr button, gptr har) {
         I32(har + 0x80) = I16(0x8E4E4);
         U8(har + 0x941) &= 0xDF;
         I32(har + 0x84) = I16(0x8E4E6);
-        call_guest(f_017ea8, har, move, 1, har);
+        har_hit(har, move, 1);
         U32(har + 0x96C) = 0;
     }
     move_free(move);
@@ -572,23 +572,6 @@ void arena_send_checksum(gptr arena, gptr name) {
 
 /* ---- a frame of the arena -------------------------------------------------------------------
    These functions take a pointer to the object itself, 0x63FC into its slot in the arena. */
-enum {
-    OBJECT_X = 0x00,            /* int32, 24.8 fixed point, as are the speeds */
-    OBJECT_Y = 0x04,
-    OBJECT_SPEED_X = 0x10,
-    OBJECT_SPEED_Y = 0x14,
-    OBJECT_MOVE_X = 0x18,       /* added to the position too */
-    OBJECT_MOVE_Y = 0x1C,
-    OBJECT_GRAVITY = 0x20,      /* uint8, percent of a pixel per tick */
-    OBJECT_AGE = 0x24,
-    OBJECT_LAYER = 0x28,        /* bits 0..1: player whose colours it uses; bit 4: stops at the ground */
-    OBJECT_FLAGS = 0x2A,        /* bit 0 active, 2 on the first robot, 4 on the second, 6 stopped by the walls */
-    OBJECT_BOUNCE = 0x2D,       /* bit 1: stops at the ground and the top, bit 3: bounces off the walls */
-    OBJECT_TIMING = 0x32,       /* uint16, bit 7: its frame doesn't advance; bit 8: held still;
-                                   bits 10..12: how rarely it skips a frame */
-    OBJECT_SCRIPT = 0x34,       /* gptr: the move it belongs to */
-    OBJECT_FRAME = 0x3C,        /* int16: ticks into its animation */
-};
 enum { WALL_LEFT = 10, WALL_RIGHT = 310, GROUND = 190 };
 
 /* Keep an object on the robot it belongs to. Returns the robot's current sprite. */
@@ -908,4 +891,50 @@ void round_lamps_show(void) {
     U8(0x8E4C6) = 0xFF;
     round_lamps(0x70, 10, I16(0x847DE));
     round_lamps(0xD0, -10, I16(0x847E0));
+}
+
+/* Take the picture for the newspaper: draw the fight without its numbers and shrink the part with both
+   robots, whose colours are 0 to 95, to 140 x 100 pixels in g_scores_buffer, the background in grey. */
+void fight_photo_take(void) {
+    enum { WIDTH = 140, HEIGHT = 100, ROBOT_COLORS = 96, SCREEN_LINES = 200 };
+    ICOUNT(60);
+    U8(U32(g_font) + 0x1C) |= 2;
+    U8(g_replay_flags) |= 2;
+    fight_frame_draw();
+    palette_present(g_screen);
+    anim_table_new_frame(U32(g_anim_table));
+    U8(g_replay_flags) &= 0xFD;
+    U8(U32(g_font) + 0x1C) &= 0xFD;
+
+    int32_t x0 = SCREEN_PITCH - 1, x1 = 0, y0 = SCREEN_LINES - 1, y1 = 0;
+    ICOUNT(SCREEN_PITCH / 2 * SCREEN_LINES / 2 * 16);
+    for (int32_t x = 0; x < SCREEN_PITCH; x += 2)
+        for (int32_t y = 0; y < SCREEN_LINES; y += 2) {
+            if (U8(U32(g_frame_buffer) + (uint32_t)(y * SCREEN_PITCH + x)) >= ROBOT_COLORS) continue;
+            if (x > x1) x1 = x;
+            if (x < x0) x0 = x;
+            if (y > y1) y1 = y;
+            if (y < y0) y0 = y;
+        }
+    if (x0 > x1) { int32_t t = x0; x0 = x1; x1 = t; }
+    if (y0 > y1) { int32_t t = y0; y0 = y1; y1 = t; }
+
+    int32_t scale = (x1 - x0) * 256 / WIDTH, scale_y = (y1 - y0) * 256 / HEIGHT;     /* screen pixels per pixel, 24.8 */
+    if (scale_y > scale) scale = scale_y;
+    for (int32_t bottom = (scale * HEIGHT >> 8) + y0; bottom >= SCREEN_LINES; bottom--) y0--;
+    for (int32_t right = (scale * WIDTH >> 8) + x0; right >= SCREEN_PITCH && x0 >= 0; right--) x0--;
+
+    ICOUNT(WIDTH * 12 + HEIGHT * (25 + WIDTH * 28));
+    for (int32_t row = 0; row < HEIGHT; row++) {
+        int32_t y = y0 + (scale * row >> 8);
+        for (int32_t column = 0; column < WIDTH; column++) {
+            int32_t x = x0 + (scale * column >> 8);
+            uint8_t color = 0;
+            if (y >= 0 && y < SCREEN_LINES && x >= 0 && x < SCREEN_PITCH) {
+                color = U8(U32(g_frame_buffer) + (uint32_t)(y * SCREEN_PITCH + x));
+                if (color >= ROBOT_COLORS) color = (uint8_t)((U8(g_shade_table + color) >> 1) + ROBOT_COLORS);
+            }
+            U8(U32(g_scores_buffer) + (uint32_t)(row * WIDTH + column)) = color;
+        }
+    }
 }

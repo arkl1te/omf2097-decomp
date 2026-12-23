@@ -16,6 +16,7 @@
  *           colours 0..M)
  *   xV      the constant V
  *   mADDR   the value of the dword at ADDR (pointers to the game's own objects)
+ *   MADDR=A..B   pointer to a random move, A to B, of the robot that the dword at ADDR points to
  *   tTEXT   pointer to TEXT (up to the next comma; ~ stands for a space)
  *   fN      DOS handle of a file of N random bytes (fN..M: bytes 0..M)
  * and, to vary globals rather than pass arguments:
@@ -25,7 +26,9 @@
  *   hADDR=N      the same, in a block from the game's own malloc, for functions that free it
  *   rADDR=N      fill the N bytes at ADDR with random bytes (rADDR=N..M: bytes 0..M)
  *   TADDR=TEXT   put TEXT at ADDR
- * and, for the fields of the structure the last pN/zN/gADDR (not @OFF) before them made:
+ *   PADDR        choose the structure the dword at ADDR points to, for the fields after it
+ * and, for the fields of the structure the last pN/zN/gADDR (not @OFF) before them made, or
+ * PADDR or MADDR chose:
  *   @OFF=N       point the dword at offset OFF to N random bytes (@OFF=N..M: bytes 0..M)
  *   oOFF=A..B    set the byte at offset OFF to a random value in [A, B]
  *   wOFF=A..B    the same for a dword
@@ -65,13 +68,14 @@
 uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx);   /* src/guest.c */
 uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...);
 
-#define MAX_ARGS 40
+#define MAX_ARGS 100
 #define SCRIPT_LETTER_MAX (6 * 9 + 5)   /* longest letter of a random animation script */
 #define STACK_BOTTOM 0x96940u      /* the game's variables end just below, its stack fills the rest up to 0x99bf8 */
 #define LOW_SIZE 0x100000u
 #define FLOAT_ROUTINES 0x82598u  /* three pointers the C library sets at its first float operation */
 #define HOST_RETURN 0xFFFD0000u   /* as in src/guest.c */
 
+#define LAST_MOVE 0xFFFFFFFFu        /* as an owner: the move the last M chose for this run */
 struct arg { char kind; uint32_t a, b, buf, addr, owner; const char *text; };   /* owner: buffer that @, o and w write into */
 
 static uint64_t rng = 0x9E3779B97F4A7C15ull;
@@ -220,7 +224,7 @@ static int parse_spec(const char *spec, struct arg *args) {
         struct arg *g = &args[n++];
         char *end;
         g->kind = *spec++;
-        if (strchr("bdghHr@owaeTX", g->kind)) {
+        if (strchr("bdghHr@owaeTXPM", g->kind)) {
             g->addr = (uint32_t)strtoul(spec, &end, 0);
             spec = *end == '=' ? end + 1 : end;
         }
@@ -242,6 +246,8 @@ static int parse_spec(const char *spec, struct arg *args) {
         }
         if (g->kind == 'q') g->buf = heap_alloc(16 + g->a * (g->a * 5 + 4) + 16);
         if (g->kind == 'p' || g->kind == 'z' || g->kind == 'g') owner = g->buf;
+        if (g->kind == 'P') owner = RD32(g->addr);
+        if (g->kind == 'M') owner = LAST_MOVE;
         if (g->kind == 'a') g->buf = heap_alloc(g->a * SCRIPT_LETTER_MAX + 16);
         g->owner = owner;
         spec = *end == ',' ? end + 1 : end;
@@ -317,6 +323,8 @@ static uint32_t make_arg(struct arg *g) {
         return g->buf;
     case 'm':
         return RD32(g->a);
+    case 'M':
+        return RD32(g->addr) + 0x970 + (g->a + rnd() % (g->b - g->a + 1)) * 0x230;
     case 'z':
         memset(mem + g->buf, 0, g->a);
         return g->buf;
@@ -491,18 +499,20 @@ void selftest_run(void) {
         uint32_t v[MAX_ARGS];
         int n = 0;
         uint8_t key = 0;
+        uint32_t move = 0;
         answers_start = rnd();
         for (int i = 0; i < nargs; i++) {
-            uint32_t x = make_arg(&args[i]);
+            uint32_t x = make_arg(&args[i]), owner = args[i].owner == LAST_MOVE ? move : args[i].owner;
+            if (args[i].kind == 'M') move = x;
             if (args[i].kind == 'b') mem[args[i].addr] = (uint8_t)x;
-            else if (strchr("rnuvyljTKX", args[i].kind)) continue;
+            else if (strchr("rnuvyljTKXP", args[i].kind)) continue;
             else if (args[i].kind == 'c') clock_on = 1, clock_start = x;
             else if (args[i].kind == 'k') keys = 1, key = (uint8_t)x;
             else if (args[i].kind == 'e')
                 for (uint32_t k = 0; k < 200; k++)
-                    mem[args[i].owner + args[i].addr + k * 0x44] = (uint8_t)(args[i].a + rnd() % (args[i].b - args[i].a + 1));
-            else if (args[i].kind == 'o') mem[args[i].owner + args[i].addr] = (uint8_t)x;
-            else if (args[i].kind == 'w' || args[i].kind == '@' || args[i].kind == 'H' || args[i].kind == 'a') memcpy(mem + args[i].owner + args[i].addr, &x, 4);
+                    mem[owner + args[i].addr + k * 0x44] = (uint8_t)(args[i].a + rnd() % (args[i].b - args[i].a + 1));
+            else if (args[i].kind == 'o') mem[owner + args[i].addr] = (uint8_t)x;
+            else if (args[i].kind == 'w' || args[i].kind == '@' || args[i].kind == 'H' || args[i].kind == 'a') memcpy(mem + owner + args[i].addr, &x, 4);
             else if (args[i].kind == 'd' || args[i].kind == 'g' || args[i].kind == 'h') memcpy(mem + args[i].addr, &x, 4);
             else v[n++] = x;
         }

@@ -898,7 +898,7 @@ L_038b28:
   CALL(f_04dc30, 0x38b4f);                                      // 038b4a
   EAX = 3;                                                      // 038b4f
   EDX = 0;                                                      // 038b54
-  M8(0x847e4) = CL;                                             // 038b56
+  M8(g_match_kind) = CL;                                        // 038b56
   CALL(net_send_event_abi, 0x38b61);                            // 038b5c
   { IRQ_POLL_AT(0x38b61u); goto L_038502; }                     // 038b61
 L_038b66:

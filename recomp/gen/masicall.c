@@ -534,7 +534,7 @@ L_068521:
   EDX = (int32_t)EDX >> 16;                                     // 068538
   if ((DH & 1) == 0) goto L_06856c;                             // 06853e
   ICOUNT(2);
-  if (M32(0x8e4c0) == 0) goto L_06856c;                         // 068547
+  if (M32(g_fight_over) == 0) goto L_06856c;                    // 068547
   ICOUNT(2);
   if (EBP == 0xffffffffu) goto L_06856c;                        // 06854c
   ICOUNT(6);
@@ -2919,7 +2919,7 @@ L_069cbe:
   EAX = (int32_t)EAX >> 16;                                     // 069cfe
   if ((AH & 1) == 0) goto L_069d20;                             // 069d04
   ICOUNT(2);
-  if (M32(0x8e4c0) == 0) goto L_069d20;                         // 069d0d
+  if (M32(g_fight_over) == 0) goto L_069d20;                    // 069d0d
   ICOUNT(4);
   EBX = 0x37;                                                   // 069d0f
   EDX = 0x23;                                                   // 069d14

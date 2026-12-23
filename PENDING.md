@@ -9,7 +9,7 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 
 ## Status
 
-- 417 functions are hand-written C. `progress.py` shows 413 of 550 (34.0% of the instructions), as it
+- 436 functions are hand-written C. `progress.py` shows 432 of 550 (40.0% of the instructions), as it
   leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
   `mem_free`, `mem_free_slot`).
 - All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
@@ -34,8 +34,6 @@ These matter most for understanding the game, for modding and for rollback:
 | `f_030c08` | 2228 | Fight loop: input, game logic, drawing and waiting in one function |
 | `f_0514f0` | 1593 | Called for each robot, twice per frame, after the controls are read |
 | `f_011b3c` | 1930 | Called for each robot every frame |
-| `f_0112a4` | 310 | Called for each robot several times per frame |
-| `f_017ea8` | 669 | Robot hits |
 
 - [ ] Split the fight loop into separate steps: read input, advance one frame, draw, wait. Rollback
       needs this, and it is easiest to do during the rewrite.
@@ -55,6 +53,17 @@ percentage suggests.
       `com.c` has 22 unconverted functions. The test scenarios reach four of them (`f_02b064`,
       `f_02ba78`, `f_02d330`, `f_02db18`). Check what calls each of the other 18 before skipping it:
       some message code is shared with recordings.
+- [ ] Decide whether to fix the electric walls of the Power Plant, a mistake of the original game. The
+      arena's file gives both walls 20 damage, for robots that are knocked against them, but the damage
+      is never dealt:
+  - `har_hurt` (`0x101F8`, in `recomp/src/hits.c`) should check the script it was given. It checks the
+    one of the temporary move it has just made, which is always empty, so it gives up.
+  - The wall's lightning animation can't hurt either, as it has no collision points. In test fights,
+    robots hit these walls 29 times and never took damage from them.
+  - Our build does the same as the original. The fix is one line: `if (script)` instead of
+    `if (U32(m + MOVE_VICTIM))`. It would make fights in this arena harder than in the original, and the
+    code after that line has never run in a real fight, so test it well. If you fix it, list it in the
+    README under "Bugs fixed" and expect the self-tests of `har_hurt` and `har_hit_wall` to differ.
 
 ## 3. To check by playing
 

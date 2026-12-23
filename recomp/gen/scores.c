@@ -6275,7 +6275,7 @@ L_063371:
   PUSH32(g_menu_strings + 129);                                 // 0633a7
   CALL(w_sprintf, 0x633b1);                                     // 0633ac
   EAX = 0;                                                      // 0633b1
-  AL = M8(0x847e4);                                             // 0633b3
+  AL = M8(g_match_kind);                                        // 0633b3
   ESP += 0xc;                                                   // 0633b8
   if (EAX != 2) goto L_0633cc;                                  // 0633be
   ICOUNT(3);

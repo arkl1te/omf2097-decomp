@@ -231,7 +231,7 @@ func 0x5e500 palette_set_all replace void(gptr screen, gptr rgb)
 func 0x5f0c4 palette_present replace void(gptr screen)         # uploads changed palette entries (with retrace wait)
 data 0x8e484 4 g_frame_buffer        # 320x200 frame the screens draw into
 func 0x60310 load_menu_strings replace void(int32_t first, int32_t count)
-data 0x87020 568 g_menu_strings      # 43-byte entries
+data 0x87020 560 g_menu_strings      # 43-byte entries
 data 0x87258 1 g_text_color          # style of help texts, see src/font.c
 data 0x87259 1 g_text_size
 data 0x8725a 1 g_text_spacing
@@ -725,3 +725,47 @@ func 0x41be8 mechlab_ask replace int32_t(void)
 func 0x44930 pilot_load_named replace int32_t(gptr p, gptr name)
 func 0x44e48 pilot_restore_parts replace void(gptr p)
 func 0x450bc pilot_save replace void(gptr p)
+
+# ---- batch: hitting, blocking and damage; what robots can do and how input moves them -------------
+func 0x6addc w_int_to_double         # software floating point, doubles: EDX:EAX, second one ECX:EBX
+func 0x6ade9 w_uint_to_double
+func 0x6afd9 w_double_mul
+func 0x6ae22 w_double_add
+func 0x6ae1c w_double_sub
+func 0x6b3be w_sin
+func 0x6b3e5 w_cos
+func 0x6b4d6 w_double_to_int
+func 0x6b4da w_double_to_uint
+func 0x6b478 w_float_to_double
+func 0x6b42c w_double_to_float
+func 0x6b5da w_uint_to_float
+func 0x6b620 w_float_add
+func 0x6b616 w_float_sub             # EAX - EDX
+func 0x6b778 w_float_div             # EAX / EDX
+func 0x6b5be w_ltoa                  # (value=EAX, buffer=EDX, radix=EBX) -> buffer
+data 0x87250 8 g_points              # both players' points in this fight (int32)
+data 0x847b8 4 g_points_factor       # points are multiplied by this
+data 0x847e4 1 g_match_kind          # 1 = tournament, 2 = match without a tournament
+data 0x8b8f2 2 g_shake               # strength of the screen's shaking
+data 0x8e4bc 4 g_fight_wait          # robots can't act until this is 0
+data 0x8e4c0 4 g_fight_over          # ticks since the fight was decided, 0 = still on
+data 0x82dfc 21 g_typed_keys         # the button pressed and the directions before it, to compare with moves
+func 0x101f8 har_hurt replace void(uint32_t power, gptr script, uint32_t category, uint32_t side)
+func 0x10280 har_hit_wall replace void(int32_t x, int32_t y, uint32_t count, uint32_t side)
+func 0x10668 har_scatter replace void(gptr har, int32_t x, int32_t y, uint32_t unused, uint32_t unused2, uint32_t facing, int32_t count, uint32_t side)
+func 0x112a4 har_update_state replace void(gptr har)
+func 0x16c88 har_check_hit replace uint8_t(gptr har)
+func 0x16f74 har_can_start replace uint32_t(gptr har, int32_t move)
+func 0x1667c har_control replace void(gptr har)
+func 0x17ea8 har_hit replace uint32_t(gptr har, gptr m, uint32_t first)
+func 0x189cc har_take_damage replace void(gptr har, int32_t damage, int32_t stun, gptr m)
+func 0x18de4 har_take_hit replace void(gptr har, int32_t x, int32_t y, int32_t damage, int32_t stun, gptr m, uint32_t first)
+func 0x1a00c har_block replace void(gptr har, gptr m)
+func 0x1a594 har_show_points replace void(gptr har, gptr text, uint32_t points, uint32_t flags)
+func 0x1aae0 har_recover_moves replace void(gptr har)
+func 0x277fc arena_object_hit replace uint32_t(gptr arena, int32_t x, int32_t y, int32_t side)
+func 0x27cfc arena_objects_after_hit replace void(gptr arena, int32_t player)
+func 0x3092c hars_check_hits replace void(void)
+func 0x30608 fight_photo_take replace void(void)
+func 0x34d48 text_draw_lines replace void(gptr font, gptr text, int32_t x, int32_t y, uint32_t color, uint32_t piece_color, uint32_t page_width, uint32_t lines)
+func 0x52f50 har_read_inputs replace void(gptr har)

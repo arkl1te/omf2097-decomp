@@ -332,7 +332,7 @@ L_0663d4:
   EAX = 0;                                                      // 0664ba
   M16(g_draw_flags) = AX;                                       // 0664bc
   EAX = 0;                                                      // 0664c2
-  AL = M8(0x847e4);                                             // 0664c4
+  AL = M8(g_match_kind);                                        // 0664c4
   if (EAX != 2) goto L_06653e;                                  // 0664cc
   ICOUNT(25);
   EAX = M32(g_pilot1);                                          // 0664ce
@@ -820,7 +820,7 @@ L_066b3a:
   if ((int32_t)EAX >= (int32_t)EDI) goto L_0677e4;              // 066b4a
   ICOUNT(4);
   EAX = 0;                                                      // 066b50
-  AL = M8(0x847e4);                                             // 066b52
+  AL = M8(g_match_kind);                                        // 066b52
   if (EAX != 2) goto L_0677e4;                                  // 066b5a
   ICOUNT(2);
   if (M8(0x8494b) != 0) goto L_0677e4;                          // 066b67
@@ -839,7 +839,7 @@ L_066b3a:
   EAX = S32(ESP + 0x1e0);                                       // 066b97
   EDX = M32(g_pilot1);                                          // 066b9e
   EAX += 0x158;                                                 // 066ba4
-  EBX = M32(g_menu_strings + 560);                              // 066ba9
+  EBX = M32(g_points);                                          // 066ba9
   EAX = (int16_t)AX;                                            // 066baf
   M32(EDX + 0x28) = EBX;                                        // 066bb0
   CALL(lang_string_abi, 0x66bb8);                               // 066bb3
@@ -1559,7 +1559,7 @@ L_0677e4:
   if (M8(0x8494b) != 0) goto L_06785c;                          // 0677fc
   ICOUNT(4);
   EAX = 0;                                                      // 0677fe
-  AL = M8(0x847e4);                                             // 067800
+  AL = M8(g_match_kind);                                        // 067800
   if (EAX != 2) goto L_06785c;                                  // 067808
   ICOUNT(2);
   if (M8(g_fight_left) == 0) goto L_06785c;                     // 067811

@@ -341,8 +341,8 @@ uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
     menu_input_poll(rec);
     net_end_frame();
     apply_cheat(rec, 0x153);
-    if (players) call_guest(f_052f50, U32(g_player1), EDX, EBX, ECX);
-    if (players == 100) call_guest(f_052f50, U32(g_player2), EDX, EBX, ECX);
+    if (players) har_read_inputs(U32(g_player1));
+    if (players == 100) har_read_inputs(U32(g_player2));
     return U16(U32(g_controls) + 4);
 }
 
@@ -453,8 +453,8 @@ uint16_t menu_read_players(gptr har1, gptr har2) {
     if (har1 && I16(U32(g_pilot1) + 0x108) < 0) U16(U32(g_pilot1) + 0x108) = 0;
     if (har2 && I16(U32(g_pilot2) + 0x108) < 0) U16(U32(g_pilot2) + 0x108) = 0;
     uint16_t key = menu_input_read(U32(g_controls), 100);
-    if (har1) call_guest(f_052f50, har1, 0, 0, 0);
-    if (har2) call_guest(f_052f50, har2, 0, 0, 0);
+    if (har1) har_read_inputs(har1);
+    if (har2) har_read_inputs(har2);
     return key;
 }
 
