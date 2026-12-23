@@ -1,7 +1,8 @@
 #!/bin/sh
 # Differential self-test of replaced functions on random inputs (see recomp/runtime/selftest.c).
 # Usage: GAME=dir selftest.sh omf-trace ADDR:SPEC ...   - each test runs in a private copy of GAME.
-# A test written as fight/ADDR:SPEC runs in a fight, lab/ADDR:SPEC in the mech lab; scripted keys go there.
+# A test written as fight/ADDR:SPEC runs in a fight, lab/ADDR:SPEC in the mech lab, melee/ADDR:SPEC on the screen
+# for choosing a pilot; scripted keys go there.
 omf=$(realpath "$1"); shift
 fail=0 tmp= pid=
 clean_up() {                               # also when stopped: leave no game running and no copy behind
@@ -26,6 +27,9 @@ for t in "$@"; do
     lab/*)
         OMF_KEYS="$menu,11000:ENTER" OMF_SELFTEST_MS="${OMF_SELFTEST_MS:-16000}" OMF_SELFTEST_IN=0x3bdbc \
             OMF_HEADLESS=1 OMF_RUN_MS=300000 OMF_SELFTEST="${t#lab/}" "$omf" --dir "$tmp/game" > "$tmp/out" 2>&1 & ;;
+    melee/*)                               # choosing a pilot for a one player game
+        OMF_KEYS="$menu,9500:UP,10000:UP,11000:ENTER" OMF_SELFTEST_MS="${OMF_SELFTEST_MS:-13500}" OMF_SELFTEST_IN=0x1e5e0 \
+            OMF_HEADLESS=1 OMF_RUN_MS=300000 OMF_SELFTEST="${t#melee/}" "$omf" --dir "$tmp/game" > "$tmp/out" 2>&1 & ;;
     *)
         OMF_HEADLESS=1 OMF_RUN_MS=300000 OMF_SELFTEST="$t" "$omf" --dir "$tmp/game" > "$tmp/out" 2>&1 & ;;
     esac

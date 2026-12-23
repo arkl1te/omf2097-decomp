@@ -36,7 +36,7 @@ void har_set_controller(gptr har) {
     if (U8(g_net_mode) != 1) return;
     int remote = second ? U8(g_net_host) != 0 : U8(g_net_host) == 0;
     U8(har + 0x968) = !second;
-    U8(har + 0x969) = second != 0;
+    U8(har + HAR_PLAYER) = second != 0;
     U8(har + 0x4E) = remote ? 9 : U8(g_player1_input);
 }
 

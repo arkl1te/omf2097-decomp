@@ -814,7 +814,7 @@ void palette_compute_brightness(gptr screen, uint32_t level_arg, uint32_t first_
 void frame_replace_color(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color) {
     int32_t c = (int16_t)color;
     uint16_t width = (uint16_t)(x1 - x0);
-    uint8_t f0 = U8(g_flash_wait), f1 = U8(g_flash_wait + 1);
+    uint8_t f0 = U8(g_melee_moved), f1 = U8(g_melee_moved + 1);
     if ((f0 && c == 0xF6) || (f1 && c == 0xF7) || ((f0 || f1) && c == 0xF8))
         while (!(io_in8(0x3DA) & 8)) IRQ_POLL();
     uint32_t offset = (uint32_t)y0 * 320;

@@ -280,7 +280,7 @@ void blend_table_build(void) {
 }
 
 /* A part's price: the price table entry (in tens of credits) for part `level`. */
-static int32_t part_price(uint32_t level) { return U16(g_part_prices + 2 * level) * 10; }
+static int32_t training_price(uint32_t level) { return U16(g_training_prices + 2 * level) * 10; }
 
 /* Work out which of the 16 mech lab menu entries (g_mechlab_enabled) are available on the
    current screen (g_mechlab_screen), from the pilot's money and the robot's levels. */
@@ -302,11 +302,11 @@ void mechlab_update_enabled(void) {
                 U8(e + 1) = U8(e + 8) = U8(e + 4) = U8(e + 2) = U8(e + 3) = 0;
         }
     }
-    if (screen == 1) {                                   /* buy parts: the next level of each */
-        uint32_t arm = (U16(p + 0x20) >> 7) & 0x7F, leg = U8(p + 0x20) & 0x7F, body = U8(p + 0x22) & 0x7F;
-        if (part_price(arm) <= money && arm < 24) U8(e + 1) = 1;
-        if (part_price(leg) <= money && leg < 24) U8(e + 2) = 1;
-        if (part_price(body) <= money && body < 24) U8(e + 3) = 1;
+    if (screen == 1) {                                   /* training: the next level of each ability */
+        uint32_t power = (U16(p + 0x20) >> 7) & 0x7F, agility = U8(p + 0x20) & 0x7F, endurance = U8(p + 0x22) & 0x7F;
+        if (training_price(power) <= money && power < 24) U8(e + 1) = 1;
+        if (training_price(agility) <= money && agility < 24) U8(e + 2) = 1;
+        if (training_price(endurance) <= money && endurance < 24) U8(e + 3) = 1;
         U8(e + 4) = 1;
         ICOUNT(49);
     }

@@ -32,7 +32,7 @@ void guest_keyboard_interrupt(void) {
   if ((cpu.zf | (cpu.sf != cpu.of))) goto L_0381af;             // 0381a3
   ICOUNT(3);
   DH = 0; cpu.cf = 0; cpu.of = 0; cpu.zf = 1; cpu.sf = 0;       // 0381a5
-  M8(EAX + 0x847cc) = DH;                                       // 0381a7
+  M8(g_melee_redraw + EAX) = DH;                                // 0381a7
   goto L_0381b6;                                                // 0381ad
 L_0381af:
   ICOUNT(1);
@@ -611,7 +611,7 @@ L_038752:
   AL = M8(g_net_mode);                                          // 038754
   if (EAX != 1) goto L_038793;                                  // 03875c
   ICOUNT(2);
-  CALL(f_04dc30, 0x38763);                                      // 03875e
+  CALL(melee_run_abi, 0x38763);                                 // 03875e
   goto L_038de7;                                                // 038763
 L_038768:
   ICOUNT(3);
@@ -656,7 +656,7 @@ L_0387bd:
   if (EDI != 1) goto L_0387dd;                                  // 0387c0
   ICOUNT(10);
   M16(g_player1_input) = 5;                                     // 0387c2
-  CALL(f_04dc30, 0x387d0);                                      // 0387cb
+  CALL(melee_run_abi, 0x387d0);                                 // 0387cb
   { uint32_t a = ESP, b = 0xa8; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 0387d0
   EBP = POP32();                                                // 0387d6
   EDI = POP32();                                                // 0387d7
@@ -671,7 +671,7 @@ L_0387dd:
   ICOUNT(11);
   AX = M16(g_player2_input_kept);                               // 0387e2
   M16(g_player1_input) = AX;                                    // 0387e8
-  CALL(f_04dc30, 0x387f3);                                      // 0387ee
+  CALL(melee_run_abi, 0x387f3);                                 // 0387ee
   { uint32_t a = ESP, b = 0xa8; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 0387f3
   EBP = POP32();                                                // 0387f9
   EDI = POP32();                                                // 0387fa
@@ -863,7 +863,7 @@ L_038a9c:
   EAX = M32(g_buttons);                                         // 038abc
   M16(g_player2_input) = DI;                                    // 038ac1
   CALL(screen_play_menu_sound_abi, 0x38acd);                    // 038ac8
-  CALL(f_04dc30, 0x38ad2);                                      // 038acd
+  CALL(melee_run_abi, 0x38ad2);                                 // 038acd
   { IRQ_POLL_AT(0x38ad2u); goto L_038502; }                     // 038ad2
 L_038ad7:
   ICOUNT(2);
@@ -895,7 +895,7 @@ L_038b28:
   EAX = M32(g_buttons);                                         // 038b3e
   CL = 0;                                                       // 038b43
   CALL(screen_play_menu_sound_abi, 0x38b4a);                    // 038b45
-  CALL(f_04dc30, 0x38b4f);                                      // 038b4a
+  CALL(melee_run_abi, 0x38b4f);                                 // 038b4a
   EAX = 3;                                                      // 038b4f
   EDX = 0;                                                      // 038b54
   M8(g_match_kind) = CL;                                        // 038b56
@@ -949,7 +949,7 @@ L_038c05:
   ICOUNT(2);
   if (EDI != 0xca) goto L_038c2a;                               // 038c14
   ICOUNT(4);
-  CALL(f_06157c, 0x38c1b);                                      // 038c16
+  CALL(gameplay_menu, 0x38c1b);                                 // 038c16
   EAX = 1;                                                      // 038c1b
   M32(0x906d8) = EAX;                                           // 038c20
   M32(0x906dc) = EAX;                                           // 038c25
@@ -999,7 +999,7 @@ L_038cb2:
   EDX = 0xa0;                                                   // 038cda
   M16(g_player2_input) = CX;                                    // 038cdf
   CALL(screen_play_menu_sound_abi, 0x38ceb);                    // 038ce6
-  CALL(f_04dc30, 0x38cf0);                                      // 038ceb
+  CALL(melee_run_abi, 0x38cf0);                                 // 038ceb
   { IRQ_POLL_AT(0x38cf0u); goto L_038502; }                     // 038cf0
 L_038cf5:
   ICOUNT(2);

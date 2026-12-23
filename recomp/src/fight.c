@@ -9,7 +9,6 @@
 #include "har.h"
 #include "float.h"
 
-enum { INPUT_COMPUTER = 5, INPUT_NETWORK = 9 };
 enum { TOURNAMENT = 1, MATCH = 2 };                     /* g_match_kind */
 enum { ARENA_FIRE_PIT = 3, ARENA_DESERT = 4 };
 enum { FIRE = 1, ICE = 2 };                             /* g_hidden_opponent */
@@ -227,7 +226,7 @@ static void make_hidden_opponent(void) {
         uint16_t name;
         int16_t moves[6];                               /* 0xCA..: how much it likes each kind of move, */
         int16_t jumps, forward, back;                   /* and to jump and walk */
-        uint8_t model, power, endurance, agility;
+        uint8_t model, agility, power, endurance;
         int16_t skill;
         uint32_t factor;                                /* of the points */
     } hidden[2] = {
@@ -245,8 +244,8 @@ static void make_hidden_opponent(void) {
     U16(pilot + PILOT_LIKES_FORWARD) = (uint16_t)h->forward;
     U16(pilot + PILOT_LIKES_BACK) = (uint16_t)h->back;
     U8(pilot + PILOT_MODEL) = h->model;
-    U16(pilot + PILOT_POWER) = (uint16_t)((U16(pilot + PILOT_POWER) & 0xC000) | h->endurance << 7 | h->power);
-    U8(pilot + PILOT_AGILITY) = (U8(pilot + PILOT_AGILITY) & 0x80) | h->agility;
+    U16(pilot + PILOT_ABILITIES) = (uint16_t)((U16(pilot + PILOT_ABILITIES) & 0xC000) | h->power << 7 | h->agility);
+    U8(pilot + PILOT_ENDURANCE) = (U8(pilot + PILOT_ENDURANCE) & 0x80) | h->endurance;
     U16(pilot + PILOT_SKILL) = (uint16_t)h->skill;
     U16(pilot + PILOT_BLOCKS) = (uint16_t)h->skill;
     if (which == ICE) U16(pilot + PILOT_DRAW_FLAGS) = 0x400;
@@ -562,7 +561,7 @@ static void apply_input(void) {
         netmsg_snapshot_players(snapshot);
         U32(event + 4) = 4;                             /* a byte; the original sends three more, left to chance */
         U32(event) = data_checksum(snapshot, SNAPSHOT_SIZE);
-        event_send(EVENT_CHECKSUM, U8(har1 + 0x969), event);
+        event_send(EVENT_CHECKSUM, U8(har1 + HAR_PLAYER), event);
         stack_free(SNAPSHOT_SIZE + 8);
     }
     net_end_frame();

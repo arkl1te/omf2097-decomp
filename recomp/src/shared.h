@@ -57,3 +57,5 @@ void backdrop_load(gptr name);
 void scene_draw(uint32_t time, uint32_t step);
 
 void inputs_make_different(void);           /* setup.c */
+
+gptr new_object(uint32_t size, gptr (*init)(gptr));      /* main.c */

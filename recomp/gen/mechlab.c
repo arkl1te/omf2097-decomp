@@ -1332,7 +1332,7 @@ L_03a529:
   EDX = 0;                                                      // 03a553
   AX >>= 9;                                                     // 03a555
   DX = AX;                                                      // 03a559
-  DX = M16(g_part_prices + EDX * 2);                            // 03a55c
+  DX = M16(g_training_prices + EDX * 2);                        // 03a55c
   EDX &= 0xffff;                                                // 03a564
   EAX = EDX * 4;                                                // 03a56a
   EAX += EDX;                                                   // 03a571
@@ -1372,7 +1372,7 @@ L_03a5a8:
   EDX = 0;                                                      // 03a5ce
   AL &= 0x7f;                                                   // 03a5d0
   DX = AX;                                                      // 03a5d2
-  DX = M16(g_part_prices + EDX * 2);                            // 03a5d5
+  DX = M16(g_training_prices + EDX * 2);                        // 03a5d5
   EDX &= 0xffff;                                                // 03a5dd
   EAX = EDX * 4;                                                // 03a5e3
   EAX += EDX;                                                   // 03a5ea
@@ -1412,7 +1412,7 @@ L_03a61c:
   AL &= 0x7f;                                                   // 03a642
   EAX &= 0xffff;                                                // 03a644
   EDX = 0;                                                      // 03a649
-  DX = M16(g_part_prices + EAX * 2);                            // 03a64b
+  DX = M16(g_training_prices + EAX * 2);                        // 03a64b
   EAX = EDX * 4;                                                // 03a653
   EAX += EDX;                                                   // 03a65a
   ECX = M32(EBX + 0x2c);                                        // 03a65c
@@ -5188,7 +5188,7 @@ L_03d220:
   AX >>= 9;                                                     // 03d240
   DI = AX;                                                      // 03d244
   EDX = 0;                                                      // 03d247
-  DX = M16(g_part_prices + EDI * 2);                            // 03d249
+  DX = M16(g_training_prices + EDI * 2);                        // 03d249
   EAX = EDX * 4;                                                // 03d251
   EAX += EDX;                                                   // 03d258
   EDX = M32(EBX + 0x28);                                        // 03d25a
@@ -5207,7 +5207,7 @@ L_03d26f:
   AL &= 0x7f;                                                   // 03d27d
   DX = AX;                                                      // 03d27f
   EDI = 0;                                                      // 03d282
-  DI = M16(g_part_prices + EDX * 2);                            // 03d284
+  DI = M16(g_training_prices + EDX * 2);                        // 03d284
   EAX = EDI * 4;                                                // 03d28c
   EAX += EDI;                                                   // 03d293
   ECX = M32(EBX + 0x28);                                        // 03d295
@@ -5226,7 +5226,7 @@ L_03d2aa:
   AL &= 0x7f;                                                   // 03d2b8
   DI = AX;                                                      // 03d2ba
   EBX = 0;                                                      // 03d2bd
-  BX = M16(g_part_prices + EDI * 2);                            // 03d2bf
+  BX = M16(g_training_prices + EDI * 2);                        // 03d2bf
   EAX = EBX * 4;                                                // 03d2c7
   EAX += EBX;                                                   // 03d2ce
   ESI = M32(EDX + 0x28);                                        // 03d2d0
@@ -6566,7 +6566,7 @@ L_03e3c9:
   PUSH32(0xff);                                                 // 03e48e
   EDX = 0;                                                      // 03e493
   EBX = 0xc6;                                                   // 03e495
-  DX = M16(g_part_prices + EAX * 2);                            // 03e49a
+  DX = M16(g_training_prices + EAX * 2);                        // 03e49a
   ECX = M32(0x906e4);                                           // 03e4a2
   EAX = EDX * 4;                                                // 03e4a8
   PUSH32(0x61);                                                 // 03e4af
@@ -6638,7 +6638,7 @@ L_03e4ff:
   PUSH32(0xff);                                                 // 03e597
   EDX = 0;                                                      // 03e59c
   EBX = 0xc6;                                                   // 03e59e
-  DX = M16(g_part_prices + EAX * 2);                            // 03e5a3
+  DX = M16(g_training_prices + EAX * 2);                        // 03e5a3
   ECX = M32(0x906e4);                                           // 03e5ab
   EAX = EDX * 4;                                                // 03e5b1
   PUSH32(0x61);                                                 // 03e5b8
@@ -6710,7 +6710,7 @@ L_03e608:
   PUSH32(0xff);                                                 // 03e6a0
   EDX = 0;                                                      // 03e6a5
   EBX = 0xc6;                                                   // 03e6a7
-  DX = M16(g_part_prices + EAX * 2);                            // 03e6ac
+  DX = M16(g_training_prices + EAX * 2);                        // 03e6ac
   ECX = M32(0x906e4);                                           // 03e6b4
   EAX = EDX * 4;                                                // 03e6ba
   PUSH32(0x61);                                                 // 03e6c1
@@ -7643,7 +7643,7 @@ L_03f2d8:
   if ((int32_t)EAX >= 32) goto L_03f2f1;                        // 03f2de
   ICOUNT(4);
   EAX <<= 2;                                                    // 03f2e0
-  EBP = M32(EAX + 0x81d58);                                     // 03f2e3
+  EBP = M32(g_portrait_exists + EAX);                           // 03f2e3
   if (EBP != 0) { IRQ_POLL_AT(0x3f2ebu); goto L_03f2a5; }       // 03f2eb
   ICOUNT(2);
   EDX = ESI;                                                    // 03f2ed
@@ -8394,7 +8394,7 @@ L_03fcd8:
   EAX <<= 2;                                                    // 03fd22
   AX >>= 9;                                                     // 03fd25
   EAX &= 0xffff;                                                // 03fd29
-  AX = M16(g_part_prices + EAX * 2);                            // 03fd2e
+  AX = M16(g_training_prices + EAX * 2);                        // 03fd2e
   EAX &= 0xffff;                                                // 03fd36
   EAX = (uint32_t)EAX * 0xa;                                    // 03fd3b
   CALL(money_format_abi, 0x3fd43);                              // 03fd3e
@@ -8414,7 +8414,7 @@ L_03fcd8:
   EDX <<= 2;                                                    // 03fd70
   DX >>= 9;                                                     // 03fd73
   EDX &= 0xffff;                                                // 03fd77
-  DX = M16(g_part_prices + EDX * 2);                            // 03fd7d
+  DX = M16(g_training_prices + EDX * 2);                        // 03fd7d
   EDX &= 0xffff;                                                // 03fd85
   EDX = (uint32_t)EDX * 0xa;                                    // 03fd8b
   EBX = M32(EAX + 0x28);                                        // 03fd8e
@@ -8451,7 +8451,7 @@ L_03fdc4:
   AH = 0;                                                       // 03fdf7
   AL &= 0x7f;                                                   // 03fdf9
   EAX &= 0xffff;                                                // 03fdfb
-  AX = M16(g_part_prices + EAX * 2);                            // 03fe00
+  AX = M16(g_training_prices + EAX * 2);                        // 03fe00
   EAX &= 0xffff;                                                // 03fe08
   EAX = (uint32_t)EAX * 0xa;                                    // 03fe0d
   CALL(money_format_abi, 0x3fe15);                              // 03fe10
@@ -8471,7 +8471,7 @@ L_03fdc4:
   DH = 0;                                                       // 03fe42
   DL &= 0x7f;                                                   // 03fe44
   EDX &= 0xffff;                                                // 03fe47
-  DX = M16(g_part_prices + EDX * 2);                            // 03fe4d
+  DX = M16(g_training_prices + EDX * 2);                        // 03fe4d
   EDX &= 0xffff;                                                // 03fe55
   EDX = (uint32_t)EDX * 0xa;                                    // 03fe5b
   EBX = M32(EAX + 0x28);                                        // 03fe5e
@@ -8509,7 +8509,7 @@ L_03fe92:
   AH = 0;                                                       // 03fec8
   AL &= 0x7f;                                                   // 03feca
   EAX &= 0xffff;                                                // 03fecc
-  AX = M16(g_part_prices + EAX * 2);                            // 03fed1
+  AX = M16(g_training_prices + EAX * 2);                        // 03fed1
   EAX &= 0xffff;                                                // 03fed9
   EAX = (uint32_t)EAX * 0xa;                                    // 03fede
   CALL(money_format_abi, 0x3fee6);                              // 03fee1
@@ -8529,7 +8529,7 @@ L_03fe92:
   DH = 0;                                                       // 03ff13
   DL &= 0x7f;                                                   // 03ff15
   EDX &= 0xffff;                                                // 03ff18
-  DX = M16(g_part_prices + EDX * 2);                            // 03ff1e
+  DX = M16(g_training_prices + EDX * 2);                        // 03ff1e
   EDX &= 0xffff;                                                // 03ff26
   EDX = (uint32_t)EDX * 0xa;                                    // 03ff2c
   EBX = M32(EAX + 0x28);                                        // 03ff2f
@@ -9876,7 +9876,7 @@ L_041021:
   M16(g_mechlab_screen) = AX;                                   // 041071
   EAX = 1;                                                      // 041077
   M8(0x84963) = CL;                                             // 04107c
-  CALL(f_066180, 0x41087);                                      // 041082
+  CALL(vs_show, 0x41087);                                       // 041082
   if (M8(g_fight_left) != 0) goto L_04109a;                     // 04108e
   ICOUNT(2);
   EAX = 2;                                                      // 041090
@@ -10025,7 +10025,7 @@ L_041261:
   op_rep_movs8(SEGBASE_DS);                                     // 0412b2
   EDI = POP32();                                                // 0412b4
   EAX = 1;                                                      // 0412b5
-  CALL(f_066180, 0x412bf);                                      // 0412ba
+  CALL(vs_show, 0x412bf);                                       // 0412ba
   if (M8(g_fight_left) != 0) goto L_041a0c;                     // 0412c6
   ICOUNT(20);
   ECX = M32(g_pilot2);                                          // 0412cc
@@ -10119,7 +10119,7 @@ L_0413ed:
   ICOUNT(3);
   EDX = M32(g_pilot2);                                          // 041402
   EAX = M32(g_pilot1);                                          // 041408
-  CALL(f_058f30, 0x41412);                                      // 04140d
+  CALL(news_show, 0x41412);                                     // 04140d
 L_041412:
   ICOUNT(11);
   EAX = S32(ESP + 0x474);                                       // 041412
@@ -10507,7 +10507,7 @@ L_0419b2:
   CALL(robot_number_parts_abi, 0x419be);                        // 0419b9
   EDX = M32(g_pilot1);                                          // 0419be
   EAX = M32(g_pilot2);                                          // 0419c4
-  CALL(f_058f30, 0x419ce);                                      // 0419c9
+  CALL(news_show, 0x419ce);                                     // 0419c9
   PUSH32(0x1e5e8);                                              // 0419ce &vs_frame_draw_abi
   PUSH32(1);                                                    // 0419d3
   ECX = 0x82;                                                   // 0419d5

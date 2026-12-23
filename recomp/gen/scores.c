@@ -3199,8 +3199,8 @@ L_060df9:
   RET();                                                        // 060e13
 }
 
-/* gameplay_menu_abi @ 0x060e14 */
-void guest_gameplay_menu(void) {
+/* advanced_menu_abi @ 0x060e14 */
+void guest_advanced_menu(void) {
   FN_ENTER(0x60e14u);
   ICOUNT(17);
   PUSH32(EBX);                                                  // 060e14
@@ -3791,8 +3791,8 @@ L_06150f:
   RET();                                                        // 06157b
 }
 
-/* f_06157c @ 0x06157c */
-void f_06157c(void) {
+/* gameplay_menu @ 0x06157c: speed, fight mode, power, hazards, rounds; also opened with Alt-G */
+void gameplay_menu(void) {
   FN_ENTER(0x6157cu);
   ICOUNT(20);
   PUSH32(EBX);                                                  // 06157c
@@ -4362,7 +4362,7 @@ L_061cc2:
   if (EAX != 0xca) goto L_061cfc;                               // 061cde
 L_061ce0:
   ICOUNT(5);
-  CALL(gameplay_menu_abi, 0x61ce5);                             // 061ce0
+  CALL(advanced_menu_abi, 0x61ce5);                             // 061ce0
   ECX = 0x9135c;                                                // 061ce5
   EBX = 0x12a;                                                  // 061cea
   M32(g_help_choice) = ECX;                                     // 061cef
@@ -6645,8 +6645,8 @@ L_0637cb:
 L_06380f:
   ICOUNT(4);
   EDI = 0;                                                      // 06380f
-  M16(0x847c2) = DI;                                            // 063811
-  M16(0x847c4) = DI;                                            // 063818
+  M16(g_melee_chosen) = DI;                                     // 063811
+  M16(g_melee_chosen + 2) = DI;                                 // 063818
   CALL(melee_reset_abi, 0x63824);                               // 06381f
 L_063824:
   ICOUNT(22);

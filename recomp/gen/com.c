@@ -1870,13 +1870,13 @@ L_02c5f8:
   EAX <<= 2;                                                    // 02c623
   if (EDX == M32(EAX + 0x819a4)) goto L_02c63c;                 // 02c62c
   ICOUNT(4);
-  EDI = M32(EAX + 0x81d58);                                     // 02c62e
+  EDI = M32(g_portrait_exists + EAX);                           // 02c62e
   PUSH32(EDI);                                                  // 02c634
   EAX = 0xae;                                                   // 02c635
   goto L_02c648;                                                // 02c63a
 L_02c63c:
   ICOUNT(3);
-  ESI = M32(EAX + 0x81d58);                                     // 02c63c
+  ESI = M32(g_portrait_exists + EAX);                           // 02c63c
   PUSH32(ESI);                                                  // 02c642
   EAX = 0xaf;                                                   // 02c643
 L_02c648:
@@ -1952,13 +1952,13 @@ L_02c6d7:
   EAX <<= 2;                                                    // 02c702
   if (EDX == M32(EAX + 0x819a4)) goto L_02c71b;                 // 02c70b
   ICOUNT(4);
-  EDI = M32(EAX + 0x81d58);                                     // 02c70d
+  EDI = M32(g_portrait_exists + EAX);                           // 02c70d
   PUSH32(EDI);                                                  // 02c713
   EAX = 0xae;                                                   // 02c714
   goto L_02c727;                                                // 02c719
 L_02c71b:
   ICOUNT(3);
-  ESI = M32(EAX + 0x81d58);                                     // 02c71b
+  ESI = M32(g_portrait_exists + EAX);                           // 02c71b
   PUSH32(ESI);                                                  // 02c721
   EAX = 0xaf;                                                   // 02c722
 L_02c727:
@@ -4195,7 +4195,7 @@ void guest_net_end_frame(void) {
   EDX++;                                                        // 02e5ed
   EAX = M32(g_net_frame);                                       // 02e5ee
   M32(0x8357c) = EDX;                                           // 02e5f3
-  CALL(f_06c243, 0x2e5fe);                                      // 02e5f9
+  CALL(w_srand, 0x2e5fe);                                       // 02e5f9
   CALL(f_02db18, 0x2e603);                                      // 02e5fe
   EAX = 0;                                                      // 02e603
   AL = M8(g_net_mode);                                          // 02e605
@@ -4235,8 +4235,8 @@ L_02e64f:
   RET();                                                        // 02e668
 }
 
-/* f_02e6e0 @ 0x02e6e0 */
-void f_02e6e0(void) {
+/* net_options_write @ 0x02e6e0: (buffer=EAX): the gameplay options, for the other machine */
+void net_options_write(void) {
   FN_ENTER(0x2e6e0u);
   ICOUNT(130);
   PUSH32(EBX);                                                  // 02e6e0

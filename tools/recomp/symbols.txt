@@ -372,15 +372,15 @@ func 0x39fac mechlab_flag2 replace uint32_t(uint32_t bit)
 data 0x90ab8 4 g_mechlab_flags2
 func 0x48120 part_slot_clear replace void(gptr slot)
 func 0x4a4b8 melee_store_choices replace void(void)
-data 0x847c6 1 g_melee_choice_a
-data 0x81cde 1 g_melee_choice_b
+data 0x847c6 2 g_melee_choice1       # int16: portrait the player has the cursor on, 0..9
+data 0x81cde 2 g_melee_choice2
 func 0x4a5e8 melee_reset replace void(void)
-data 0x90e24 6 g_melee_state
+data 0x90e24 6 g_melee_state         # uint16: 1 = the opponent is drawn; per player: wait before the next choice
 func 0x569e4 screen_free_pixels replace void(gptr screen)
 func 0x59fb0 dirty_cells_clear replace void(void)
 func 0x56da4 keyboard_create replace void(gptr owner)
-func 0x5a2b4 digits_to_ascii replace stack void(uint32_t unused, uint32_t count, gptr src, gptr dst)
-func 0x5a2d8 digits_to_ascii_reversed replace stack void(uint32_t unused, uint32_t count, gptr src, gptr dst)
+func 0x5a2b4 second_colors_copy replace stack void(uint32_t unused, uint32_t count, gptr src, gptr dst)
+func 0x5a2d8 second_colors_copy_reversed replace stack void(uint32_t unused, uint32_t count, gptr src, gptr dst)
 func 0x5c834 record_write replace void(gptr rec, int32_t fd)
 data 0x8c07a 1 g_skip_unsaved
 func 0x5d284 record_same_size replace uint32_t(gptr a, gptr b)
@@ -406,10 +406,10 @@ data 0x8b951 1 g_mix_mode           # non-zero: limit loud sums, skip reversed a
 func 0x2df98 netmsg_snapshot_players replace void(gptr m)
 data 0x84398 4 g_net_frame
 func 0x49160 robot_load replace void(gptr robot, uint32_t fd)
-func 0x49460 melee_opponents_left replace uint32_t(void)
-func 0x4a594 melee_any_beaten replace uint32_t(void)
+func 0x49460 melee_opponents_beaten replace uint32_t(void)
+func 0x4a594 melee_opponents_left replace uint32_t(void)
 data 0x8bb54 1 g_melee_extra
-data 0x90e0c 11 g_melee_beaten
+data 0x90e0c 11 g_melee_to_fight     # per pilot, 1: still to be fought in this one-player game
 data 0x8497c 4 g_pilot2
 func 0x4d940 melee_name_upper replace void(gptr s)
 func 0x6036c scores_name_upper replace void(gptr s)
@@ -419,7 +419,7 @@ func 0x5a304 copy_dithered replace stack void(uint32_t level, uint32_t count, gp
 func 0x5f9e0 str_is_blank replace uint32_t(gptr s)
 func 0x48240 part_slot_write replace void(gptr slot, int32_t fd)
 func 0x4a42c melee_highlight_portrait replace void(int32_t index)
-data 0x81ce0 1 g_melee_screen_kind
+data 0x81ce0 1 g_melee_screen_kind   # 0 pilots, 1 robots, 100 before the first
 data 0x81daa 40 g_portrait_pos        # int16 x, y of each portrait
 func 0x58a88 name_title_case replace gptr(gptr name)
 data 0x86f58 200 g_text_buffer
@@ -444,7 +444,7 @@ data 0x91638 4 g_sound_load_error
 func 0x17e08 object_target_distance replace uint32_t(gptr o)
 func 0x533e0 har_mirror_direction replace void(gptr har, gptr state)
 func 0x4a4d0 melee_shuffle_opponents replace void(void)
-data 0x90e18 12 g_melee_order
+data 0x90e18 12 g_melee_order        # per pilot: the robot it fights with
 func 0x56a10 screen_init_buffers replace void(gptr screen)
 func 0x5f380 screen_set_scroll replace void(uint32_t unused, int32_t x, int32_t page)
 func 0x173f0 har_input_matches replace uint32_t(gptr har, gptr pattern)
@@ -528,11 +528,11 @@ func 0x570e4 palette_compute_brightness replace void(gptr screen, uint32_t level
 func 0x49fa4 frame_replace_color replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 func 0x27018 arena_find_near_object replace int32_t(gptr arena, uint32_t player)
 func 0x55dd8 blend_table_build replace void(void)
-data 0x90e60 2 g_flash_wait           # per player: wait for the retrace before recolouring its flash colour
+data 0x90e60 2 g_melee_moved         # per player, 1: the cursor has moved for the direction that is held
 func 0x3d140 mechlab_update_enabled replace void(void)
 data 0x90b48 16 g_mechlab_enabled     # 1 for each menu entry that can be chosen
 data 0x90b38 2 g_mechlab_screen
-data 0x81e02 50 g_part_prices         # price of each part level, in tens of credits
+data 0x81e02 50 g_training_prices     # price of each level of an ability, in tens of credits
 data 0x90b64 24 g_upgrade_costs       # cost of the next upgrade of six stats
 
 # ---- animations and their scripts, robots (src/anim.c, src/har.c) ----------------------------
@@ -693,7 +693,7 @@ func 0x62598 joystick_menu replace void(int32_t joystick)
 func 0x627e0 input_device_setup replace void(int32_t device)
 func 0x62904 input_menu replace void(int32_t player)
 func 0x608fc video_menu replace void(void)
-func 0x60e14 gameplay_menu replace void(void)
+func 0x60e14 advanced_menu replace void(void)
 func 0x63314 fight_menu replace void(uint32_t background)
 func 0x62c24 config_menu replace void(uint32_t background)
 func 0x63884 inputs_check replace void(void)
@@ -843,3 +843,39 @@ dead 0x257dc
 dead 0x257e6
 dead 0x257ef
 dead 0x257fd
+
+# ---- batch: choosing pilots and robots ------------------------------------------------------------
+func 0x4dc30 melee_run replace void(void)
+func 0x1e5e0 melee_frame_draw replace void(void)                 # jumps to 0x50290
+func 0x4bc84 melee_play replace void(void)
+func 0x4b594 melee_show_screen replace void(uint32_t robots)
+func 0x4a618 melee_next_opponent replace void(void)
+func 0x494bc melee_set_traits replace void(gptr pilot, int32_t by_computer)
+func 0x4a24c melee_dim_portrait replace void(int32_t index)
+func 0x4b410 melee_shade_table_build replace void(void)
+func 0x492d0 stat_bar_draw replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t percent, uint32_t selected)
+func 0x4d984 text_draw_wrapped_shadowed replace void(int32_t x, int32_t y, gptr text, uint32_t unused1, uint32_t unused2, uint32_t width, uint32_t lines, uint32_t line_height, uint32_t unused3)
+func 0x66180 vs_show                 # (tournament=EAX): both robots and what the pilots say before a fight
+func 0x58f30 news_show               # (pilot=EAX, opponent=EDX): the news after a fight
+func 0x6157c gameplay_menu           # speed, fight mode, power, hazards, rounds; also opened with Alt-G
+func 0x2e6e0 net_options_write       # (buffer=EAX): the gameplay options, for the other machine
+func 0x6c243 w_srand
+func 0x6c21f w_rand
+data 0x847be 1 g_melee_fought        # 1: this one-player game has had a fight
+data 0x847c2 4 g_melee_chosen        # uint16 per player, 1: has chosen
+data 0x847c8 2 g_melee_cursors_off   # uint16, 1: the next frame shows no cursors
+data 0x847cc 10 g_melee_redraw       # per portrait, 1: copy it to the display
+data 0x847d8 4 g_melee_time
+data 0x84982 1 g_melee_pulse         # 1: the cursors' colours pulse with the next frame
+data 0x90d9c 2 g_melee_stat_held     # per player: direction held while changing abilities, as in HAR_BUTTONS
+data 0x90da4 20 g_melee_wins_text
+data 0x90e08 1 g_melee_dark          # 1: the screen is dark until the next frame has faded in
+data 0x90e2c 8 g_melee_moved_at      # uint32 per player: when the cursor moved, get_ticks()
+data 0x90e62 2 g_melee_held          # per player: direction held, as in HAR_BUTTONS
+data 0x90e64 2 g_melee_refresh       # uint16: frames for which the whole screen is copied to the display
+data 0x90e66 2 g_melee_stat          # per player: ability to change, 0..2
+data 0x90e68 2 g_melee_can_change    # per player, 1: has found out how to change abilities
+data 0x821b8 33 g_pilot_colors       # three colours for each pilot
+data 0x81d58 44 g_portrait_exists    # int32 per portrait, 0: none
+data 0x8e5cc 6 g_robot_colors        # three per player, as set with the keys 1 to 6 (SETUP.CFG)
+data 0x8c67b 256 g_box_shades        # what each colour becomes behind a translucent box

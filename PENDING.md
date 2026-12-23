@@ -10,7 +10,7 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 
 ## Status
 
-- 454 functions are hand-written C. `progress.py` shows 450 of 542 (62.4% of the instructions), as it
+- 464 functions are hand-written C. `progress.py` shows 460 of 542 (71.4% of the instructions), as it
   leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
   `mem_free`, `mem_free_slot`).
 - All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
@@ -32,8 +32,11 @@ The fight code is done, and split the way rollback needs it: `fight_run` in `rec
 `har_animate` in `recomp/src/animate.c` (a robot's script, then drawing the robot) and
 `screen_collect_drawings` in `recomp/src/objects.c` (the same for the arena's objects).
 
-The largest functions left: `f_04dc30` (2348), `f_03f218` (2318), `f_04bc84` (1557), `f_066180` (1403),
-`f_03d850` (1372), `f_063bc8` (1317). They belong to the menus, the mech lab and the screens between fights.
+Choosing pilots and robots and the one-player game are done too (`recomp/src/melee.c` and `pilots.c`).
+
+82 functions are left (23,801 instructions), 17 of them (2,550) for network play only. The largest are
+`f_03f218` (2318), `vs_show` (1403), `f_03d850` (1372), `f_063bc8` (1317) and `har_load` (1107). Most of the
+rest belongs to the mech lab (26 functions, 10,038), then to the screens before and after fights.
 
 The program also has an old copy of `screen_collect_drawings` at `0x24AC0` that nothing calls. Eight pieces of
 it used to be counted as functions; `symbols.txt` now lists them as dead, so they are neither translated nor

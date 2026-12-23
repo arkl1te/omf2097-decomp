@@ -516,7 +516,7 @@ L_036ac0:
   DL = S8(ESP + 0x1c);                                          // 036b17
   BL = M8(EAX + 5);                                             // 036b1b
   EDX <<= 8;                                                    // 036b1e
-  DL = M8(EDX + EBX + 0x8c67b);                                 // 036b21
+  DL = M8(g_box_shades + EDX + EBX);                            // 036b21
   M8(EAX + 5) = DL;                                             // 036b28
 L_036b2b:
   ICOUNT(2);
@@ -534,7 +534,7 @@ L_036b2b:
   DL = S8(ESP + 0x1c);                                          // 036b4f
   BL = M8(EAX + 4);                                             // 036b53
   EDX <<= 8;                                                    // 036b56
-  DL = M8(EDX + EBX + 0x8c67b);                                 // 036b59
+  DL = M8(g_box_shades + EDX + EBX);                            // 036b59
   M8(EAX + 4) = DL;                                             // 036b60
 L_036b63:
   ICOUNT(2);
@@ -552,7 +552,7 @@ L_036b63:
   DL = S8(ESP + 0x1c);                                          // 036b87
   BL = M8(EAX + 3);                                             // 036b8b
   EDX <<= 8;                                                    // 036b8e
-  DL = M8(EDX + EBX + 0x8c67b);                                 // 036b91
+  DL = M8(g_box_shades + EDX + EBX);                            // 036b91
   M8(EAX + 3) = DL;                                             // 036b98
 L_036b9b:
   ICOUNT(2);
@@ -569,7 +569,7 @@ L_036b9b:
   DL = S8(ESP + 0x1c);                                          // 036bbe
   BL = M8(EAX + 2);                                             // 036bc2
   EDX <<= 8;                                                    // 036bc5
-  DL = M8(EDX + EBX + 0x8c67b);                                 // 036bc8
+  DL = M8(g_box_shades + EDX + EBX);                            // 036bc8
   M8(EAX + 2) = DL;                                             // 036bcf
 L_036bd2:
   ICOUNT(2);
@@ -587,7 +587,7 @@ L_036bd2:
   DL = S8(ESP + 0x1c);                                          // 036bf6
   BL = M8(EAX + 1);                                             // 036bfa
   EDX <<= 8;                                                    // 036bfd
-  DL = M8(EDX + EBX + 0x8c67b);                                 // 036c00
+  DL = M8(g_box_shades + EDX + EBX);                            // 036c00
   M8(EAX + 1) = DL;                                             // 036c07
 L_036c0a:
   ICOUNT(2);
@@ -604,7 +604,7 @@ L_036c0a:
   DL = S8(ESP + 0x1c);                                          // 036c31
   BL = M8(EAX);                                                 // 036c35
   EDX <<= 8;                                                    // 036c37
-  DL = M8(EDX + EBX + 0x8c67b);                                 // 036c3a
+  DL = M8(g_box_shades + EDX + EBX);                            // 036c3a
   M8(EAX) = DL;                                                 // 036c41
   { IRQ_POLL_AT(0x36c43u); goto L_036aa7; }                     // 036c43
 L_036c48:

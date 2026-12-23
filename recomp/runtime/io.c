@@ -274,6 +274,10 @@ static uint8_t in8(uint16_t port) {
     case 0x3DA: {
         vga.attr_flip = 0;
         IRQ_POLL();
+#ifdef OMF_TRACE
+        static unsigned test_reads;
+        if (SELFTEST) return ++test_reads & 2 ? 0x09 : 0x00;       /* nobody looks: don't wait for real frames */
+#endif
         uint8_t st = vga_status();
         /* A tight retrace-wait loop: sleep instead of spinning, but wake for the next timer tick. */
         static unsigned spins;
@@ -282,7 +286,7 @@ static uint8_t in8(uint16_t port) {
             spins = 0;
             uint64_t t = now_ns(), until = t + until_next_retrace(t);
 #ifdef OMF_TRACE
-            if (!snap_active() && !SELFTEST)             /* those hold the timer back */
+            if (!snap_active())                          /* which holds the timer back */
 #endif
             if (pit.next_tick_ns < until) until = pit.next_tick_ns;
             if (until > t + 200000) {

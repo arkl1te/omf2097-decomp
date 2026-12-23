@@ -13096,7 +13096,7 @@ L_01b139:
   EBX = 0;                                                      // 01b156
   ECX = (int16_t)AX;                                            // 01b158
   EAX = EDI;                                                    // 01b15b
-  EDX = M32(ECX * 4 + 0x81d58);                                 // 01b15d
+  EDX = M32(g_portrait_exists + ECX * 4);                       // 01b15d
   CALL(har_load, 0x1b169);                                      // 01b164
   EAX = M32(g_pilot2);                                          // 01b169
   ECX = 0x30;                                                   // 01b16e
@@ -13106,7 +13106,7 @@ L_01b139:
   M16(g_color_shift) = CX;                                      // 01b180
   ECX = (int16_t)AX;                                            // 01b187
   EAX = ESI;                                                    // 01b18a
-  EDX = M32(ECX * 4 + 0x81d58);                                 // 01b18c
+  EDX = M32(g_portrait_exists + ECX * 4);                       // 01b18c
   CALL(har_load, 0x1b198);                                      // 01b193
   DH = M8(EDI + 0x943);                                         // 01b198
   DH &= 0xbf;                                                   // 01b19e

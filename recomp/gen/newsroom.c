@@ -616,8 +616,8 @@ L_058f1c:
   RET();                                                        // 058f2d
 }
 
-/* f_058f30 @ 0x058f30 */
-void f_058f30(void) {
+/* news_show @ 0x058f30: (pilot=EAX, opponent=EDX): the news after a fight */
+void news_show(void) {
   FN_ENTER(0x58f30u);
   ICOUNT(25);
   PUSH32(EBX);                                                  // 058f30
@@ -2139,8 +2139,8 @@ L_05a2ac:
   RET_N(16);                                                    // 05a2af
 }
 
-/* digits_to_ascii_abi @ 0x05a2b4 */
-void guest_digits_to_ascii(void) {
+/* second_colors_copy_abi @ 0x05a2b4 */
+void guest_second_colors_copy(void) {
   FN_ENTER(0x5a2b4u);
   goto L_05a2b4;
 L_05a2af:
@@ -2170,8 +2170,8 @@ L_05a2d2:
   { IRQ_POLL_AT(0x5a2d6u); goto L_05a2c0; }                     // 05a2d6
 }
 
-/* digits_to_ascii_reversed_abi @ 0x05a2d8 */
-void guest_digits_to_ascii_reversed(void) {
+/* second_colors_copy_reversed_abi @ 0x05a2d8 */
+void guest_second_colors_copy_reversed(void) {
   FN_ENTER(0x5a2d8u);
   goto L_05a2d8;
 L_05a2af:
@@ -3728,7 +3728,7 @@ L_05b27a:
   PUSH32(EBP);                                                  // 05b28e
   AL = S8(ESP + 0x40);                                          // 05b28f
   PUSH32(EAX);                                                  // 05b293
-  CALL(digits_to_ascii_reversed_abi, 0x5b299);                  // 05b294
+  CALL(second_colors_copy_reversed_abi, 0x5b299);               // 05b294
   goto L_05b2e3;                                                // 05b299
 L_05b29b:
   ICOUNT(11);
@@ -3741,7 +3741,7 @@ L_05b29b:
   PUSH32(EBP);                                                  // 05b2a5
   AL = S8(ESP + 0x40);                                          // 05b2a6
   PUSH32(EAX);                                                  // 05b2aa
-  CALL(digits_to_ascii_abi, 0x5b2b0);                           // 05b2ab
+  CALL(second_colors_copy_abi, 0x5b2b0);                        // 05b2ab
   goto L_05b2e3;                                                // 05b2b0
 L_05b2b2:
   ICOUNT(2);

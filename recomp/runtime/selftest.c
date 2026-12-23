@@ -52,7 +52,8 @@
  *           Pit against hidden opponent N, unless that is 0); nobody does anything in it
  *   AADDR=N..V   every Nth time that clock is read, set the byte at ADDR to V, for what a script, a key
  *           or an interrupt changes in the middle of a call
- *   KN      someone types: about every Nth look at the BIOS keyboard finds a key (KN..0: F9 and F10 too)
+ *   KN      someone types: about every Nth look at the BIOS keyboard finds a key (KN..0: F9 and F10 too;
+ *           KN..1: only 1 to 6, F1, F9, Y, Enter and Escape)
  *   XADDR=N don't compare the N bytes at ADDR, for what the original computes from variables it never
  *           set
  * OMF_SELFTEST_N sets the number of runs (default 500), OMF_SELFTEST_SEED the random seed.
@@ -127,7 +128,7 @@ void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, u
 static uint32_t malloc_fails, open_fails, joysticks;
 static uint8_t axes_moving, axes_stuck;
 static uint32_t key_every, key_choices;
-#define MAX_CHANGES 20
+#define MAX_CHANGES 40
 static struct { uint32_t every, addr, value; } changes[MAX_CHANGES];        /* the A fields */
 static uint32_t change_count, clock_reads;
 static uint16_t key_waiting;
@@ -176,8 +177,9 @@ uint8_t selftest_joystick(int start) {
 int selftest_key(int take, uint16_t *key) {
     static const uint16_t keys[] = {0x1C0D, 0x1C0D, 0x011B, 0x4800, 0x5000, 0x4B00, 0x4D00, 0x3B00, 0x4900, 0x5100, 0x3920,
                                     0x1579, 0x314E, 0x1E61, 0x0E08, 0x5300, /* KN..0: */ 0x4300, 0x4400};
+    static const uint16_t other_keys[] = {0x0231, 0x0332, 0x0433, 0x0534, 0x0635, 0x0736, 0x4300, 0x1C0D, 0x011B, 0x3B00, 0x1579};
     if (!key_every) return -1;
-    if (!key_waiting && (take || answer() % key_every == 0)) key_waiting = keys[answer() % key_choices];
+    if (!key_waiting && (take || answer() % key_every == 0)) key_waiting = key_choices ? keys[answer() % key_choices] : other_keys[answer() % (sizeof other_keys / sizeof *other_keys)];
     *key = key_waiting;
     if (take) key_waiting = 0;
     return *key != 0;
@@ -547,7 +549,7 @@ void selftest_run(void) {
         if (args[i].kind == 'y') malloc_fails = args[i].a;
         if (args[i].kind == 'l') open_fails = args[i].a;
         if (args[i].kind == 'j') joysticks = 1;
-        if (args[i].kind == 'K') key_every = args[i].a, key_choices = args[i].b == args[i].a ? 16 : 18;
+        if (args[i].kind == 'K') key_every = args[i].a, key_choices = args[i].b == args[i].a ? 16 : args[i].b == 1 ? 0 : 18;
         if (args[i].kind == 'R') make_recording((uint8_t)args[i].a);
         if (args[i].kind == 'A') {
             if (change_count == MAX_CHANGES || !args[i].a) fatal("self-test: bad A field");
@@ -696,7 +698,11 @@ void selftest_run(void) {
                 bad = 1;
             }
         for (int i = 0; i < nargs; i++)
-            if (args[i].kind == 'X') memcpy(low1 + args[i].addr, mem + args[i].addr, args[i].a);
+            if (args[i].kind == 'X') {
+                uint32_t at = args[i].addr, size = args[i].a;
+                if (at + size <= LOW_SIZE) memcpy(low1 + at, mem + at, size);
+                else if (at >= HEAP_BASE && at + size <= HEAP_BASE + heap_size) memcpy(heap1 + (at - HEAP_BASE), mem + at, size);
+            }
         int shown = 0;
         uint32_t args_end = before.r[4] + 4 * (uint32_t)(n - in_regs);     /* the callee may change its stack arguments */
         for (uint32_t a = 0; a < LOW_SIZE; a++)

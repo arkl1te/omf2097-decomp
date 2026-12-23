@@ -431,7 +431,6 @@ void text_draw_lines(gptr font, gptr text, int32_t x, int32_t y, uint32_t color,
 /* ---- text drawn with the shading tables ---------------------------------------------------- */
 
 /* Working variables of text_draw_shaded, kept as the original leaves them. */
-#define SHADE_TABLES 0x8C67Bu
 enum { SHADED_BITS = 0x836FE, SHADED_ROW_PIXELS = 0x83704, SHADED_ROW = 0x8370A, SHADED_LENGTH = 0x8370E,
        SHADED_START = 0x83710, SHADED_COLUMN = 0x83712, SHADED_TEXT = 0x83714 };
 
@@ -466,7 +465,7 @@ void text_draw_shaded(gptr font, gptr text, int32_t x, int32_t y, uint32_t shade
             for (int32_t k = 0; k < 6; k++) {
                 gptr p = row + (uint32_t)(i * 6 + k);
                 if (!(bits & (0x20 >> k))) continue;
-                if (inside) U8(p) = U8(SHADE_TABLES + shade * 256u + U8(p));
+                if (inside) U8(p) = U8(g_box_shades + shade * 256u + U8(p));
                 else if ((uint32_t)(x + i * 6 + k) < 320) U8(p) = shade;
             }
         }

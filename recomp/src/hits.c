@@ -336,7 +336,7 @@ void har_take_damage(gptr har, int32_t damage_arg, int32_t stun_arg, gptr m) {
     if (move_category(m) != CAT_ARENA && damage) {
         ICOUNT(60);
         gptr pilot = har_other_pilot(har);
-        int32_t power = U16(pilot + PILOT_ENDURANCE) >> 7 & 0x7F;
+        int32_t power = (int32_t)pilot_power(pilot);
         if (U8(g_match_kind) == 2) {
             damage = (int16_t)((int16_t)(damage * (power + 20) / 30) + 1);
         } else {

@@ -310,6 +310,13 @@ void scores_frame_draw_abi(void) {
   RET();
 }
 
+void melee_frame_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_frame_draw);
+  FN_ENTER(0x1e5e0u);
+  melee_frame_draw();
+  RET();
+}
+
 void vs_frame_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_vs_frame_draw);
   FN_ENTER(0x1e5e8u);
@@ -1560,10 +1567,24 @@ void robot_save_abi(void) {
   RET();
 }
 
-void melee_opponents_left_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_melee_opponents_left);
+void stat_bar_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_stat_bar_draw);
+  FN_ENTER(0x492d0u);
+  stat_bar_draw((int32_t)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8));
+  RET_N(8);
+}
+
+void melee_opponents_beaten_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_opponents_beaten);
   FN_ENTER(0x49460u);
-  EAX = (uint32_t)melee_opponents_left();
+  EAX = (uint32_t)melee_opponents_beaten();
+  RET();
+}
+
+void melee_set_traits_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_set_traits);
+  FN_ENTER(0x494bcu);
+  melee_set_traits((gptr)EAX, (int32_t)EDX);
   RET();
 }
 
@@ -1588,6 +1609,13 @@ void net_robots_init_abi(void) {
   RET();
 }
 
+void melee_dim_portrait_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_dim_portrait);
+  FN_ENTER(0x4a24cu);
+  melee_dim_portrait((int32_t)EAX);
+  RET();
+}
+
 void melee_highlight_portrait_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_melee_highlight_portrait);
   FN_ENTER(0x4a42cu);
@@ -1609,10 +1637,10 @@ void melee_shuffle_opponents_abi(void) {
   RET();
 }
 
-void melee_any_beaten_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_melee_any_beaten);
+void melee_opponents_left_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_opponents_left);
   FN_ENTER(0x4a594u);
-  EAX = (uint32_t)melee_any_beaten();
+  EAX = (uint32_t)melee_opponents_left();
   RET();
 }
 
@@ -1623,10 +1651,38 @@ void melee_reset_abi(void) {
   RET();
 }
 
+void melee_next_opponent_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_next_opponent);
+  FN_ENTER(0x4a618u);
+  melee_next_opponent();
+  RET();
+}
+
 void vs_continue_box_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_vs_continue_box);
   FN_ENTER(0x4b3dcu);
   EAX = (uint32_t)vs_continue_box();
+  RET();
+}
+
+void melee_shade_table_build_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_shade_table_build);
+  FN_ENTER(0x4b410u);
+  melee_shade_table_build();
+  RET();
+}
+
+void melee_show_screen_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_show_screen);
+  FN_ENTER(0x4b594u);
+  melee_show_screen((uint32_t)EAX);
+  RET();
+}
+
+void melee_play_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_play);
+  FN_ENTER(0x4bc84u);
+  melee_play();
   RET();
 }
 
@@ -1648,6 +1704,20 @@ void melee_name_upper_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_melee_name_upper);
   FN_ENTER(0x4d940u);
   melee_name_upper((gptr)EAX);
+  RET();
+}
+
+void text_draw_wrapped_shadowed_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_text_draw_wrapped_shadowed);
+  FN_ENTER(0x4d984u);
+  text_draw_wrapped_shadowed((int32_t)EAX, (int32_t)EDX, (gptr)EBX, (uint32_t)ECX, (uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16), (uint32_t)S32(ESP + 20));
+  RET_N(20);
+}
+
+void melee_run_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_melee_run);
+  FN_ENTER(0x4dc30u);
+  melee_run();
   RET();
 }
 
@@ -2085,17 +2155,17 @@ void blend_dithered_abi(void) {
   RET_N(16);
 }
 
-void digits_to_ascii_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_digits_to_ascii);
+void second_colors_copy_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_second_colors_copy);
   FN_ENTER(0x5a2b4u);
-  digits_to_ascii((uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (gptr)S32(ESP + 12), (gptr)S32(ESP + 16));
+  second_colors_copy((uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (gptr)S32(ESP + 12), (gptr)S32(ESP + 16));
   RET_N(16);
 }
 
-void digits_to_ascii_reversed_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_digits_to_ascii_reversed);
+void second_colors_copy_reversed_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_second_colors_copy_reversed);
   FN_ENTER(0x5a2d8u);
-  digits_to_ascii_reversed((uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (gptr)S32(ESP + 12), (gptr)S32(ESP + 16));
+  second_colors_copy_reversed((uint32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (gptr)S32(ESP + 12), (gptr)S32(ESP + 16));
   RET_N(16);
 }
 
@@ -2582,10 +2652,10 @@ void video_menu_abi(void) {
   RET();
 }
 
-void gameplay_menu_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_gameplay_menu);
+void advanced_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_advanced_menu);
   FN_ENTER(0x60e14u);
-  gameplay_menu();
+  advanced_menu();
   RET();
 }
 

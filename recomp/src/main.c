@@ -133,7 +133,7 @@ void ai_load_level(int32_t level_arg) {
 }
 
 /* A new object of `size` bytes, set up by `init`; 0 without memory. */
-static gptr new_object(uint32_t size, gptr (*init)(gptr)) {
+gptr new_object(uint32_t size, gptr (*init)(gptr)) {
     gptr p = call_guest(w_operator_new, size, 0, 0, 0);
     return p ? init(p) : 0;
 }

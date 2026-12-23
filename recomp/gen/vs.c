@@ -72,8 +72,8 @@ L_066175:
   RET();                                                        // 06617d
 }
 
-/* f_066180 @ 0x066180 */
-void f_066180(void) {
+/* vs_show @ 0x066180: (tournament=EAX): both robots and what the pilots say before a fight */
+void vs_show(void) {
   FN_ENTER(0x66180u);
   ICOUNT(35);
   PUSH32(EBX);                                                  // 066180
@@ -1564,7 +1564,7 @@ L_0677e4:
   ICOUNT(2);
   if (M8(g_fight_left) == 0) goto L_06785c;                     // 067811
   ICOUNT(2);
-  if (M8(0x847be) == 0) goto L_06785c;                          // 06781a
+  if (M8(g_melee_fought) == 0) goto L_06785c;                   // 06781a
   ICOUNT(13);
   PUSH32(0x1e5d8);                                              // 06781c &f_01e5d8
   PUSH32(1);                                                    // 067821

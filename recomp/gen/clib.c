@@ -3992,8 +3992,8 @@ void f_06c219(void) {
   RET();                                                        // 06c21e
 }
 
-/* f_06c21f @ 0x06c21f */
-void f_06c21f(void) {
+/* w_rand @ 0x06c21f */
+void w_rand(void) {
   FN_ENTER(0x6c21fu);
   ICOUNT(4);
   PUSH32(EDX);                                                  // 06c21f
@@ -4013,8 +4013,8 @@ L_06c241:
   RET();                                                        // 06c242
 }
 
-/* f_06c243 @ 0x06c243 */
-void f_06c243(void) {
+/* w_srand @ 0x06c243 */
+void w_srand(void) {
   FN_ENTER(0x6c243u);
   ICOUNT(5);
   PUSH32(EDX);                                                  // 06c243

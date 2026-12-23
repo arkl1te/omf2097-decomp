@@ -280,7 +280,7 @@ uint8_t net_end_frame(void) {
     U8(msg + 4) = 11;
     netmsg_queue_send(msg);
     U32(0x8357C)++;
-    call_guest(f_06c243 /* srand */, U32(g_net_frame), U32(0x8357C), EBX, ECX);
+    call_guest(w_srand, U32(g_net_frame), U32(0x8357C), EBX, ECX);
     call_guest(f_02db18, EAX, EDX, EBX, ECX);
     if (U8(g_net_mode) == 1 && !U8(0x83580)) {
         if (U32(g_player1)) U8(U32(g_player1) + 0x8E0) = 0;

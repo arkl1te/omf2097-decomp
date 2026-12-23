@@ -200,6 +200,27 @@ void anim_recolor(gptr anim) {
     for (int16_t i = 0; i < U8(anim + 0x0A); i++) ICOUNT(14), sprite_recolor(anim + 0x0C + (uint32_t)i * 16);
 }
 
+/* Copy `count` pixels from src to dst, with the first robot's colours (0..47) changed to the second's (48..95). */
+void second_colors_copy(uint32_t unused, uint32_t count, gptr src, gptr dst) {
+    (void)unused;
+    ICOUNT(7 + 12 * count);
+    while (count--) {
+        uint8_t c = U8(src++);
+        U8(dst++) = c < 48 ? c + 48 : c;
+    }
+}
+
+/* The same, reading src backwards from its last byte. */
+void second_colors_copy_reversed(uint32_t unused, uint32_t count, gptr src, gptr dst) {
+    (void)unused;
+    ICOUNT(9 + 12 * count);
+    src += count - 1;
+    while (count--) {
+        uint8_t c = U8(src--);
+        U8(dst++) = c < 48 ? c + 48 : c;
+    }
+}
+
 /* ---- drawing sprites ---------------------------------------------------------------------- */
 
 #define DRAW_SURFACE 0x8E48Cu           /* gptr: pixels drawn into */
@@ -213,7 +234,7 @@ void anim_recolor(gptr anim) {
 
 /* g_draw_flags */
 enum { MIRROR = 0x001, FLIP = 0x004, SHADOW = 0x010, REMAP_MASK = 0x0E0,
-       BLEND = 0x100, ADD = 0x200, SHADE = 0x400, DIGITS = 0x800 };
+       BLEND = 0x100, ADD = 0x200, SHADE = 0x400, SECOND = 0x800 };
 
 struct drawing {
     gptr sprite, pixels;
@@ -294,7 +315,7 @@ static void draw_run(struct drawing *d, gptr dst, gptr src, uint32_t count) {
     else if (d->flags & SHADE) (mirrored ? shade_dithered_reversed : shade_dithered)(d->level, count, src, dst);
     else if (d->flags & BLEND) (mirrored ? colors_blend_reversed : colors_blend)(dst, src, (int32_t)count);
     else if (d->flags & ADD) (mirrored ? mix_add_reversed : mix_add)(count, src, dst);
-    else if (d->flags & DIGITS) (mirrored ? digits_to_ascii_reversed : digits_to_ascii)(d->level, count, src, dst);
+    else if (d->flags & SECOND) (mirrored ? second_colors_copy_reversed : second_colors_copy)(d->level, count, src, dst);
     else (mirrored ? copy_dithered_reversed : copy_dithered)(d->level, count, src, dst);
 }
 

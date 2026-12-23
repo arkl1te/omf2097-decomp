@@ -98,7 +98,7 @@ interrupts, DOS files, sound driver calls, allocations, fatal errors). A spec ca
 moving joysticks, failing allocations, a running clock, simulated typing for menus that wait for a key,
 a recording to play, and changes of memory in the middle of a call, as a script or a key makes them
 (syntax in `runtime/selftest.c`). A spec that starts with `fight/` is tested in a running fight, one with
-`lab/` in the mech lab:
+`lab/` in the mech lab, and one with `melee/` on the screen for choosing a pilot:
 
 ```
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace 3a0c4:p64 2eb3c:p64,i0..2,b0x84385=0..2
@@ -111,7 +111,8 @@ With some seeds the specs of `input_menu` never end, in the original either: it 
 sets up a custom keyboard, and a test can't hold one.
 
 Whole fights are compared like this too (`fight/30c08:...`, the fight loop): setting up the arena, all rounds,
-the bonuses, Fire and Ice, menus, and playing a recording.
+the bonuses, Fire and Ice, menus, and playing a recording. So are whole games for one or two players
+(`4dc30:...`), from choosing the pilots to the end.
 
 `OMF_SELFTEST_MS=T` starts a test T ms into the run, so that `OMF_KEYS` can bring the game to some
 screen first; `OMF_SELFTEST_IN=ADDR` starts it when the game next calls the function at ADDR.

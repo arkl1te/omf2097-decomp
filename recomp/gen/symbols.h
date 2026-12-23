@@ -1,10 +1,11 @@
 /* Generated from tools/recomp/symbols.txt - do not edit. Guest addresses of named globals. */
 #pragma once
 #define g_netmsg_sizes 0x819d0u   /* 80 bytes */
-#define g_melee_choice_b 0x81cdeu   /* 1 bytes */
+#define g_melee_choice2 0x81cdeu   /* 2 bytes */
 #define g_melee_screen_kind 0x81ce0u   /* 1 bytes */
 #define g_arena_tint_colors 0x81cecu   /* 5 bytes */
 #define g_arena_tint_levels 0x81cf4u   /* 5 bytes */
+#define g_portrait_exists 0x81d58u   /* 44 bytes */
 #define g_direction_menu_keys 0x81da0u   /* 16 bytes */
 #define g_portrait_pos 0x81daau   /* 40 bytes */
 #define g_menu_x 0x81dd2u   /* 2 bytes */
@@ -13,8 +14,9 @@
 #define g_menu_height 0x81dd8u   /* 2 bytes */
 #define g_cheat_stage 0x81ddau   /* 1 bytes */
 #define g_timer_rate 0x81de0u   /* 2 bytes */
-#define g_part_prices 0x81e02u   /* 50 bytes */
+#define g_training_prices 0x81e02u   /* 50 bytes */
 #define g_ai_level_tables 0x81e54u   /* 400 bytes */
+#define g_pilot_colors 0x821b8u   /* 33 bytes */
 #define g_text_sound_a 0x82408u   /* 54 bytes */
 #define g_text_sound_b 0x8246au   /* 54 bytes */
 #define g_text_sound_len 0x824ccu   /* 54 bytes */
@@ -64,8 +66,13 @@
 #define g_points_factor 0x847b8u   /* 4 bytes */
 #define g_hidden_beaten 0x847bcu   /* 1 bytes */
 #define g_cheat_847bd 0x847bdu   /* 1 bytes */
+#define g_melee_fought 0x847beu   /* 1 bytes */
 #define g_help_color 0x847bfu   /* 1 bytes */
-#define g_melee_choice_a 0x847c6u   /* 1 bytes */
+#define g_melee_chosen 0x847c2u   /* 4 bytes */
+#define g_melee_choice1 0x847c6u   /* 2 bytes */
+#define g_melee_cursors_off 0x847c8u   /* 2 bytes */
+#define g_melee_redraw 0x847ccu   /* 10 bytes */
+#define g_melee_time 0x847d8u   /* 4 bytes */
 #define g_rounds_won1 0x847deu   /* 2 bytes */
 #define g_rounds_won2 0x847e0u   /* 2 bytes */
 #define g_hidden_opponent 0x847e3u   /* 1 bytes */
@@ -84,6 +91,7 @@
 #define g_pilot2 0x8497cu   /* 4 bytes */
 #define g_hidden_called 0x84980u   /* 1 bytes */
 #define g_hidden_appears 0x84981u   /* 1 bytes */
+#define g_melee_pulse 0x84982u   /* 1 bytes */
 #define g_remap_table 0x84998u   /* 4 bytes */
 #define g_blend_ptr 0x8499cu   /* 4 bytes */
 #define g_pilot_palettes 0x849a0u   /* 2304 bytes */
@@ -144,6 +152,7 @@
 #define g_skip_unsaved 0x8c07au   /* 1 bytes */
 #define g_shade_table 0x8c47bu   /* 256 bytes */
 #define g_blend_table 0x8c57bu   /* 256 bytes */
+#define g_box_shades 0x8c67bu   /* 256 bytes */
 #define g_robot_palette 0x8d57bu   /* 768 bytes */
 #define g_palette_faded 0x8d87bu   /* 768 bytes */
 #define g_color_gradients 0x8e184u   /* 768 bytes */
@@ -168,6 +177,7 @@
 #define g_player1_input 0x8e5bcu   /* 1 bytes */
 #define g_player2_input 0x8e5beu   /* 1 bytes */
 #define g_player2_input_kept 0x8e5c0u   /* 2 bytes */
+#define g_robot_colors 0x8e5ccu   /* 6 bytes */
 #define g_melee_saved 0x8e5d2u   /* 2 bytes */
 #define g_cpu_level 0x8e5d4u   /* 1 bytes */
 #define g_arena 0x8e5d5u   /* 1 bytes */
@@ -206,10 +216,18 @@
 #define g_mechlab_button 0x90b58u   /* 1 bytes */
 #define g_ai_level 0x90b59u   /* 9 bytes */
 #define g_upgrade_costs 0x90b64u   /* 24 bytes */
-#define g_melee_beaten 0x90e0cu   /* 11 bytes */
+#define g_melee_stat_held 0x90d9cu   /* 2 bytes */
+#define g_melee_wins_text 0x90da4u   /* 20 bytes */
+#define g_melee_dark 0x90e08u   /* 1 bytes */
+#define g_melee_to_fight 0x90e0cu   /* 11 bytes */
 #define g_melee_order 0x90e18u   /* 12 bytes */
 #define g_melee_state 0x90e24u   /* 6 bytes */
-#define g_flash_wait 0x90e60u   /* 2 bytes */
+#define g_melee_moved_at 0x90e2cu   /* 8 bytes */
+#define g_melee_moved 0x90e60u   /* 2 bytes */
+#define g_melee_held 0x90e62u   /* 2 bytes */
+#define g_melee_refresh 0x90e64u   /* 2 bytes */
+#define g_melee_stat 0x90e66u   /* 2 bytes */
+#define g_melee_can_change 0x90e68u   /* 2 bytes */
 #define g_bios_ticks_hi 0x90eb6u   /* 2 bytes */
 #define g_bios_ticks_lo 0x90eb8u   /* 2 bytes */
 #define g_joy_direction 0x90ebcu   /* 2 bytes */

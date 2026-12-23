@@ -99,9 +99,11 @@
 #define HAR_CROUCH_TIME 0x959   /* uint8: ticks since it last crouched, for super jumps */
 #define HAR_IDLE_TIME 0x960     /* int32, 24.8: tick while it stands or crouches, */
 #define HAR_IDLE_SPEED 0x964    /* and how much that goes on in a tick */
+#define HAR_PLAYER 0x969         /* uint8: number of its player, for messages to the other machine */
 #define HAR_HIT_BY 0x96C        /* gptr: the opponent's move that hit it */
 #define HAR_MOVES 0x970
 
+enum { INPUT_COMPUTER = 5, INPUT_NETWORK = 9 };                                                         /* HAR_INPUT */
 enum { HAR_THROWING = 0x10, HAR_BLOCKING = 0x20, HAR_CAN_BE_HIT = 0x40, HAR_ON_GROUND = 0x80 };        /* HAR_FLAGS */
 enum { HAR_MOVED = 0x01, HAR_BUSY = 0x02, HAR_FLYING = 0x08 };                                        /* HAR_SIDE */
 
@@ -143,11 +145,13 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 
 #define PILOT_NAME 0x04
 #define PILOT_MODEL 0x1B        /* int8: robot */
-#define PILOT_POWER 0x20        /* uint16, bits 0..6 */
-#define PILOT_ENDURANCE 0x20    /* uint16, bits 7..13 */
-#define PILOT_AGILITY 0x22      /* uint8, bits 0..6 */
+#define PILOT_ABILITIES 0x20    /* uint16: agility in bits 0..6, power in bits 7..13 */
+#define PILOT_ENDURANCE 0x22    /* uint8, bits 0..6 */
 #define PILOT_SKILL 0x24        /* int16: how good the computer is with this pilot */
 #define PILOT_BLOCKS 0x26       /* int16: and at blocking */
+#define PILOT_WINNINGS 0x28     /* int32: points of a one-player game */
+#define PILOT_COLORS 0x2C       /* uint8 [3]: of the robot */
+#define PILOT_NUMBER 0x98       /* uint8: which of the game's own pilots, 0..10; also its photo */
 #define PILOT_TOURNAMENT 0x9A   /* uint16, bits 11..13: which one */
 #define PILOT_FLAGS 0x9B        /* bit 0 beaten by the arena, bit 1 scrapped, bit 2 destroyed */
 #define PILOT_DAMAGE_DONE 0xA0  /* uint16, low 12 bits */
@@ -218,6 +222,9 @@ static inline void object_set_player(gptr o, uint32_t player) { U8(o + OBJECT_LA
 static inline void object_mirror(gptr o, bool mirrored) { U8(o + OBJECT_FLAGS) = (uint8_t)((U8(o + OBJECT_FLAGS) & 0xDF) | mirrored << 5); }
 static inline void object_skip_frames(gptr o, uint32_t n) { U16(o + OBJECT_TIMING) = (uint16_t)((U16(o + OBJECT_TIMING) & 0xE3FF) | (n & 7) << 10); }
 
+static inline uint32_t pilot_power(gptr pilot) { return U16(pilot + PILOT_ABILITIES) >> 7 & 0x7F; }
+static inline uint32_t pilot_agility(gptr pilot) { return U16(pilot + PILOT_ABILITIES) & 0x7F; }
+static inline uint32_t pilot_endurance(gptr pilot) { return U8(pilot + PILOT_ENDURANCE) & 0x7F; }
 static inline bool pilot_beaten(gptr pilot) { return I16(pilot + PILOT_HEALTH) < 0; }
 /* Note in the move that `har` goes on with which move it came from. */
 static inline void move_link(gptr next, uint32_t from) { U8(next + MOVE_NEXT) = (uint8_t)((U8(next + MOVE_NEXT) & 0x80) | (from & 0x7F)); }

@@ -17,7 +17,7 @@ gptr har_init(gptr har, uint32_t second_arg) {
     U8(har + 0x4D) = 0xFF;
     U8(har + 0x932) = 4;
     U16(har + HAR_SIDE) = (uint16_t)(second << 14);
-    U8(har + 0x969) = (uint8_t)second;
+    U8(har + HAR_PLAYER) = (uint8_t)second;
     har_set_controller(har);
     return har;
 }
@@ -217,7 +217,7 @@ void har_queue_input(gptr har, uint32_t input) {
     if (U8(har + HAR_INPUT) == 9 || U8(g_playing)) return;
     gptr data = stack_alloc(4);
     U32(data) = input;
-    event_send(2, U8(har + 0x969), data);
+    event_send(2, U8(har + HAR_PLAYER), data);
     if ((U32(har + 0x34) ^ U32(data)) & 0xF0) U32(har + 0x44) = (uint32_t)get_ticks();
     stack_free(4);
     /* The original drops the oldest of 499 queued inputs here, which an 8-bit count never reaches. */

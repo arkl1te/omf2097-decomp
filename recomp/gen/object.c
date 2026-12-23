@@ -2552,7 +2552,7 @@ L_05d346:
   ESI = M8(EAX);                                                // 05d34c
   ECX <<= 8;                                                    // 05d34f
   EAX++;                                                        // 05d352
-  CL = M8(ECX + ESI + 0x8c67b);                                 // 05d353
+  CL = M8(g_box_shades + ECX + ESI);                            // 05d353
   EBX++;                                                        // 05d35a
   M8(EAX - 1) = CL;                                             // 05d35b
   { uint32_t a = EBX, b = EDI; uint32_t r = (uint32_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1;  }  // 05d35e

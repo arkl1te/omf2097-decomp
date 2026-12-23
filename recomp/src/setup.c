@@ -408,9 +408,9 @@ void video_menu(void) {
     screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
 }
 
-/* The GAMEPLAY menu, the advanced options. ENHANCE is for network games, which can't change the hit
+/* The GAMEPLAY menu's advanced options. ENHANCE is for network games, which can't change the hit
    pause. */
-void gameplay_menu(void) {
+void advanced_menu(void) {
     enum { REHIT, DEF_THROWS, THROW_RANGE, JUMP_HEIGHT, HIT_PAUSE, VITALITY, KNOCK_DOWN, BLOCK_DAMAGE, ENHANCE, LEAVE };
     const gptr choice = 0x91358;
     ICOUNT(29);
@@ -558,8 +558,7 @@ void fight_menu(uint32_t background) {
     frame_present();
     anim_table_new_frame(U32(g_anim_table));
     if (input2 != U16(g_player2_input) && ((int16_t)input2 == 5 || I16(g_player2_input) == 5)) {
-        U16(0x847C2) = 0;
-        U16(0x847C4) = 0;
+        U32(g_melee_chosen) = 0;
         melee_reset();
     }
     setup_save(0x80F8A /* "setup.cfg" */);

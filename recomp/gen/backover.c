@@ -1773,7 +1773,7 @@ L_0287d3:
   ICOUNT(6);
   EAX = S32(ESP + 0x3a);                                        // 0287f4
   EBX = 0xf00;                                                  // 0287f8
-  EDX = 0x8c67b;                                                // 0287fd
+  EDX = g_box_shades;                                           // 0287fd
   EAX = (int32_t)EAX >> 16;                                     // 028802
   CALL(w_read, 0x2880a);                                        // 028805
   goto L_028822;                                                // 02880a
