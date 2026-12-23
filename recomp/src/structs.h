@@ -5,6 +5,7 @@
 enum {
     SCREEN_COLOR_LIGHT = 0x0001,    /* byte: highlight colour for bevelled boxes */
     SCREEN_COLOR_DARK = 0x0004,     /* byte: shadow colour */
+    SCREEN_FRAMES = 0x0008,         /* uint32: frames of the fight, or since the frame rate is shown */
     SCREEN_WORK_FIRST = 0x0010,     /* byte: first working palette entry to upload */
     SCREEN_WORK_COUNT = 0x0011,     /* byte: how many */
     SCREEN_STATE = 0x0016,          /* uint16: bit 3 working palette in use */
@@ -14,6 +15,7 @@ enum {
     SCREEN_PALETTE = 0x1A1F,        /* reference palette, 256 x 6-bit RGB */
     SCREEN_PALETTE_SHOWN = 0x1D1F,  /* palette as last programmed (after brightness changes) */
     SCREEN_PALETTE_WORK = 0x201F,   /* palette of the current frame, with tints and fades */
+    SCREEN_PALETTE_KEPT = 0x2328,   /* the robots' palette, put aside while the menu's is still shown */
     SCREEN_PIXELS = 0x2928,         /* gptr: back buffer, SCREEN_PITCH bytes per row */
     SCREEN_PIXELS2 = 0x292C,        /* gptr: second buffer, target of screen_copy_rect */
     SCREEN_WIDTH = 0x293C,          /* int16 */

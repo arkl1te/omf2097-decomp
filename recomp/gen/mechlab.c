@@ -9845,10 +9845,10 @@ L_041002:
   CALL(random_below_abi, 0x4100c);                              // 041007
 L_04100c:
   ICOUNT(3);
-  M8(0x8e5d5) = AL;                                             // 04100c
+  M8(g_arena) = AL;                                             // 04100c
   if (M8(g_melee_extra) != 0) goto L_041021;                    // 041018
   ICOUNT(1);
-  M8(0x8e5d5) = 2;                                              // 04101a
+  M8(g_arena) = 2;                                              // 04101a
 L_041021:
   ICOUNT(28);
   EBX = 0xffffffffu;                                            // 041021
@@ -9880,7 +9880,7 @@ L_041021:
   if (M8(g_fight_left) != 0) goto L_04109a;                     // 04108e
   ICOUNT(2);
   EAX = 2;                                                      // 041090
-  CALL(f_030c08, 0x4109a);                                      // 041095
+  CALL(fight_run_abi, 0x4109a);                                 // 041095
 L_04109a:
   ICOUNT(17);
   EAX = g_screen;                                               // 04109a
@@ -9995,10 +9995,10 @@ L_041242:
   CALL(random_below_abi, 0x4124c);                              // 041247
 L_04124c:
   ICOUNT(3);
-  M8(0x8e5d5) = AL;                                             // 04124c
+  M8(g_arena) = AL;                                             // 04124c
   if (M8(g_melee_extra) != 0) goto L_041261;                    // 041258
   ICOUNT(1);
-  M8(0x8e5d5) = 2;                                              // 04125a
+  M8(g_arena) = 2;                                              // 04125a
 L_041261:
   ICOUNT(27);
   EDI = 5;                                                      // 041261
@@ -10038,7 +10038,7 @@ L_041261:
   CALL(w_float_to_int, 0x412f0);                                // 0412eb
   M16(ECX + 0x26) = AX;                                         // 0412f0
   EAX = 2;                                                      // 0412f4
-  CALL(f_030c08, 0x412fe);                                      // 0412f9
+  CALL(fight_run_abi, 0x412fe);                                 // 0412f9
   EAX = S32(ESP + 0x474);                                       // 0412fe
   CALL(pilot_restore_parts_abi, 0x4130a);                       // 041305
   EAX = S32(ESP + 0x474);                                       // 04130a
@@ -10410,7 +10410,7 @@ L_041821:
   AL &= 0x1f;                                                   // 041838
   EDX = 0;                                                      // 04183a
   EAX &= 0xffff;                                                // 04183c
-  DL = M8(0x8e5d5);                                             // 041841
+  DL = M8(g_arena);                                             // 041841
   if (EDX != EAX) { IRQ_POLL_AT(0x41849u); goto L_041697; }     // 041849
 L_04184f:
   ICOUNT(3);

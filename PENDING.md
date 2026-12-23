@@ -1,19 +1,19 @@
 # Pending work
 
-Open tasks and decisions for the native build in [recomp/](recomp/), as of 2026-12-22. How the build
+Open tasks and decisions for the native build in [recomp/](recomp/), as of 2026-12-23. How the build
 works, how to test it and which bugs are fixed is in [recomp/README.md](recomp/README.md).
 
-Order I recommend: convert the fight code, run the rollback test, then decide on online play.
+Order I recommend: convert the last function of the fight code, run the rollback test, then decide on online play.
 
 Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.txt`.
 
 ## Status
 
-- 441 functions are hand-written C. `progress.py` shows 437 of 550 (44.9% of the instructions), as it
+- 452 functions are hand-written C. `progress.py` shows 448 of 550 (49.4% of the instructions), as it
   leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
   `mem_free`, `mem_free_slot`).
 - All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
-  run show no unexplained difference. About 4% of the hand-written lines have not run in a saved check
+  run show no unexplained difference. About 3% of the hand-written lines have not run in a saved check
   (`linecover.py report` lists them).
 - For current numbers, run this from `recomp/`:
   `../.venv/bin/python ../tools/recomp/progress.py 1000`
@@ -31,14 +31,16 @@ These matter most for understanding the game, for modding and for rollback:
 
 | Function | Instructions | What it is |
 |---|---|---|
-| `f_030c08` | 2228 | Fight loop: input, game logic, drawing and waiting in one function |
+| `f_013d44` | 2335 | Runs a robot's script and draws the robot, in one function |
 
-- [ ] Split the fight loop into separate steps: read input, advance one frame, draw, wait. Rollback
-      needs this, and it is easiest to do during the rewrite.
+The fight loop is done (`fight_run`, in `recomp/src/fight.c`) and split into steps: read input, advance
+the robots and the round by one tick, draw, wait, show.
 
-Other large ones: `f_04dc30` (2348), `f_013d44` (2335: runs a robot's script and draws it), `f_03f218`
-(2318), `screen_collect_drawings` (1917), `f_04bc84` (1557), `f_066180` (1403), `f_03d850` (1372),
-`f_063bc8` (1317).
+- [ ] Split `f_013d44` in the same way. Running the script changes the fight (positions, speeds, sounds,
+      hidden opponents), so replaying a frame for rollback has to do that part without drawing.
+
+Other large ones: `f_04dc30` (2348), `f_03f218` (2318), `screen_collect_drawings` (1917), `f_04bc84`
+(1557), `f_066180` (1403), `f_03d850` (1372), `f_063bc8` (1317).
 
 The eight `f_0257xx` functions (about 1,670 instructions each) start a few bytes apart, so they look
 like one routine with several entry points, counted eight times. If so, less is left than the
@@ -63,6 +65,11 @@ percentage suggests.
     `if (U32(m + MOVE_VICTIM))`. It would make fights in this arena harder than in the original, and the
     code after that line has never run in a real fight, so test it well. If you fix it, list it in the
     README under "Bugs fixed" and expect the self-tests of `har_hurt` and `har_hit_wall` to differ.
+- [ ] Make the speed keys useful in a fight. Not here: this repo keeps them as they are in the original, and
+      the change is for a separate repo later. In the original, F9 makes the game slower, but only
+      the first time in each fight: `fight_run` sets a counter so that a held key doesn't repeat, and never
+      counts it down. F10 should make it faster, but it quits the game at once, everywhere (`menu_input_poll`).
+      Our build does the same. No help text mentions either key.
 
 ## 3. To check by playing
 
@@ -91,12 +98,16 @@ internet networking (UDP), not the original network code.
 
 ### Steps
 
-- [ ] **Fight loop and input:** convert them (section 1) and feed all input in through one place.
+- [x] **Fight loop:** converted and split into steps.
+- [ ] **Input:** feed all input in through one place. Now `read_input` in `recomp/src/fight.c` queues it, up
+      to three times per frame at low speeds.
+- [ ] **Drawing:** split `f_013d44` (section 1), so that a frame can be replayed without drawing it.
 - [ ] **Clock:** make it follow the frame count during online fights. Clock ticks are used in
       `har_queue_input`, `har_play_sound`, `f_013d44`, `har_poll_input` and the fight loop itself.
 - [ ] **Save and restore:** include what lives outside the game's memory: CPU registers, the list of
       heap blocks and open files (`runtime/dos.c`), timer and keyboard state (`runtime/io.c`), and
-      sounds (`runtime/masi.c`). Always save at the same point of the loop.
+      sounds (`runtime/masi.c`). What the fight loop itself remembers is in one place, `struct fight` in
+      `recomp/src/fight.c`. Always save at the same point of the loop.
 - [ ] **Rollback test, no networking:** every frame, save, go back a few frames, replay them and
       compare all memory. Run it for every robot and arena. **This decides whether to continue.**
 - [ ] **Sound:** don't play sounds again in replayed frames.
@@ -110,8 +121,10 @@ internet networking (UDP), not the original network code.
 ### Main risk
 
 Hidden differences that make the two games drift apart, such as real time or leftover memory affecting
-a fight. The rollback test finds most of them on one PC. Different processors are a separate risk, which
-the checksums and a match between two PCs would show.
+a fight. One case is known: when a hazard of the arena hits a robot (`hazard_hit`), the number of the move
+that does it is never set, so whatever was in memory decides which of the opponent's moves the computer
+likes less from then on. The rollback test finds most of them on one PC. Different processors are a
+separate risk, which the checksums and a match between two PCs would show.
 
 ## Known limits
 

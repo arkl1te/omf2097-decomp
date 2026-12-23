@@ -165,7 +165,7 @@ L_02b1e4:
   CALL(w_close, 0x2b1f0);                                       // 02b1eb
 L_02b1f0:
   ICOUNT(2);
-  if (M8(0x8b952) == 0) goto L_02b34e;                          // 02b1f7
+  if (M8(g_keep_recordings) == 0) goto L_02b34e;                // 02b1f7
   ICOUNT(3);
   EAX = S32(ESP + 0x14);                                        // 02b1fd
   if (M32(EAX + 4) != 0xffffffffu) goto L_02b20c;               // 02b205
@@ -270,7 +270,7 @@ L_02b2af:
   if ((int32_t)EAX < 0) goto L_02b339;                          // 02b302
   ICOUNT(5);
   EAX = ESI;                                                    // 02b304
-  CALL(f_06be5d, 0x2b30b);                                      // 02b306
+  CALL(w_filelength, 0x2b30b);                                  // 02b306
   ESI = EAX;                                                    // 02b30b
   if (EAX == 0) goto L_02b339;                                  // 02b30f
 L_02b311:
@@ -313,8 +313,8 @@ L_02b34e:
   RET();                                                        // 02b36e
 }
 
-/* f_02b370 @ 0x02b370 */
-void f_02b370(void) {
+/* recording_open_abi @ 0x02b370 */
+void guest_recording_open(void) {
   FN_ENTER(0x2b370u);
   ICOUNT(11);
   PUSH32(EBX);                                                  // 02b370
@@ -336,8 +336,8 @@ L_02b3a1:
   ICOUNT(48);
   EAX = M32(ECX + 4);                                           // 02b3a1
   M8(ECX) = 1;                                                  // 02b3a4
-  CALL(f_06be5d, 0x2b3ac);                                      // 02b3a7
-  M32(0x82f78) = EAX;                                           // 02b3ac
+  CALL(w_filelength, 0x2b3ac);                                  // 02b3a7
+  M32(g_play_length) = EAX;                                     // 02b3ac
   EDX = M32(ECX + 4);                                           // 02b3b1
   EAX = M32(g_pilot1);                                          // 02b3b4
   CALL(robot_load_abi, 0x2b3be);                                // 02b3b9
@@ -359,11 +359,11 @@ L_02b3a1:
   EAX = M32(ECX + 4);                                           // 02b3ff
   CALL(w_read, 0x2b407);                                        // 02b402
   EBX = 1;                                                      // 02b407
-  EDX = 0x847e3;                                                // 02b40c
+  EDX = g_hidden_opponent;                                      // 02b40c
   EAX = M32(ECX + 4);                                           // 02b411
   CALL(w_read, 0x2b419);                                        // 02b414
   EBX = 1;                                                      // 02b419
-  EDX = 0x84386;                                                // 02b41e
+  EDX = g_arena_variation;                                      // 02b41e
   EAX = M32(ECX + 4);                                           // 02b423
   CALL(w_read, 0x2b42b);                                        // 02b426
   EBX = 1;                                                      // 02b42b
@@ -377,7 +377,7 @@ L_02b3a1:
   EAX = ESP;                                                    // 02b44c
   EBX = 1;                                                      // 02b44e
   EDX = ESP + 0x14;                                             // 02b453
-  CALL(f_02e8a0, 0x2b45c);                                      // 02b457
+  CALL(recording_restore_options_abi, 0x2b45c);                 // 02b457
   EAX = M32(ECX + 4);                                           // 02b45c
   CALL(w_read, 0x2b464);                                        // 02b45f
   if (S8(ESP + 0x14) == 0) goto L_02b47e;                       // 02b469
@@ -393,8 +393,8 @@ L_02b47e:
   RET();                                                        // 02b483
 }
 
-/* f_02b484 @ 0x02b484 */
-void f_02b484(void) {
+/* recording_create_abi @ 0x02b484 */
+void guest_recording_create(void) {
   FN_ENTER(0x2b484u);
   ICOUNT(17);
   PUSH32(EBX);                                                  // 02b484
@@ -450,11 +450,11 @@ L_02b4da:
   EAX = M32(ECX + 4);                                           // 02b528
   CALL(w_write, 0x2b530);                                       // 02b52b
   EBX = 1;                                                      // 02b530
-  EDX = 0x847e3;                                                // 02b535
+  EDX = g_hidden_opponent;                                      // 02b535
   EAX = M32(ECX + 4);                                           // 02b53a
   CALL(w_write, 0x2b542);                                       // 02b53d
   EBX = 1;                                                      // 02b542
-  EDX = 0x84386;                                                // 02b547
+  EDX = g_arena_variation;                                      // 02b547
   EAX = M32(ECX + 4);                                           // 02b54c
   CALL(w_write, 0x2b554);                                       // 02b54f
   EBX = 1;                                                      // 02b554
@@ -463,7 +463,7 @@ L_02b4da:
   CALL(w_write, 0x2b566);                                       // 02b561
   AX = M16(0x8e5d6);                                            // 02b566
   S16(ESP) = AX;                                                // 02b56c
-  AX = M16(0x8e5d8);                                            // 02b570
+  AX = M16(g_hit_pause);                                        // 02b570
   S16(ESP + 2) = AX;                                            // 02b576
   AX = M16(0x8e5da);                                            // 02b57b
   S16(ESP + 4) = AX;                                            // 02b581
@@ -518,7 +518,7 @@ L_02b4da:
   S32(ESP + 0x10) |= EAX;                                       // 02b647
   EAX = 0;                                                      // 02b64b
   EDX = S32(ESP + 0x10);                                        // 02b64d
-  AL = M8(0x8e5d5);                                             // 02b651
+  AL = M8(g_arena);                                             // 02b651
   EDX &= 0xfe0f;                                                // 02b656
   EAX &= 0x1f;                                                  // 02b65c
   S16(ESP + 0x10) = DX;                                         // 02b65f
@@ -802,8 +802,8 @@ L_02b9eb:
   RET();                                                        // 02ba02
 }
 
-/* f_02ba04 @ 0x02ba04 */
-void f_02ba04(void) {
+/* file_copy_abi @ 0x02ba04 */
+void guest_file_copy(void) {
   FN_ENTER(0x2ba04u);
   ICOUNT(20);
   PUSH32(EBX);                                                  // 02ba04
@@ -831,7 +831,7 @@ void f_02ba04(void) {
   if ((cpu.sf != cpu.of)) goto L_02ba72;                        // 02ba3b
   ICOUNT(5);
   EAX = ESI;                                                    // 02ba3d
-  CALL(f_06be5d, 0x2ba44);                                      // 02ba3f
+  CALL(w_filelength, 0x2ba44);                                  // 02ba3f
   ESI = EAX;                                                    // 02ba44
   { uint32_t a = EAX, b = EAX; uint32_t r = (uint32_t)(a & b); cpu.cf = 0; cpu.of = 0; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1;  }  // 02ba46
   if (cpu.zf) goto L_02ba72;                                    // 02ba48
@@ -863,8 +863,8 @@ L_02ba72:
   RET();                                                        // 02ba77
 }
 
-/* f_02ba78 @ 0x02ba78 */
-void f_02ba78(void) {
+/* recording_close_abi @ 0x02ba78 */
+void guest_recording_close(void) {
   FN_ENTER(0x2ba78u);
   ICOUNT(15);
   PUSH32(EBX);                                                  // 02ba78
@@ -969,7 +969,7 @@ L_02bbc9:
   CALL(w_close, 0x2bbd5);                                       // 02bbd0
 L_02bbd5:
   ICOUNT(2);
-  if (M8(0x8b952) == 0) goto L_02bcb8;                          // 02bbdc
+  if (M8(g_keep_recordings) == 0) goto L_02bcb8;                // 02bbdc
   ICOUNT(3);
   EAX = S32(ESP + 0x10);                                        // 02bbe2
   if (M32(EAX + 4) != 0xffffffffu) goto L_02bbf1;               // 02bbea
@@ -1056,7 +1056,7 @@ L_02bc8e:
   EAX = 0x80274;                                                // 02bc9a "LAST.REC"
   EDX = EDI;                                                    // 02bc9f
   EBP = 0x2710;                                                 // 02bca1
-  CALL(f_02ba04, 0x2bcab);                                      // 02bca6
+  CALL(file_copy_abi, 0x2bcab);                                 // 02bca6
 L_02bcab:
   ICOUNT(3);
   EBP++;                                                        // 02bcab
@@ -1684,7 +1684,7 @@ L_02c405:
   ICOUNT(8);
   EAX = S32(EBP + 0xc);                                         // 02c413
   M32(0x82f44) = EAX;                                           // 02c416
-  CALL(f_02e8a0, 0x2c420);                                      // 02c41b
+  CALL(recording_restore_options_abi, 0x2c420);                 // 02c41b
   EAX = 0;                                                      // 02c420
   EDI = M32(g_local_player);                                    // 02c422
   AL = M8(0x82f40);                                             // 02c428
@@ -1788,7 +1788,7 @@ L_02c51e:
   if (EDX == EBX) goto L_02c5f8;                                // 02c53d
   ICOUNT(5);
   EAX = 0;                                                      // 02c543
-  AL = M8(0x8e5d5);                                             // 02c545
+  AL = M8(g_arena);                                             // 02c545
   EAX <<= 2;                                                    // 02c54a
   if (EDX == M32(EAX + 0x81990)) goto L_02c563;                 // 02c553
   ICOUNT(4);
@@ -1852,7 +1852,7 @@ L_02c5c8:
 L_02c5ec:
   ICOUNT(2);
   M32(g_message_duration) = EAX;                                // 02c5ec
-  M8(0x905ee) = 1;                                              // 02c5f1
+  M8(g_net_lost) = 1;                                           // 02c5f1
 L_02c5f8:
   ICOUNT(5);
   ESI = M32(0x82f48);                                           // 02c5f8
@@ -1934,7 +1934,7 @@ L_02c6a8:
   M8(g_message_hidden) = AL;                                    // 02c6cb
 L_02c6d0:
   ICOUNT(1);
-  M8(0x905ee) = 1;                                              // 02c6d0
+  M8(g_net_lost) = 1;                                           // 02c6d0
 L_02c6d7:
   ICOUNT(5);
   ESI = M32(0x82f48);                                           // 02c6d7
@@ -2016,7 +2016,7 @@ L_02c787:
   M8(g_message_hidden) = DL;                                    // 02c7aa
 L_02c7b0:
   ICOUNT(1);
-  M8(0x905ee) = 1;                                              // 02c7b0
+  M8(g_net_lost) = 1;                                           // 02c7b0
 L_02c7b7:
   ICOUNT(4);
   EAX = 0;                                                      // 02c7b7
@@ -4247,7 +4247,7 @@ void f_02e6e0(void) {
   PUSH32(EBP);                                                  // 02e6e5
   DX = M16(0x8e5d6);                                            // 02e6e6
   M16(EAX) = DX;                                                // 02e6ed
-  DX = M16(0x8e5d8);                                            // 02e6f0
+  DX = M16(g_hit_pause);                                        // 02e6f0
   M16(EAX + 2) = DX;                                            // 02e6f7
   DX = M16(0x8e5da);                                            // 02e6fb
   M16(EAX + 4) = DX;                                            // 02e702
@@ -4302,7 +4302,7 @@ void f_02e6e0(void) {
   M32(EAX + 0x10) |= EDX;                                       // 02e7bf
   EDX = 0;                                                      // 02e7c2
   BX = M16(EAX + 0x10);                                         // 02e7c4
-  DL = M8(0x8e5d5);                                             // 02e7c8
+  DL = M8(g_arena);                                             // 02e7c8
   EBX &= 0xfe0f;                                                // 02e7ce
   EDX &= 0x1f;                                                  // 02e7d4
   M16(EAX + 0x10) = BX;                                         // 02e7d7
@@ -4371,8 +4371,8 @@ void f_02e6e0(void) {
   RET();                                                        // 02e89d
 }
 
-/* f_02e8a0 @ 0x02e8a0 */
-void f_02e8a0(void) {
+/* recording_restore_options_abi @ 0x02e8a0 */
+void guest_recording_restore_options(void) {
   FN_ENTER(0x2e8a0u);
   ICOUNT(17);
   PUSH32(EBX);                                                  // 02e8a0
@@ -4383,7 +4383,7 @@ void f_02e8a0(void) {
   DX = M16(EAX);                                                // 02e8a5
   M16(0x8e5d6) = DX;                                            // 02e8a8
   DX = M16(EAX + 2);                                            // 02e8af
-  M16(0x8e5d8) = DX;                                            // 02e8b3
+  M16(g_hit_pause) = DX;                                        // 02e8b3
   DX = M16(EAX + 4);                                            // 02e8ba
   M16(0x8e5da) = DX;                                            // 02e8be
   DX = M16(EAX + 6);                                            // 02e8c5
@@ -4448,7 +4448,7 @@ L_02e8fa:
   EDX = M32(EAX + 0x10);                                        // 02e9b7
   EDX <<= 23;                                                   // 02e9ba
   EDX >>= 27;                                                   // 02e9bd
-  M8(0x8e5d5) = DL;                                             // 02e9c0
+  M8(g_arena) = DL;                                             // 02e9c0
   EDX = M32(EAX + 0x10);                                        // 02e9c6
   EDX <<= 18;                                                   // 02e9c9
   M16(g_options_hi) = DI;                                       // 02e9cc

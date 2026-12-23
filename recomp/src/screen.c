@@ -275,7 +275,7 @@ void palette_pulse(gptr screen, uint32_t color) {
    with a bright top and left and a dark bottom and right edge; only what has been added since the
    last call is drawn. The music fades out along with it until progress 140. */
 void progress_bar_update(gptr screen) {
-    enum { PROGRESS = 0x84960, SHOWN = 0x91348, EDGE = 0x91340, ROW = 0x91344, WIDTH = 0x9134A, INDEX = 0x9134C,
+    enum { PROGRESS = g_load_progress, SHOWN = 0x91348, EDGE = 0x91340, ROW = 0x91344, WIDTH = 0x9134A, INDEX = 0x9134C,
            ROWS = 8, FULL = 190, LIGHT = 0xDF, FILL = 0xCF, DARK = 0xCC };
     ICOUNT(18);
     if (!(U8(screen + SCREEN_STATE) & 1)) {

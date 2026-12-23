@@ -267,7 +267,7 @@ static void land(gptr har, gptr opponent) {
     }
     if (pilot_beaten(pilot) && !(U8(pilot + PILOT_FLAGS) & 2) && other_category != CAT_SCRAP) {
         ICOUNT(30);
-        int32_t lost = I16(U8(har + HAR_FLAGS3) & 0x40 ? 0x847DE : 0x847E0);
+        int32_t lost = I16(U8(har + HAR_FLAGS3) & 0x40 ? g_rounds_won1 : g_rounds_won2);
         bool gives_up = (U8(MOVE(har, STATE_GIVES_UP) + MOVE_FLAGS) & 0x40) && lost > (U16(g_options2) >> 1 & 3) &&
                         U8(g_match_kind) == 2 && !U8(g_net_mode) && U8(har + HAR_INPUT) == 5;
         U8(har + HAR_STATE) = gives_up ? STATE_GIVES_UP : STATE_LOST;
@@ -354,7 +354,7 @@ static void wall_bounce(gptr har, gptr opponent) {
     U8(har + HAR_LINKED) |= 0x10;
     int32_t speed = (int32_t)(((int64_t)abs(push) << 8) / I32(har + HAR_FLY_X));     /* without the robot's own factor */
     bool hazards = U8(g_options) & 0x10;
-    if (hazards ? (speed + 0x80) >> 8 > I16(0x81D20 + U8(0x8E5D5) * 2u) : speed >> 8 > 7) {
+    if (hazards ? (speed + 0x80) >> 8 > I16(0x81D20 + U8(g_arena) * 2u) : speed >> 8 > 7) {
         ICOUNT(95);
         gptr arena = U32(g_buttons);
         U8(har + HAR_PUSHED) |= 4;

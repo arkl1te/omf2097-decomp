@@ -788,10 +788,10 @@ L_03898f:
   EAX = 5;                                                      // 038994
   EDX = 0x96;                                                   // 038999
   EBX = 0x76;                                                   // 03899e
-  M16(0x81dd2) = DI;                                            // 0389a3
-  M16(0x81dd4) = AX;                                            // 0389aa
-  M16(0x81dd6) = DX;                                            // 0389b0
-  M16(0x81dd8) = BX;                                            // 0389b7
+  M16(g_menu_x) = DI;                                           // 0389a3
+  M16(g_menu_y) = AX;                                           // 0389aa
+  M16(g_menu_width) = DX;                                       // 0389b0
+  M16(g_menu_height) = BX;                                      // 0389b7
   CALL(menu_screen_draw_abi, 0x389c3);                          // 0389be
   EAX = M32(g_anim_table);                                      // 0389c3
   CALL(frame_present_abi, 0x389cd);                             // 0389c8
@@ -830,10 +830,10 @@ L_038a37:
   EAX = M32(g_controls);                                        // 038a37
   CALL(wait_key_release_abi, 0x38a41);                          // 038a3c
   PUSH32(0x1e5f0);                                              // 038a41 &menu_screen_draw_abi
-  EDX = M32(0x81dd2);                                           // 038a46
-  ECX = M32(0x81dd6);                                           // 038a4c
+  EDX = M32(g_menu_x);                                          // 038a46
+  ECX = M32(g_menu_width);                                      // 038a4c
   EAX = M32(g_portrait_pos + 38);                               // 038a52
-  EBX = M32(0x81dd4);                                           // 038a57
+  EBX = M32(g_menu_y);                                          // 038a57
   PUSH32(0x80a54);                                              // 038a5d
   EDX = (int32_t)EDX >> 16;                                     // 038a62
   ECX = (int32_t)ECX >> 16;                                     // 038a65
@@ -847,7 +847,7 @@ L_038a37:
   CALL(menu_popup_abi, 0x38a80);                                // 038a7b
   DL = 0;                                                       // 038a80
   EDI = EAX;                                                    // 038a82
-  M8(0x8494b) = DL;                                             // 038a84
+  M8(g_demo) = DL;                                              // 038a84
   if (EAX == 0xca) goto L_038a9c;                               // 038a8f
   ICOUNT(2);
   if (EAX != 0xe0) goto L_038d5c;                               // 038a96
@@ -995,7 +995,7 @@ L_038cb2:
   ECX = 5;                                                      // 038cc5
   EBX = 2;                                                      // 038cca
   EAX = M32(g_buttons);                                         // 038ccf
-  M8(0x8494b) = DH;                                             // 038cd4
+  M8(g_demo) = DH;                                              // 038cd4
   EDX = 0xa0;                                                   // 038cda
   M16(g_player2_input) = CX;                                    // 038cdf
   CALL(screen_play_menu_sound_abi, 0x38ceb);                    // 038ce6
@@ -1231,7 +1231,7 @@ L_038f6f:
   CALL(w_strncmp, 0x38f80);                                     // 038f7b
   if (EAX != 0) goto L_038f91;                                  // 038f82
   ICOUNT(3);
-  EAX = 0x8bb4c;                                                // 038f84
+  EAX = g_play_folder;                                          // 038f84
   EDX = ECX + 2;                                                // 038f89
   CALL(str_assign_abi, 0x38f91);                                // 038f8c
 L_038f91:
@@ -1241,7 +1241,7 @@ L_038f91:
   CALL(w_strcmp, 0x38f9d);                                      // 038f98
   if (EAX != 0) goto L_038fa8;                                  // 038f9f
   ICOUNT(1);
-  M8(0x8b952) = 1;                                              // 038fa1
+  M8(g_keep_recordings) = 1;                                    // 038fa1
 L_038fa8:
   ICOUNT(5);
   EDX = 0x80a92;                                                // 038fa8 "REC"
@@ -1269,7 +1269,7 @@ L_038fc8:
   CALL(w_strcmp, 0x38ff5);                                      // 038ff0
   if (EAX == 0) goto L_039005;                                  // 038ff7
   ICOUNT(3);
-  EAX = 0x8bb50;                                                // 038ff9
+  EAX = g_play_name;                                            // 038ff9
   EDX = M32(ESI);                                               // 038ffe
   CALL(str_assign_abi, 0x39005);                                // 039000
 L_039005:
@@ -1643,7 +1643,7 @@ L_039481:
   ECX = 0x4a;                                                   // 0394a4
   ESI = ESP;                                                    // 0394a9
   EDI = g_settings_speed;                                       // 0394ab
-  CALL(f_030c08, 0x394b5);                                      // 0394b0
+  CALL(fight_run_abi, 0x394b5);                                 // 0394b0
   EAX = 0x80b44;                                                // 0394b5
   op_rep_movs32(SEGBASE_DS);                                    // 0394ba
   CALL(fatal_error, 0x394c1);                                   // 0394bc

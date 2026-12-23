@@ -537,7 +537,7 @@ L_02f2c6:
   CALL(screen_load, 0x2f317);                                   // 02f312
   DL = 0x3f;                                                    // 02f317
   EAX = M32(g_anim_table);                                      // 02f319
-  M8(0x8bb76) = DL;                                             // 02f31e
+  M8(g_brightness) = DL;                                        // 02f31e
   EAX += 0xc;                                                   // 02f324
   EDX = 0;                                                      // 02f327
   CALL(w_memset, 0x2f32e);                                      // 02f329

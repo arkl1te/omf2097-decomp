@@ -527,7 +527,7 @@ static void script_tag_s(struct script *s) {
     case 'p': U16(0x84824) = (uint16_t)script_number(s); break;
     case 'w': {
         int32_t v = (int8_t)script_number(s);
-        if (v > I32(0x8B8E8)) I32(0x8B8E8) = v;
+        if (v > I32(g_freeze)) I32(g_freeze) = v;
         break;
     }
     }
@@ -636,7 +636,7 @@ static void script_show_letter(struct script *s, uint8_t letter, int16_t elapsed
     int32_t from = U8(g_screen + 19), to = U8(g_screen + 18);
     uint8_t level = (uint8_t)(elapsed * (to - from) / duration + from);
     U8(g_screen + 18) = level;
-    if ((U8(g_replay_flags) & 0x10) && U8(0x8BB76) > 60 && !s->tint_target) {
+    if ((U8(g_replay_flags) & 0x10) && U8(g_brightness) > 60 && !s->tint_target) {
         gptr color = g_robot_palette + 3u * U8(g_screen + 20);
         bool black = !U8(g_screen + 20);
         ICOUNT(24);

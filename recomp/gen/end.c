@@ -149,7 +149,7 @@ L_02f651:
   CL &= 3;                                                      // 02f678
   op_rep_movs8(SEGBASE_DS);                                     // 02f67b
   EDI = POP32();                                                // 02f67d
-  M8(0x8bb76) = DL;                                             // 02f67e
+  M8(g_brightness) = DL;                                        // 02f67e
   if (M8(g_melee_extra) == 0) goto L_02f7bb;                    // 02f68b
   ICOUNT(3);
   EAX = S32(ESP + 0x128);                                       // 02f691

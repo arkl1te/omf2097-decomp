@@ -748,7 +748,7 @@ data 0x847b8 4 g_points_factor       # points are multiplied by this
 data 0x847e4 1 g_match_kind          # 1 = tournament, 2 = match without a tournament
 data 0x8b8f2 2 g_shake               # strength of the screen's shaking
 data 0x8e4bc 4 g_fight_wait          # robots can't act until this is 0
-data 0x8e4c0 4 g_fight_over          # ticks since the fight was decided, 0 = still on
+data 0x8e4c0 4 g_fight_over          # ticks left of a round that is decided, 0 = still on
 data 0x82dfc 21 g_typed_keys         # the button pressed and the directions before it, to compare with moves
 func 0x101f8 har_hurt replace void(uint32_t power, gptr script, uint32_t category, uint32_t side)
 func 0x10280 har_hit_wall replace void(int32_t x, int32_t y, uint32_t count, uint32_t side)
@@ -776,3 +776,56 @@ func 0x1d6f8 har_prepare_moves replace void(gptr har)
 func 0x27348 arena_shake replace void(gptr unused, int32_t x, int32_t y)
 func 0x514f0 har_poll_input replace void(gptr har, uint32_t computer_too)
 func 0x534a0 ai_answer_move replace void(gptr har, gptr m)
+
+# ---- batch: the fight loop, its recordings, the health and stun bars, the portraits ----------------
+func 0x6be5d w_filelength            # (fd=EAX)
+func 0x6c3c2 w_double_div
+func 0x30c08 fight_run replace uint32_t(int32_t unused)
+func 0x2fb00 health_bars_draw replace void(void)
+func 0x2ff24 stun_bars_draw replace void(void)
+func 0x2b370 recording_open replace void(gptr recorder, gptr name)
+func 0x2b484 recording_create replace void(gptr recorder, gptr name)
+func 0x2ba04 file_copy replace void(gptr from, gptr to)
+func 0x2ba78 recording_close replace void(gptr recorder)
+func 0x2e8a0 recording_restore_options replace void(gptr saved)
+func 0x5d368 sprite_draw_reduced replace void(gptr sprite, int32_t x, int32_t y, uint32_t percent_x, uint32_t percent_y)
+func 0x5daf8 sprite_encode replace uint32_t(gptr slot, int32_t x, int32_t y, int32_t width, int32_t height)
+func 0x5df2c sprite_grab replace void(gptr sprite, int32_t x, int32_t y, int32_t width, int32_t height)
+data 0x8e5d4 1 g_cpu_level           # how good the computer is, 0..6
+data 0x8e5d5 1 g_arena               # 0 stadium, 1 danger room, 2 power plant, 3 fire pit, 4 desert
+data 0x8e5d8 2 g_hit_pause           # the HIT PAUSE setting
+data 0x84386 1 g_arena_variation     # which hazards the arena has, or which time of day it is
+data 0x8494b 1 g_demo                # 1: a fight between two computers, shown when nobody plays
+data 0x84960 2 g_load_progress
+data 0x847de 2 g_rounds_won1
+data 0x847e0 2 g_rounds_won2
+data 0x847e3 1 g_hidden_opponent     # 1 = Fire, 2 = Ice, 0 = none
+data 0x84980 1 g_hidden_called       # a script tag: the hidden opponent comes after this fight
+data 0x847b4 1 g_hidden_possible     # 1: Fire or Ice can be called in this fight
+data 0x84981 1 g_hidden_appears      # a script tag, then
+data 0x847bc 1 g_hidden_beaten       # 1: beaten in this one-player game
+data 0x8b8e8 4 g_freeze              # -100 as a hit lands: the picture stops for a moment a frame later
+data 0x8b8ec 1 g_round_goes_on       # a script tag: the round doesn't end yet
+data 0x8b8f4 2 g_redraw_all          # 1: show the whole next frame, not only what changed
+data 0x8b8f6 2 g_debug_border        # 1: the border shows how long a frame takes
+data 0x8b8fa 6 g_bars_changed        # bytes: score, health and stun bar of both players to show again
+data 0x8bb76 1 g_brightness          # 0..64, of the fade-in at the start of a round
+data 0x905ee 1 g_net_lost            # 1: the connection to the other player has ended
+data 0x8bb4c 4 g_play_folder         # R= on the command line
+data 0x8bb50 4 g_play_name           # and the recording to play
+data 0x8b952 1 g_keep_recordings     # SAVE_REC on the command line
+data 0x82f78 4 g_play_length
+data 0x83590 2 g_health_shown1       # percent, moves towards the real value
+data 0x83592 2 g_health_shown2
+data 0x83594 2 g_stun_shown1
+data 0x83596 2 g_stun_shown2
+data 0x83598 1 g_stun_blink          # frames, for the bar of a robot that is almost stunned
+data 0x835b0 120 g_frame_times       # when the last 30 frames were shown
+data 0x8e61c 4 g_fight_portraits     # sprite with the faces of both pilots, in tournaments
+data 0x81cec 5 g_arena_tint_colors   # per arena: palette entry that colours the robots, 0 = none
+data 0x81cf4 5 g_arena_tint_levels
+data 0x83778 3072 g_desert_palettes  # one for each round won
+data 0x81dd2 2 g_menu_x
+data 0x81dd4 2 g_menu_y
+data 0x81dd6 2 g_menu_width
+data 0x81dd8 2 g_menu_height

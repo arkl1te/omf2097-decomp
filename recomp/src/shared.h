@@ -4,9 +4,11 @@
 /* A screen (g_buttons): 50 buttons of 0x1F8 bytes, then 200 arena objects of 0x44 bytes. The fields
    sit at the end of each button and object. */
 #define BUTTONS 50
+#define ARENA_FLAGS 0x120           /* uint8, of a screen: bit 1 nothing in it moves; bits 3..6 hazards */
 #define BUTTON(list, i) ((list) + (uint32_t)(i) * 0x1F8)
 enum {
     BTN_SPRITES = 0x198,        /* sprites of the button's animation, 0x10 bytes each */
+    BTN_SCRIPT = 0x328,         /* gptr */
     BTN_START_FRAME = 0x354,    /* int16: its last frame, or the one it starts at */
     BTN_STYLE = 0x368,          /* bit 6: can be started */
     BTN_FRAME = 0x374,          /* uint16: animation frame of the highlight */

@@ -523,7 +523,7 @@ void hazard_hit(gptr button, gptr har) {
     U8(move + 0x1F1) = 10;
     str_assign(move + 0x210, U32(button + 0x1E4));
     U8(button + 0x1F4) |= 8;
-    U32(0x8B8E8) = 40;
+    U32(g_freeze) = 40;
     if (!(U8(har + 0x941) & 0x10) && U8(har + 0x4C) != 2) {
         I32(har + 0x80) = I16(0x8E4E4);
         U8(har + 0x941) &= 0xDF;
@@ -561,7 +561,7 @@ void arena_spawn_scrap(int32_t x, int32_t y, uint32_t count_arg, uint32_t width_
 /* In a network game or a recording, announce the checksum of the arena in use (`name` tells
    whether `arena` is it), which is also stored at its start. */
 void arena_send_checksum(gptr arena, gptr name) {
-    if (strcmp(gstr(U32(0x81D8C + 4 * (uint32_t)U8(0x8E5D5))), gstr(name))) return;
+    if (strcmp(gstr(U32(0x81D8C + 4 * (uint32_t)U8(g_arena))), gstr(name))) return;
     if (!U8(g_net_mode) && !U8(g_recording) && !U8(g_playing)) return;
     gptr data = stack_alloc(8);
     U8(data + 4) = 3;
@@ -759,8 +759,8 @@ void arena_update_hazards(gptr arena) {
 /* ---- drawing a frame of the fight ------------------------------------------------------------ */
 
 /* Show how long a frame takes in the border colour, for the developers. */
-static void debug_border(uint8_t r, uint8_t g, uint8_t b) {
-    if (!U16(0x8B8F6)) return;
+void debug_border(uint8_t r, uint8_t g, uint8_t b) {
+    if (!U16(g_debug_border)) return;
     ICOUNT(10);
     io_out8(0x3C8, 0);
     io_out8(0x3C9, r);
@@ -784,7 +784,7 @@ static void tint_by_place(gptr har, uint32_t first, uint32_t count) {
 void fight_frame_draw(void) {
     ICOUNT(45);
     debug_border(0x3F, 0, 0x3F);
-    uint8_t mode = U8(0x8E5D5);
+    uint8_t mode = U8(g_arena);
     if (mode == 3) U8(g_replay_flags) &= 0xFB;
     random_seed(U32(g_net_frame) - 1);
     call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
@@ -822,9 +822,9 @@ void arena_start(gptr har1, gptr har2) {
     ICOUNT(90);
     backdrop_replace(0x2F, 0x80198 /* "afover.cpp" */);
     gptr arena = U32(g_buttons);
-    uint32_t hazards = U8(0x84386) & 0xF;
-    if (U8(0x847E3) == 1) hazards = 1;
-    if (U8(0x847E3) == 2) hazards = 2;
+    uint32_t hazards = U8(g_arena_variation) & 0xF;
+    if (U8(g_hidden_opponent) == 1) hazards = 1;
+    if (U8(g_hidden_opponent) == 2) hazards = 2;
     U16(arena + 0x120) = (uint16_t)((U16(arena + 0x120) & 0xFF87) | hazards << 3);
     bool fight = har1 && har2;
     if (fight) {
@@ -837,7 +837,7 @@ void arena_start(gptr har1, gptr har2) {
         U8(har1 + 0x943) &= 0xBF;
         U16(g_color_shift) = 0;
         U8(har2 + 0x943) |= 0x40;                           /* the second player's */
-        backdrop_load(U32(0x81D8C + U8(0x8E5D5) * 4u) /* "arena0.bk".. */);
+        backdrop_load(U32(0x81D8C + U8(g_arena) * 4u) /* "arena0.bk".. */);
     }
     U8(g_skip_unsaved) = 1;
     U16(0x8E498) = 320;
@@ -884,13 +884,13 @@ static void round_lamps(int32_t x, int32_t step, int32_t won) {
 /* Show the rounds both players have won below their health bars. Tournaments have none. */
 void round_lamps_show(void) {
     ICOUNT(19);
-    if (U8(0x847E4) != 2) return;
+    if (U8(g_match_kind) != 2) return;
     ICOUNT(15);
     arena_objects_disable(U32(g_buttons), 0x1B, 0);
     U16(g_draw_flags) = 0;
     U8(0x8E4C6) = 0xFF;
-    round_lamps(0x70, 10, I16(0x847DE));
-    round_lamps(0xD0, -10, I16(0x847E0));
+    round_lamps(0x70, 10, I16(g_rounds_won1));
+    round_lamps(0xD0, -10, I16(g_rounds_won2));
 }
 
 /* Take the picture for the newspaper: draw the fight without its numbers and shrink the part with both

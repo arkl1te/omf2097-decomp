@@ -186,16 +186,16 @@ L_0332b0:
   EDX = M32(g_player2);                                         // 0332e6
   ESI = EAX;                                                    // 0332ec
   EAX = M32(g_player1);                                         // 0332ee
-  CALL(f_02fb00, 0x332f8);                                      // 0332f3
+  CALL(health_bars_draw_abi, 0x332f8);                          // 0332f3
   EDX = M32(g_player2);                                         // 0332f8
   EAX = M32(g_player1);                                         // 0332fe
-  CALL(f_02ff24, 0x33308);                                      // 033303
+  CALL(stun_bars_draw_abi, 0x33308);                            // 033303
   EAX = M32(g_cheat_stage);                                     // 033308
   EDX = M32(g_points);                                          // 03330d
   EAX = (int32_t)EAX >> 16;                                     // 033313
   if (EAX == EDX) goto L_033321;                                // 033318
   ICOUNT(1);
-  M8(0x8b8fa) = 1;                                              // 03331a
+  M8(g_bars_changed) = 1;                                       // 03331a
 L_033321:
   ICOUNT(5);
   EAX = M32(0x81ddc);                                           // 033321
@@ -203,10 +203,10 @@ L_033321:
   EAX = (int32_t)EAX >> 16;                                     // 03332c
   if (EAX == EBX) goto L_03333a;                                // 033331
   ICOUNT(1);
-  M8(0x8b8fb) = 1;                                              // 033333
+  M8(g_bars_changed + 1) = 1;                                   // 033333
 L_03333a:
   ICOUNT(3);
-  ECX = M32(0x8e61c);                                           // 03333a
+  ECX = M32(g_fight_portraits);                                 // 03333a
   if (ECX == 0) goto L_03336e;                                  // 033342
   ICOUNT(11);
   BL = 0x64;                                                    // 033344
@@ -434,7 +434,7 @@ L_03336e:
   EAX = 0x8359c;                                                // 03363a
   EDX = M32(g_points);                                          // 03363f
   CALL(number_format_abi, 0x3364a);                             // 033645
-  if (M8(0x8494b) != 0) goto L_0336bc;                          // 033651
+  if (M8(g_demo) != 0) goto L_0336bc;                           // 033651
   ICOUNT(21);
   PUSH32(0xff);                                                 // 033653
   ECX = 0x22;                                                   // 033658
@@ -565,7 +565,7 @@ L_03396c:
   PUSH32(EBX);                                                  // 03396c
   PUSH32(ECX);                                                  // 03396d
   PUSH32(EDX);                                                  // 03396e
-  if (M16(0x8b8f6) == 0) goto L_03398f;                         // 033977
+  if (M16(g_debug_border) == 0) goto L_03398f;                  // 033977
   ICOUNT(10);
   EDX = 0x3c8;                                                  // 033979
   AL = 0;                                                       // 03397e
@@ -580,7 +580,7 @@ L_03396c:
 L_03398f:
   ICOUNT(4);
   EAX = 0;                                                      // 03398f
-  AL = M8(0x8e5d5);                                             // 033991
+  AL = M8(g_arena);                                             // 033991
   if (EAX != 3) goto L_0339a2;                                  // 033999
   ICOUNT(1);
   M8(g_replay_flags) &= 0xfb;                                   // 03399b
@@ -598,7 +598,7 @@ L_0339a2:
   EDX = 0x1f;                                                   // 0339cc
   EAX = M32(g_player2);                                         // 0339d1
   CALL(f_013d44, 0x339db);                                      // 0339d6
-  if (M16(0x8b8f6) == 0) goto L_0339f7;                         // 0339e3
+  if (M16(g_debug_border) == 0) goto L_0339f7;                  // 0339e3
   ICOUNT(8);
   EDX = 0x3c8;                                                  // 0339e5
   AL = 0;                                                       // 0339ea
@@ -611,7 +611,7 @@ L_0339a2:
 L_0339f7:
   ICOUNT(4);
   EAX = 0;                                                      // 0339f7
-  AL = M8(0x8e5d5);                                             // 0339f9
+  AL = M8(g_arena);                                             // 0339f9
   if (EAX != 3) goto L_033a22;                                  // 033a01
   ICOUNT(2);
   if ((M8(g_video_options) & 1) == 0) goto L_033b9c;            // 033a0a
@@ -774,7 +774,7 @@ L_033b9c:
   CALL(random_seed_abi, 0x33bb8);                               // 033bb3
   EAX = M32(g_buttons);                                         // 033bb8
   CALL(arena_update_hazards_abi, 0x33bc2);                      // 033bbd
-  { uint16_t a = M16(0x8b8f6), b = 0; uint16_t r = (uint16_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 15) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 15) & 1;  }  // 033bc2
+  { uint16_t a = M16(g_debug_border), b = 0; uint16_t r = (uint16_t)(a - b); cpu.cf = (a < b); cpu.of = (((a ^ b) & (a ^ r)) >> 15) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 15) & 1;  }  // 033bc2
   if (cpu.zf) goto L_033be0;                                    // 033bca
   ICOUNT(9);
   EDX = 0x3c8;                                                  // 033bcc
@@ -893,12 +893,12 @@ L_067993:
   if (EAX != 2) goto L_067caf;                                  // 067a28
   ICOUNT(4);
   EDX = 0;                                                      // 067a2e
-  DL = M8(0x8e5d4);                                             // 067a30
+  DL = M8(g_cpu_level);                                         // 067a30
   if ((int32_t)EDX >= (int32_t)ECX) goto L_067b0e;              // 067a38
   ICOUNT(2);
   if (EAX != EAX) goto L_067b0e;                                // 067a40
   ICOUNT(2);
-  if (M8(0x8494b) != 0) goto L_067b0e;                          // 067a4d
+  if (M8(g_demo) != 0) goto L_067b0e;                           // 067a4d
   ICOUNT(4);
   EAX = M32(g_player1_input);                                   // 067a53
   EAX = (int32_t)EAX >> 16;                                     // 067a58
@@ -1174,7 +1174,7 @@ L_067dc7:
   EDX = M32(g_buttons);                                         // 067de0
   EAX = 0;                                                      // 067de6
   EBX = 0;                                                      // 067de8
-  AL = M8(0x8e5d5);                                             // 067dea
+  AL = M8(g_arena);                                             // 067dea
   M16(g_draw_flags) = BX;                                       // 067def
   EDX += 0x780;                                                 // 067df6
   EAX <<= 4;                                                    // 067dfc
@@ -1183,7 +1183,7 @@ L_067dc7:
   EDX = 0x3b;                                                   // 067e06
   CALL(sprite_draw_abi, 0x67e10);                               // 067e0b
   EAX = 0;                                                      // 067e10
-  AL = M8(0x8e5d5);                                             // 067e12
+  AL = M8(g_arena);                                             // 067e12
   EAX += 0x39;                                                  // 067e17
   PUSH32(0xff);                                                 // 067e1c
   EAX = (int16_t)AX;                                            // 067e21
@@ -1201,7 +1201,7 @@ L_067dc7:
   EAX += 4;                                                     // 067e3d
   EDX = (int16_t)AX;                                            // 067e42
   EAX = 0;                                                      // 067e45
-  AL = M8(0x8e5d5);                                             // 067e47
+  AL = M8(g_arena);                                             // 067e47
   EAX += 0x39;                                                  // 067e4c
   EBX = 0x99;                                                   // 067e51
   EAX = (int16_t)AX;                                            // 067e56
@@ -1213,7 +1213,7 @@ L_067dc7:
   PUSH32(0xa);                                                  // 067e67
   EAX = 0;                                                      // 067e69
   PUSH32(0x18);                                                 // 067e6b
-  AL = M8(0x8e5d5);                                             // 067e6d
+  AL = M8(g_arena);                                             // 067e6d
   PUSH32(0);                                                    // 067e72
   EBX = 0x96;                                                   // 067e74
   EAX += 0x43;                                                  // 067e79
@@ -1230,7 +1230,7 @@ L_067dc7:
   EDX = EAX;                                                    // 067e9e
   EAX = 0;                                                      // 067ea0
   PUSH32(0xa);                                                  // 067ea2
-  AL = M8(0x8e5d5);                                             // 067ea4
+  AL = M8(g_arena);                                             // 067ea4
   PUSH32(0x18);                                                 // 067ea9
   EAX += 0x43;                                                  // 067eab
   PUSH32(0);                                                    // 067eb0
@@ -1252,7 +1252,7 @@ L_067dc7:
   if (M8(g_melee_extra) != 0) goto L_067f1d;                    // 067ee8
   ICOUNT(4);
   EAX = 0;                                                      // 067eea
-  AL = M8(0x8e5d5);                                             // 067eec
+  AL = M8(g_arena);                                             // 067eec
   if (EAX == 2) goto L_067f1d;                                  // 067ef4
   ICOUNT(12);
   PUSH32(0);                                                    // 067ef6
@@ -5494,13 +5494,13 @@ L_0206e6:
   CALL(tag_number_abi, 0x20700);                                // 0206fb
   S8(ESP + 0x1c) = AL;                                          // 020700
   EAX = S32(ESP + 0x19);                                        // 020704
-  EDX = M32(0x8b8e8);                                           // 020708
+  EDX = M32(g_freeze);                                          // 020708
   EAX = (int32_t)EAX >> 24;                                     // 02070e
   if ((int32_t)EAX <= (int32_t)EDX) { IRQ_POLL_AT(0x20713u); goto L_01ef43; }  // 020713
   ICOUNT(4);
   EAX = S32(ESP + 0x19);                                        // 020719
   EAX = (int32_t)EAX >> 24;                                     // 02071d
-  M32(0x8b8e8) = EAX;                                           // 020720
+  M32(g_freeze) = EAX;                                          // 020720
   { IRQ_POLL_AT(0x20725u); goto L_01ef43; }                     // 020725
 L_02072a:
   ICOUNT(9);
@@ -6218,7 +6218,7 @@ L_020f0a:
   if ((DL & 0x10) == 0) goto L_020fe5;                          // 020f53
   ICOUNT(4);
   EAX = 0;                                                      // 020f59
-  AL = M8(0x8bb76);                                             // 020f5b
+  AL = M8(g_brightness);                                        // 020f5b
   if ((int32_t)EAX <= 60) goto L_020fe5;                        // 020f63
   ICOUNT(2);
   if (S8(ESP + 0x34) != 0) goto L_020fe5;                       // 020f6e

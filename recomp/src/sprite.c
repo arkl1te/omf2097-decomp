@@ -2,6 +2,8 @@
  *
  * Sprite data is a sequence of 16-bit tokens: the low two bits are the operation and the rest
  * a count. Operation 1 is followed by `count` raw pixel bytes. */
+#include <stdlib.h>
+
 #include "guest.h"
 
 gptr sprite_init(gptr s) {
@@ -155,7 +157,7 @@ uint32_t sprite_hit_test(gptr s, int32_t x, int32_t y) {
    (non-zero) or whose owner is `owner` (non-zero). */
 void arena_objects_disable(gptr arena, uint32_t kind_arg, uint32_t owner) {
     ICOUNT(3015);
-    int32_t kind = (int8_t)kind_arg;
+    int32_t kind = (uint8_t)kind_arg;
     for (int16_t i = 0; i < 200; i++) {
         gptr o = arena + (uint32_t)i * 0x44;
         uint32_t k = (uint32_t)((uint16_t)(U16(o + 0x642A) << 2) >> 8);
@@ -538,4 +540,185 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
 void sprite_draw_with2(gptr sprite, int32_t x, int32_t y, uint32_t forward, uint32_t reversed) {
     ICOUNT(6);
     sprite_draw_with(sprite, x, y, forward, reversed);
+}
+
+/* ---- making sprites, and drawing them smaller ------------------------------------------------ */
+
+enum { CODE_COLUMN = 0, CODE_PIXELS = 1, CODE_ROW = 2, CODE_END = 3 };
+
+/* Write a code at `size` bytes into the sprite's data, if there is any yet; returns the size after it. */
+static uint32_t put_code(gptr data, uint32_t size, uint32_t code, uint32_t n) {
+    ICOUNT(24);
+    if (data) U16(data + (uint16_t)size) = (uint16_t)(n << 2 | code);
+    return size + 2;
+}
+
+static uint32_t put_pixels(gptr data, uint32_t size, const uint8_t *pixels, uint32_t count) {
+    size = put_code(data, size, CODE_PIXELS, count);
+    ICOUNT(24);
+    if (data) memcpy(mem + data + (uint16_t)size, pixels, count);
+    return size + count;
+}
+
+static bool see_through(uint8_t color) { return color == 0 || color == 0xFF; }
+
+/* Turn a part of the frame buffer into sprite data (see draw_runs) in the block that `slot` points to;
+   colours 0 and 0xFF are left out. Returns its size; with no block that is all it does. As in the
+   original this takes one row and one column more than asked for. */
+uint32_t sprite_encode(gptr slot, int32_t x_arg, int32_t y_arg, int32_t width_arg, int32_t height_arg) {
+    ICOUNT(40);
+    int32_t x = (int16_t)x_arg, y = (int16_t)y_arg, width = (int16_t)width_arg, height = (int16_t)height_arg;
+    uint32_t size = 0;
+    uint8_t line[2 * SCREEN_PITCH] = {0};               /* nothing beyond the right edge */
+    if (width >= (int32_t)sizeof line) width = sizeof line - 1;
+    for (int32_t row = 0; row <= height; row++) {
+        memcpy(line, mem + U32(g_frame_buffer) + (uint32_t)((y + row) * SCREEN_PITCH + x), SCREEN_PITCH);
+        bool empty = true;
+        ICOUNT(34 + 11 * (width + 1));
+        for (int32_t column = 0; column <= width; column++) empty = empty && see_through(line[column]);
+        if (empty) continue;
+        ICOUNT(17 * (width + 1));
+        gptr data = U32(slot);
+        size = put_code(data, size, CODE_ROW, (uint32_t)row);
+        int32_t run = 0, skipped = 0, column;
+        for (column = 0; column <= width; column++) {
+            if (see_through(line[column])) {
+                skipped++;
+                if (run) size = put_pixels(data, size, line + column - run, (uint32_t)run);
+                run = 0;
+            } else {
+                run++;
+                if (skipped) size = put_code(data, size, CODE_COLUMN, (uint32_t)column);
+                skipped = 0;
+            }
+        }
+        if (run) size = put_pixels(data, size, line + column - run, (uint32_t)run);
+    }
+    return put_code(U32(slot), size, CODE_END, 1);
+}
+
+/* Make a sprite of what a part of the screen shows, cut down to its edges; `x` and `y` of the sprite are
+   where it was in that part. An empty part gives an empty sprite. */
+void sprite_grab(gptr sprite, int32_t x, int32_t y, int32_t width, int32_t height) {
+    ICOUNT(60);
+    int32_t left = 5000, right = 0, top = 5000, bottom = 0;
+    bool empty = true;
+    if (U32(sprite + SPRITE_DATA)) call_guest(w_free, U32(sprite + SPRITE_DATA), 0, 0, 0);
+    U32(sprite + SPRITE_DATA) = 0;
+    for (int16_t column = 0; column < width; column++) {
+        ICOUNT(7);
+        for (int16_t row = 0; row < height; row++) {
+            ICOUNT(18);
+            if (!screen_get_pixel(g_screen, (uint32_t)(x + column), (uint32_t)(y + row))) continue;
+            ICOUNT(18);
+            if (screen_get_pixel(g_screen, (uint32_t)(x + column), (uint32_t)(y + row)) == 0xFF) continue;
+            empty = false;
+            if (column > right) right = column;
+            if (column < left) left = column;
+            if (row > bottom) bottom = row;
+            if (row < top) top = row;
+        }
+    }
+    U16(sprite + SPRITE_WIDTH) = (uint16_t)(right - left + 1);
+    U16(sprite + SPRITE_HEIGHT) = (uint16_t)(bottom - top + 1);
+    if (empty) return;
+    ICOUNT(42);
+    int32_t shown_width = I16(sprite + SPRITE_WIDTH), shown_height = I16(sprite + SPRITE_HEIGHT);
+    U16(sprite + SPRITE_SIZE) = (uint16_t)sprite_encode(sprite, x + left, y + top, shown_width, shown_height);
+    U32(sprite + SPRITE_DATA) = mem_alloc(U16(sprite + SPRITE_SIZE));
+    if (!U32(sprite + SPRITE_DATA)) {
+        call_guest(fatal_error, 0x80F0C /* "RAN OUT OF MEMORY!!!!!!!!!!!!" */, 0x1A6, 0x80F00 /* "objover.cpp" */, 0);
+        return;
+    }
+    sprite_encode(sprite, x + left, y + top, shown_width, shown_height);
+    U16(sprite + SPRITE_X) = (uint16_t)left;
+    U16(sprite + SPRITE_Y) = (uint16_t)top;
+}
+
+/* The pixels of a sprite that fall on the same column of the smaller one, added up. */
+#define REDUCED_WIDTH 200
+struct color_sum { int16_t r, g, b, count; };
+
+/* The nearest palette colour, of those for the arena and the pilots' photos. */
+static uint32_t photo_color(int32_t r, int32_t g, int32_t b) {
+    enum { FIRST = 0xA0, LAST = 0xF5 };
+    ICOUNT(43 * (LAST - FIRST + 1));
+    uint32_t best = 0;
+    int32_t distance = 1000;
+    for (uint32_t color = FIRST; color <= LAST; color++) {
+        gptr p = g_robot_palette + 3 * color;
+        int32_t d = abs(U8(p) - r) + abs(U8(p + 1) - g) + abs(U8(p + 2) - b);
+        if (d < distance) distance = d, best = color;
+    }
+    return best;
+}
+
+/* Draw a sprite reduced to a percentage of its size, with the colours of the pixels that become one mixed.
+   As in the original each row is drawn where the next one begins, and the last one isn't drawn. */
+void sprite_draw_reduced(gptr sprite, int32_t x, int32_t y, uint32_t percent_x, uint32_t percent_y) {
+    struct drawing d = drawing_begin(sprite, x, y);
+    struct color_sum sums[REDUCED_WIDTH] = {0};
+    ICOUNT(90 + 4 * 120);
+    place_x(&d);
+    if (d.flags & FLIP) {
+        d.y -= I16(sprite + SPRITE_Y);
+        text_box_y(d.y - I16(sprite + SPRITE_HEIGHT), d.y + 1);
+    } else {
+        d.y += I16(sprite + SPRITE_Y);
+        text_box_y(d.y, d.y + I16(sprite + SPRITE_HEIGHT) + 1);
+    }
+    gptr data = U32(sprite + SPRITE_DATA);
+    if (!data) return;
+    int32_t row = 0, column = 0, reduced_row = 0, summed_row = -100;
+    int16_t first = SCREEN_PITCH, last = 0;             /* of the reduced columns */
+    for (uint16_t at = 0; at < U16(sprite + SPRITE_SIZE);) {
+        uint32_t code = U16(data + at), n = code >> 2;
+        at += 2;
+        ICOUNT(24);
+        if ((code & 3) == CODE_COLUMN) {
+            column = (int32_t)n;
+        } else if ((code & 3) == CODE_PIXELS) {
+            gptr pixels = data + at;
+            at += (uint16_t)n;
+            if (row < d.clip_y0 || row >= d.clip_y1) continue;
+            ICOUNT(35);
+            int32_t from = (int16_t)(d.x + column), to = (int16_t)(d.x + column + (int32_t)n);
+            if (from < d.clip_x0) from = d.clip_x0;     /* it still starts with the first pixel, as in the original */
+            if (to > d.clip_x1) to = d.clip_x1;
+            for (int32_t i = from; i < to; i++) {
+                ICOUNT(58);
+                gptr color = g_robot_palette + 3u * U8(pixels + (uint32_t)(i - from));
+                int16_t reduced = (int16_t)((uint32_t)(i - d.x) * percent_x / 100);
+                if (reduced >= 0 && reduced < REDUCED_WIDTH) {
+                    struct color_sum *s = &sums[reduced];
+                    s->r = (int16_t)(s->r + U8(color));
+                    s->g = (int16_t)(s->g + U8(color + 1));
+                    s->b = (int16_t)(s->b + U8(color + 2));
+                    s->count++;
+                }
+                if (reduced > last) last = reduced;
+                if (reduced < first) first = reduced;
+            }
+        } else if ((code & 3) == CODE_ROW) {
+            ICOUNT(40);
+            row = (int16_t)(d.flags & FLIP ? d.y - (int32_t)n : d.y + (int32_t)n);
+            reduced_row = (int16_t)((uint32_t)row * percent_y / 100);
+            column = 0;
+            if (summed_row == -100) summed_row = reduced_row;
+            if (reduced_row == summed_row && reduced_row) continue;
+            for (int32_t i = first; i <= last && reduced_row >= d.clip_y0 && reduced_row < d.clip_y1; i++) {
+                ICOUNT(9);
+                if (i < 0 || i >= REDUCED_WIDTH || !sums[i].count) continue;
+                ICOUNT(45);
+                struct color_sum s = sums[i];
+                uint32_t color = photo_color(s.r / s.count, s.g / s.count, s.b / s.count);
+                U8(U32(g_frame_buffer) + (uint32_t)(reduced_row * SCREEN_PITCH + (d.flags & MIRROR ? d.x - i : d.x + i))) = (uint8_t)color;
+            }
+            ICOUNT(22 + 4 * 120);
+            memset(sums, 0, sizeof sums);
+            summed_row = reduced_row;
+            last = 0;
+            first = SCREEN_PITCH;
+        }
+    }
 }

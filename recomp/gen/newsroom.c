@@ -1623,7 +1623,7 @@ L_059c4e:
   CALL(anim_table_new_frame_abi, 0x59c5d);                      // 059c58
   EAX = M32(g_controls);                                        // 059c5d
   CALL(menu_input_read_abi, 0x59c67);                           // 059c62
-  BH = M8(0x8494b);                                             // 059c67
+  BH = M8(g_demo);                                              // 059c67
   EDX = EAX;                                                    // 059c6d
   { uint8_t a = BH, b = BH; uint8_t r = (uint8_t)(a & b); cpu.zf = (r == 0);  }  // 059c6f
   if (cpu.zf) goto L_059ca1;                                    // 059c71
@@ -1664,10 +1664,10 @@ L_059cc2:
   EAX = (int16_t)DX;                                            // 059cc2
   if (EAX != 0xe0) goto L_059ced;                               // 059cca
   ICOUNT(2);
-  if (M8(0x8494b) == 0) goto L_059e81;                          // 059cd3
+  if (M8(g_demo) == 0) goto L_059e81;                           // 059cd3
   ICOUNT(4);
   CL = 0;                                                       // 059cd9
-  M8(0x8494b) = CL;                                             // 059cdb
+  M8(g_demo) = CL;                                              // 059cdb
   M8(g_fight_left) = 1;                                         // 059ce1
   goto L_059e81;                                                // 059ce8
 L_059ced:

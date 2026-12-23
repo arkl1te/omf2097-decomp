@@ -3,10 +3,10 @@
 #include "guest.h"
 
 /* The menus of these screens share one place. */
-#define MENU_X I16(0x81DD2)
-#define MENU_Y I16(0x81DD4)
-#define MENU_WIDTH I16(0x81DD6)
-#define MENU_HEIGHT I16(0x81DD8)
+#define MENU_X I16(g_menu_x)
+#define MENU_Y I16(g_menu_y)
+#define MENU_WIDTH I16(g_menu_width)
+#define MENU_HEIGHT I16(g_menu_height)
 #define DRAW_BACKGROUND 0x1E5F8             /* menu_background_draw, as a callback */
 
 #define CTL_JOY_A_FOUND 0x458               /* byte of g_controls: a joystick is connected */
@@ -416,7 +416,7 @@ void gameplay_menu(void) {
     ICOUNT(29);
     help_for_menu(choice, 0x115);
     screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
-    if (U8(0x8E5D4) > U8(g_cheat_stage)) U8(g_cheat_stage) = U8(0x8E5D4);
+    if (U8(g_cpu_level) > U8(g_cheat_stage)) U8(g_cheat_stage) = U8(g_cpu_level);
     int32_t key;
     do {
         ICOUNT(80);
@@ -426,7 +426,7 @@ void gameplay_menu(void) {
         entry_message(DEF_THROWS, 0x105, MSG_OFF + (int32_t)option_get(g_options_hi, 3, 1));
         entry_number(THROW_RANGE, 0x106, I16(0x8E5D6));
         entry_number(JUMP_HEIGHT, 0x107, I16(0x8E5DE));
-        entry_number(HIT_PAUSE, 0x108, I16(0x8E5D8));
+        entry_number(HIT_PAUSE, 0x108, I16(g_hit_pause));
         entry_number(VITALITY, 0x109, I16(0x8E5DC));
         entry_message(KNOCK_DOWN, 0x10A, 0x111 + (int32_t)option_get(g_options_hi, 0, 2));
         entry_number(BLOCK_DAMAGE, 0x10B, I16(0x8E5DA));
@@ -448,7 +448,7 @@ void gameplay_menu(void) {
             case DEF_THROWS: option_flip(g_options_hi, 3); break;
             case THROW_RANGE: changed = setting_step(0x8E5D6, key, 0, 300, 20); break;
             case JUMP_HEIGHT: changed = setting_step(0x8E5DE, key, 80, 130, 5); break;
-            case HIT_PAUSE: changed = setting_step(0x8E5D8, key, 0, 10, 1); break;
+            case HIT_PAUSE: changed = setting_step(g_hit_pause, key, 0, 10, 1); break;
             case VITALITY: changed = setting_step(0x8E5DC, key, 80, 400, 20); break;
             case KNOCK_DOWN:
                 option_set(g_options_hi, 0, 2, option_get(g_options_hi, 0, 2) + 1);
@@ -505,7 +505,7 @@ void fight_menu(uint32_t background) {
         load_menu_strings(0x135, 8);
         settings_apply();
         entry_message(SPEED, 0x138, MSG_LEVELS + U16(g_game_speed));
-        bool versus = U8(0x847E4) == 2;                  /* no tournament: quit, else forfeit */
+        bool versus = U8(g_match_kind) == 2;                  /* no tournament: quit, else forfeit */
         gstrcpy(MENU_TEXT(versus ? FORFEIT : QUIT), versus ? 0x80F86 : 0x80F88 /* " " */);
         entry_effects_volume(EFFECTS, 0x136);
         entry_music_volume(MUSIC, 0x137);

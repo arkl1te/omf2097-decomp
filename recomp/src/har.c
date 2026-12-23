@@ -35,12 +35,12 @@ void har_init_move_values(gptr har) {
         if (len > 2) category = 11;
         int32_t bonus = 0;
         switch (category) {
-        case 2: bonus = I16(pilot + 0xCA) * 9 + 10; break;
-        case 11: bonus = I16(pilot + 0xCC) * 3; break;
-        case 7: bonus = I16(pilot + 0xCE) * 3 + 10; break;
-        case 4: bonus = I16(pilot + 0xD0) * 3; break;
-        case 6: bonus = I16(pilot + 0xD2) * 3; break;
-        case 5: bonus = I16(pilot + 0xD4) * 3; break;
+        case 2: bonus = I16(pilot + PILOT_LIKES) * 9 + 10; break;
+        case 11: bonus = I16(pilot + PILOT_LIKES + 2) * 3; break;
+        case 7: bonus = I16(pilot + PILOT_LIKES + 4) * 3 + 10; break;
+        case 4: bonus = I16(pilot + PILOT_LIKES + 6) * 3; break;
+        case 6: bonus = I16(pilot + PILOT_LIKES + 8) * 3; break;
+        case 5: bonus = I16(pilot + PILOT_LIKES + 10) * 3; break;
         }
         I32(m + MOVE_VALUE) += bonus;
         U8(m + 0x214) = 100;
@@ -284,7 +284,7 @@ void har_prepare_moves(gptr har) {
             if (U32(extra + 4 * level)) anim_set_script(m, U32(extra + 4 * level));
         }
         if (U8(g_match_kind) == 1 && mode_script) anim_set_script(m, U32(extra + 4 * hyper));
-        int32_t enhancements = U8(pilot + 0xA6 + (uint32_t)I8(pilot + PILOT_MODEL));
+        int32_t enhancements = U8(pilot + PILOT_ENHANCED + (uint32_t)I8(pilot + PILOT_MODEL));
         if (enhancements && enhanced)
             for (int32_t k = 0; k <= enhancements; k++) {
                 ICOUNT(35);
@@ -322,8 +322,8 @@ void har_prepare_moves(gptr har) {
 /* ---- what a robot can do, and what its player makes it do ------------------------------------- */
 
 /* Work out the state of a robot at the start of a tick: where it is and what it may do. Moves can
-   require bits of HAR_SITUATION: 0 = at a wall, 2 always, 3..: the arena, 12 always, 13 = the arena's
-   lights are out (0x847B4), 14 = the opponent is destroyed. */
+   require bits of HAR_SITUATION: 0 = at a wall, 2 always, 3..: the arena, 12 always, 13 = Fire or Ice can
+   be called (g_hidden_possible), 14 = the opponent is destroyed. */
 void har_update_state(gptr har) {
     enum { WALL_LEFT_X = 21, WALL_RIGHT_X = 298, GROUND_Y = 190 };
     ICOUNT(260);
@@ -340,10 +340,10 @@ void har_update_state(gptr har) {
     if (I32(har + HAR_STUN) < 0 && (U8(opponent + HAR_FLAGS) & HAR_THROWING)) I32(har + HAR_STUN) = 0;
     if ((uint16_t)arena_find_near_object(U32(g_buttons), har_side(har) ^ 1)) U8(har + HAR_FLAGS3) |= 8;
     if (U8(opponent + HAR_FLAGS) & HAR_THROWING) U8(har + HAR_FACING) &= 0x83;
-    if (U8(0x847B4)) U8(har + HAR_SITUATION + 1) |= 0x20;
+    if (U8(g_hidden_possible)) U8(har + HAR_SITUATION + 1) |= 0x20;
     if (U8(other_pilot + PILOT_FLAGS) & 4) U8(har + HAR_SITUATION + 1) |= 0x40;
     if (I32(har + HAR_X) < WALL_LEFT_X << 8 || I32(har + HAR_X) > WALL_RIGHT_X << 8) U8(har + HAR_SITUATION) |= 1;
-    U16(har + HAR_SITUATION) |= (uint16_t)(8u << (U8(0x8E5D5) & 31));
+    U16(har + HAR_SITUATION) |= (uint16_t)(8u << (U8(g_arena) & 31));
     if (U8(har + HAR_FACING) & 0x7C) *flags = (*flags & 0xF0) | 4;
     if (state == STATE_GET_UP) {
         U32(har + HAR_REELING) = 2;
@@ -424,7 +424,7 @@ uint32_t har_can_start(gptr har, int32_t move_arg) {
         /* The last opponent of a one-player game (model 10) can't be scrapped. */
         if (!second && U8(U32(g_player2) + HAR_INPUT) == 5 && I8(U32(g_pilot2) + PILOT_MODEL) == 10 && U8(g_match_kind) != 1) return 0;
         if (I32(g_fight_over) < 21) return 0;
-        if (U8(g_match_kind) == 2 && I16(second ? 0x847E0 : 0x847DE) <= (U16(g_options2) >> 1 & 3)) return 0;    /* not the last round */
+        if (U8(g_match_kind) == 2 && I16(second ? g_rounds_won2 : g_rounds_won1) <= (U16(g_options2) >> 1 & 3)) return 0;    /* not the last round */
         if (state == STATE_STAND || state == STATE_CROUCH) return 0;
         if ((other_flags & 2) && (move_category(har_move(har)) != CAT_SCRAP || U8(har + HAR_FOLLOW_UP) != move)) return 0;
         if (other_flags & 4) return 0;
@@ -583,17 +583,17 @@ void har_recover_moves(gptr har) {
         if (!(U8(m + MOVE_FLAGS) & 0x40)) continue;
         ICOUNT(24);
         switch (move_category(m)) {
-        case CAT_THROW: target = I16(pilot + 0xCA); break;
-        case CAT_SPECIAL: target = I16(pilot + 0xCC); break;
-        case CAT_JUMPING: target = I16(pilot + 0xCE); break;
-        case CAT_LOW: target = I16(pilot + 0xD0); break;
-        case CAT_HIGH: target = I16(pilot + 0xD2); break;
-        case CAT_MIDDLE: target = I16(pilot + 0xD4); break;
+        case CAT_THROW: target = I16(pilot + PILOT_LIKES); break;
+        case CAT_SPECIAL: target = I16(pilot + PILOT_LIKES + 2); break;
+        case CAT_JUMPING: target = I16(pilot + PILOT_LIKES + 4); break;
+        case CAT_LOW: target = I16(pilot + PILOT_LIKES + 6); break;
+        case CAT_HIGH: target = I16(pilot + PILOT_LIKES + 8); break;
+        case CAT_MIDDLE: target = I16(pilot + PILOT_LIKES + 10); break;
         }
         I32(m + MOVE_VALUE) += target < I32(m + MOVE_VALUE) ? -1 : 1;
     }
-    step_towards(har + HAR_AI_FORWARD, I16(pilot + 0xD8));
-    step_towards(har + HAR_AI_BACK, I16(pilot + 0xDA));
-    step_towards(har + HAR_AI_JUMPS, I16(pilot + 0xD6));
+    step_towards(har + HAR_AI_FORWARD, I16(pilot + PILOT_LIKES_FORWARD));
+    step_towards(har + HAR_AI_BACK, I16(pilot + PILOT_LIKES_BACK));
+    step_towards(har + HAR_AI_JUMPS, I16(pilot + PILOT_LIKES_JUMPS));
     I32(har + HAR_AI_RECOVER)--;
 }

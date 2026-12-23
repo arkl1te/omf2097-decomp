@@ -46,7 +46,11 @@
  *   cA..B   a BIOS clock that starts in [A, B] and moves on by one each time it is read, for
  *           functions that wait (set g_timer_installed to 0 so that the game reads it)
  *   kA..B   the scan code at the keyboard port
- *   KN      someone types: about every Nth look at the BIOS keyboard finds a key
+ *   RN      first record the start of a fight in LAST.REC, for functions that record or play one (in the Fire
+ *           Pit against hidden opponent N, unless that is 0); nobody does anything in it
+ *   AADDR=N..V   every Nth time that clock is read, set the byte at ADDR to V, for what a script, a key
+ *           or an interrupt changes in the middle of a call
+ *   KN      someone types: about every Nth look at the BIOS keyboard finds a key (KN..0: F9 and F10 too)
  *   XADDR=N don't compare the N bytes at ADDR, for what the original computes from variables it never
  *           set
  * OMF_SELFTEST_N sets the number of runs (default 500), OMF_SELFTEST_SEED the random seed.
@@ -87,7 +91,7 @@ static uint32_t rnd(void) {
 /* ---- what a call does outside guest memory ------------------------------------------------- */
 
 int selftest_active;
-#define MAX_NOTES 4096
+#define MAX_NOTES 200000
 struct note { const char *what; uint32_t a, b; uint64_t hash; };
 static struct notes { unsigned n; uint64_t hash; struct note first[MAX_NOTES]; } notes[2];
 static struct notes *noting = &notes[0];
@@ -112,7 +116,10 @@ void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, u
 
 static uint32_t malloc_fails, open_fails, joysticks;
 static uint8_t axes_moving, axes_stuck;
-static uint32_t key_every;
+static uint32_t key_every, key_choices;
+#define MAX_CHANGES 20
+static struct { uint32_t every, addr, value; } changes[MAX_CHANGES];        /* the A fields */
+static uint32_t change_count, clock_reads;
 static uint16_t key_waiting;
 
 static uint32_t answer(void) { return answers = answers * 1664525 + 1013904223, answers >> 8; }
@@ -158,9 +165,9 @@ uint8_t selftest_joystick(int start) {
    one, -1 when the test doesn't type. */
 int selftest_key(int take, uint16_t *key) {
     static const uint16_t keys[] = {0x1C0D, 0x1C0D, 0x011B, 0x4800, 0x5000, 0x4B00, 0x4D00, 0x3B00, 0x4900, 0x5100, 0x3920,
-                                    0x1579, 0x314E, 0x1E61, 0x0E08, 0x5300};
+                                    0x1579, 0x314E, 0x1E61, 0x0E08, 0x5300, /* KN..0: */ 0x4300, 0x4400};
     if (!key_every) return -1;
-    if (!key_waiting && (take || answer() % key_every == 0)) key_waiting = keys[answer() % (sizeof keys / sizeof *keys)];
+    if (!key_waiting && (take || answer() % key_every == 0)) key_waiting = keys[answer() % key_choices];
     *key = key_waiting;
     if (take) key_waiting = 0;
     return *key != 0;
@@ -169,11 +176,17 @@ int selftest_key(int take, uint16_t *key) {
 int selftest_clock(uint32_t *ticks) {
     if (!clock_on) return 0;
     *ticks = clock_now;
+    clock_reads++;
+    for (uint32_t i = 0; i < change_count; i++)
+        if (clock_reads % changes[i].every == 0) mem[changes[i].addr] = (uint8_t)changes[i].value;
     if (++clock_now >= 0x1800B0) clock_now = 0;          /* midnight */
     return 1;
 }
 
+static char first_error[200];
+
 void selftest_fatal(void) {
+    if (!first_error[0] && EAX) snprintf(first_error, sizeof first_error, "%.150s (line %u)", (char *)mem + EAX, EDX);
     selftest_note("fatal error", EDX, 0, mem + EAX, EAX ? (uint32_t)strlen((char *)mem + EAX) : 0);
     selftest_note("  in file", 0, 0, mem + EBX, EBX ? (uint32_t)strlen((char *)mem + EBX) : 0);
     longjmp(fatal_jump, 1);
@@ -217,6 +230,26 @@ static uint32_t open_file(void) {
     return handle;
 }
 
+static void make_recording(uint8_t hidden) {
+    enum { CREATE = 0x2b484, HIDDEN_OPPONENT = 0x847e3, ARENA = 0x8e5d5, FIRE_PIT = 3 };
+    static const char name[] = "LAST.REC";
+    static const uint8_t never[64] = {0xFF, 0xFF, 0xFF, 0xFF};      /* the time of a message, then its type and data */
+    guest_fn_t create = NULL;
+    for (unsigned i = 0; i < replaced_fn_count; i++)
+        if (replaced_fns[i].addr == CREATE) create = replaced_fns[i].original;
+    uint32_t recorder = heap_alloc(8), guest_name = heap_alloc(sizeof name);
+    memcpy(mem + guest_name, name, sizeof name);
+    uint8_t opponent = mem[HIDDEN_OPPONENT], arena = mem[ARENA];
+    mem[HIDDEN_OPPONENT] = hidden;
+    if (hidden) mem[ARENA] = FIRE_PIT;
+    call_guest(create, recorder, guest_name, 0, 0);
+    mem[HIDDEN_OPPONENT] = opponent;
+    mem[ARENA] = arena;
+    int handle = (int)RD32(recorder + 4);
+    if (write(dos_host_file(handle), never, sizeof never) != sizeof never) fatal("self-test recording");
+    call_guest(w_close, (uint32_t)handle, 0, 0, 0);
+}
+
 static int parse_spec(const char *spec, struct arg *args) {
     int n = 0;
     uint32_t owner = 0;
@@ -224,7 +257,7 @@ static int parse_spec(const char *spec, struct arg *args) {
         struct arg *g = &args[n++];
         char *end;
         g->kind = *spec++;
-        if (strchr("bdghHr@owaeTXPM", g->kind)) {
+        if (strchr("bdghHr@owaeTXPMA", g->kind)) {
             g->addr = (uint32_t)strtoul(spec, &end, 0);
             spec = *end == '=' ? end + 1 : end;
         }
@@ -250,6 +283,7 @@ static int parse_spec(const char *spec, struct arg *args) {
         if (g->kind == 'M') owner = LAST_MOVE;
         if (g->kind == 'a') g->buf = heap_alloc(g->a * SCRIPT_LETTER_MAX + 16);
         g->owner = owner;
+        if (*end && *end != ',') fatal("self-test: can't read field %d of the spec, before \"%.20s\" (addresses and offsets in hex need 0x)", n, end);
         spec = *end == ',' ? end + 1 : end;
     }
     if (*spec) fatal("self-test: more than %d fields", MAX_ARGS);
@@ -385,6 +419,7 @@ static int call_fn(guest_fn_t fn, int side, int interrupt) {
     noting->n = 0;
     noting->hash = 1469598103934665603ull;
     clock_now = clock_start;
+    clock_reads = 0;
     answers = answers_start;
     key_waiting = 0;
     axes_moving = axes_stuck = 0;
@@ -472,7 +507,14 @@ void selftest_run(void) {
         if (args[i].kind == 'y') malloc_fails = args[i].a;
         if (args[i].kind == 'l') open_fails = args[i].a;
         if (args[i].kind == 'j') joysticks = 1;
-        if (args[i].kind == 'K') key_every = args[i].a;
+        if (args[i].kind == 'K') key_every = args[i].a, key_choices = args[i].b == args[i].a ? 16 : 18;
+        if (args[i].kind == 'R') make_recording((uint8_t)args[i].a);
+        if (args[i].kind == 'A') {
+            if (change_count == MAX_CHANGES || !args[i].a) fatal("self-test: bad A field");
+            changes[change_count].every = args[i].a;
+            changes[change_count].addr = args[i].addr;
+            changes[change_count++].value = args[i].b;
+        }
         if (args[i].kind == 'v') {
             uint32_t block = call_guest(w_malloc, args[i].a, 0, 0, 0);
             if (block) call_guest(w_free, block, 0, 0, 0);
@@ -506,7 +548,7 @@ void selftest_run(void) {
             uint32_t x = make_arg(&args[i]), owner = args[i].owner == LAST_MOVE ? move : args[i].owner;
             if (args[i].kind == 'M') move = x;
             if (args[i].kind == 'b') mem[args[i].addr] = (uint8_t)x;
-            else if (strchr("rnuvyljTKXP", args[i].kind)) continue;
+            else if (strchr("rnuvyljTKXPAR", args[i].kind)) continue;
             else if (args[i].kind == 'c') clock_on = 1, clock_start = x;
             else if (args[i].kind == 'k') keys = 1, key = (uint8_t)x;
             else if (args[i].kind == 'e')
@@ -622,7 +664,7 @@ void selftest_run(void) {
         }
     }
     lines_dump();
-    if (errors) printf("  %d runs ended in a fatal error of the game\n", errors);
+    if (errors) printf("  %d runs ended in a fatal error of the game, the first: %s\n", errors, first_error);
     printf("selftest %06x %s: %s\n", addr, f->name, failures ? "MISMATCH" : "MATCH");
     printf("  cost: original %llu, hand-written %llu (%.2fx)\n", (unsigned long long)cost_orig, (unsigned long long)cost_new,
            cost_orig ? (double)cost_new / cost_orig : 0.0);

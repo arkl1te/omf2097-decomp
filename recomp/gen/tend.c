@@ -299,7 +299,7 @@ L_065ae2:
   EAX = M32(g_buttons);                                         // 065afd
   BL = 0x3f;                                                    // 065b02
   CALL(screen_load, 0x65b09);                                   // 065b04
-  M8(0x8bb76) = BL;                                             // 065b09
+  M8(g_brightness) = BL;                                        // 065b09
   if (M8(g_melee_extra) != 0) goto L_065b1d;                    // 065b16
   ICOUNT(1);
   CALL(sounds_unload_abi, 0x65b1d);                             // 065b18

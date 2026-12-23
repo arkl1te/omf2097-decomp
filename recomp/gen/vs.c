@@ -593,7 +593,7 @@ L_066850:
   EAX = M32(g_player1);                                         // 066856
   CALL(menu_read_players_abi, 0x66860);                         // 06685b
   EBX = EAX;                                                    // 066860
-  if (M8(0x8494b) == 0) goto L_06688c;                          // 066869
+  if (M8(g_demo) == 0) goto L_06688c;                           // 066869
   ICOUNT(4);
   EDX = ECX + 0x1f4;                                            // 06686b
   CALL(get_ticks_abi, 0x66876);                                 // 066871
@@ -662,16 +662,16 @@ L_06690e:
 L_066938:
   ICOUNT(4);
   EAX = 0;                                                      // 066938
-  AL = M8(0x8e5d5);                                             // 06693a
+  AL = M8(g_arena);                                             // 06693a
   if (EAX != 0) goto L_06694c;                                  // 066941
   ICOUNT(2);
-  M8(0x8e5d5) = 4;                                              // 066943
+  M8(g_arena) = 4;                                              // 066943
   goto L_066956;                                                // 06694a
 L_06694c:
   ICOUNT(3);
   AH = AL;                                                      // 06694c
   AH--;                                                         // 06694e
-  M8(0x8e5d5) = AH;                                             // 066950
+  M8(g_arena) = AH;                                             // 066950
 L_066956:
   ICOUNT(1);
   S32(ESP + 0x1f4) = ESI;                                       // 066956
@@ -730,17 +730,17 @@ L_0669df:
 L_066a09:
   ICOUNT(4);
   EAX = 0;                                                      // 066a09
-  AL = M8(0x8e5d5);                                             // 066a0b
+  AL = M8(g_arena);                                             // 066a0b
   if (EAX != 4) goto L_066a1e;                                  // 066a13
   ICOUNT(3);
   AL = 0;                                                       // 066a15
-  M8(0x8e5d5) = AL;                                             // 066a17
+  M8(g_arena) = AL;                                             // 066a17
   goto L_066a28;                                                // 066a1c
 L_066a1e:
   ICOUNT(3);
   DH = AL;                                                      // 066a1e
   DH++;                                                         // 066a20
-  M8(0x8e5d5) = DH;                                             // 066a22
+  M8(g_arena) = DH;                                             // 066a22
 L_066a28:
   ICOUNT(1);
   S32(ESP + 0x1f4) = EDI;                                       // 066a28
@@ -779,7 +779,7 @@ L_066aa7:
   EDX = 1;                                                      // 066ab1
   AH = 2;                                                       // 066ab6
   S32(ESP + 0x1ec) = EDX;                                       // 066ab8
-  DL = M8(0x8494b);                                             // 066abf
+  DL = M8(g_demo);                                              // 066abf
   M8(g_fight_left) = AH;                                        // 066ac5
   if (DL == 0) goto L_066ad6;                                   // 066acd
   ICOUNT(1);
@@ -805,10 +805,10 @@ L_066b04:
   if (M8(g_melee_extra) != 0) goto L_066b2b;                    // 066b16
   ICOUNT(4);
   EAX = 0;                                                      // 066b18
-  AL = M8(0x8e5d5);                                             // 066b1a
+  AL = M8(g_arena);                                             // 066b1a
   if (EAX == 2) goto L_066b2b;                                  // 066b22
   ICOUNT(1);
-  M8(0x8e5d5) = 2;                                              // 066b24
+  M8(g_arena) = 2;                                              // 066b24
 L_066b2b:
   ICOUNT(2);
   if (S16(ESP + 0x1ec) == 0) { IRQ_POLL_AT(0x66b34u); goto L_066818; }  // 066b34
@@ -816,14 +816,14 @@ L_066b3a:
   ICOUNT(5);
   EAX = 0;                                                      // 066b3a
   EDI = S32(ESP + 0x1dc);                                       // 066b3c
-  AL = M8(0x8e5d4);                                             // 066b43
+  AL = M8(g_cpu_level);                                         // 066b43
   if ((int32_t)EAX >= (int32_t)EDI) goto L_0677e4;              // 066b4a
   ICOUNT(4);
   EAX = 0;                                                      // 066b50
   AL = M8(g_match_kind);                                        // 066b52
   if (EAX != 2) goto L_0677e4;                                  // 066b5a
   ICOUNT(2);
-  if (M8(0x8494b) != 0) goto L_0677e4;                          // 066b67
+  if (M8(g_demo) != 0) goto L_0677e4;                           // 066b67
   ICOUNT(4);
   EAX = M32(g_player1_input);                                   // 066b6d
   EAX = (int32_t)EAX >> 16;                                     // 066b72
@@ -858,7 +858,7 @@ L_066b3a:
   EAX = g_message_buffer;                                       // 066be7
   M32(g_menu_background) = EBP;                                 // 066bec
   CALL(text_box_show_abi, 0x66bf7);                             // 066bf2
-  if (M8(0x8494b) != 0) goto L_0677d8;                          // 066bfe
+  if (M8(g_demo) != 0) goto L_0677d8;                           // 066bfe
   ICOUNT(686);
   EDX = M32(g_pilot1);                                          // 066c04
   EAX = M32(EDX);                                               // 066c0a
@@ -1556,7 +1556,7 @@ L_0677e4:
   EAX = (int32_t)EAX >> 16;                                     // 0677e9
   if (EAX != 5) goto L_06785c;                                  // 0677ef
   ICOUNT(2);
-  if (M8(0x8494b) != 0) goto L_06785c;                          // 0677fc
+  if (M8(g_demo) != 0) goto L_06785c;                           // 0677fc
   ICOUNT(4);
   EAX = 0;                                                      // 0677fe
   AL = M8(g_match_kind);                                        // 067800
@@ -1642,7 +1642,7 @@ L_06785c:
 L_067950:
   ICOUNT(2);
   CL = 0;                                                       // 067950
-  M8(0x8494b) = CL;                                             // 067952
+  M8(g_demo) = CL;                                              // 067952
 L_067958:
   ICOUNT(10);
   DH = 0;                                                       // 067958

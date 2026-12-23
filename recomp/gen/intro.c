@@ -1099,7 +1099,7 @@ L_037f6d:
   CALL(screen_load, 0x37fac);                                   // 037fa7
   DL = 0x3f;                                                    // 037fac
   EAX = M32(g_anim_table);                                      // 037fae
-  M8(0x8bb76) = DL;                                             // 037fb3
+  M8(g_brightness) = DL;                                        // 037fb3
   EAX += 0xc;                                                   // 037fb9
   EDX = 0;                                                      // 037fbc
   CALL(w_memset, 0x37fc3);                                      // 037fbe

@@ -529,6 +529,9 @@ int main(int argc, char **argv) {
     if (mem == MAP_FAILED) fatal("cannot reserve guest address space");
     load_le(master);
     dos_init(".", cmdline);
+#ifdef OMF_TRACE
+    run_originals = getenv("OMF_ORIGINAL") != NULL;
+#endif
     io_init();
     masi_hle_init();
     fpu_init();

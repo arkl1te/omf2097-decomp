@@ -323,7 +323,7 @@ L_055f32:
   EDX = EAX;                                                    // 055f71
   if (AX == 0) { IRQ_POLL_AT(0x55f76u); goto L_055f2e; }        // 055f76
   ICOUNT(2);
-  if ((int16_t)SI >= (int16_t)M16(0x847de)) goto L_055f91;      // 055f7f
+  if ((int16_t)SI >= (int16_t)M16(g_rounds_won1)) goto L_055f91;  // 055f7f
   ICOUNT(4);
   EAX = (int16_t)AX;                                            // 055f81
   EAX = (uint32_t)EAX * 0x44;                                   // 055f82
@@ -373,7 +373,7 @@ L_055fc1:
   EBX = EAX;                                                    // 056000
   if (AX == 0) { IRQ_POLL_AT(0x56005u); goto L_055fbd; }        // 056005
   ICOUNT(2);
-  if ((int16_t)SI >= (int16_t)M16(0x847e0)) goto L_056020;      // 05600e
+  if ((int16_t)SI >= (int16_t)M16(g_rounds_won2)) goto L_056020;  // 05600e
   ICOUNT(4);
   EAX = (int16_t)AX;                                            // 056010
   EAX = (uint32_t)EAX * 0x44;                                   // 056011
@@ -969,7 +969,7 @@ L_0566d3:
   BH = 0;                                                       // 0566e0
   M8(g_saved_inputs) = AL;                                      // 0566e2
   AL = M8(g_player2_input);                                     // 0566e7
-  M8(0x8e5d5) = BH;                                             // 0566ec
+  M8(g_arena) = BH;                                             // 0566ec
   M8(g_saved_inputs + 1) = AL;                                  // 0566f2
   { uint32_t a = ESP, b = 0x10; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 0566f7
   EDI = POP32();                                                // 0566fa

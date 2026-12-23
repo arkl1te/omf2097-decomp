@@ -14,6 +14,10 @@ make -j16
 Without `--dir`/`OMF_DIR` it looks for `MASTER.DAT` in the current folder, the executable's
 folder, and `../C/OMF` next to the executable. Fatal errors are also shown in a dialog box.
 
+Other arguments go to the game. It has undocumented ones for fights: `REC` records each one in `LAST.REC`,
+`PLAY NAME` plays a recording and then quits, and `REC SAVE_REC` also keeps every finished one, as
+`OMF00000.REC` and so on. A recording only plays with the same arena files.
+
 Needs gcc or clang, SDL3, libepoxy and libopenmpt. The executable checks that `MASTER.DAT` is the exact
 version it was recompiled from.
 
@@ -91,14 +95,19 @@ Functions the scenarios never reach (network code, parts of the mech lab) are ch
 self-test: the tracing build runs the generated original and the hand-written version on the same
 random inputs and compares the results: registers, memory, and everything they do outside it (ports,
 interrupts, DOS files, sound driver calls, allocations, fatal errors). A spec can also hand out files,
-moving joysticks, failing allocations, a running clock and simulated typing, for menus that wait for a
-key (syntax in `runtime/selftest.c`). A spec that starts with `fight/` is tested in a running fight, one with `lab/` in the mech lab:
+moving joysticks, failing allocations, a running clock, simulated typing for menus that wait for a key,
+a recording to play, and changes of memory in the middle of a call, as a script or a key makes them
+(syntax in `runtime/selftest.c`). A spec that starts with `fight/` is tested in a running fight, one with
+`lab/` in the mech lab:
 
 ```
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace 3a0c4:p64 2eb3c:p64,i0..2,b0x84385=0..2
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace fight/30908:n40,u
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace $(grep -v "^#" ../tools/recomp/selftests.txt)   # all saved specs
 ```
+
+Whole fights are compared like this too (`fight/30c08:...`, the fight loop): setting up the arena, all rounds,
+the bonuses, Fire and Ice, menus, and playing a recording.
 
 `OMF_SELFTEST_MS=T` starts a test T ms into the run, so that `OMF_KEYS` can bring the game to some
 screen first; `OMF_SELFTEST_IN=ADDR` starts it when the game next calls the function at ADDR.
@@ -140,6 +149,7 @@ original game, where our code differs from it on purpose:
 | Bug | Fixed in |
 |---|---|
 | Tournament files were never closed: the game died after about 13 tournaments in one session | `tournament_enter`, `runtime/hooks.c` |
+| Every recording kept with `SAVE_REC` on the command line left two files open: no file could be opened after about seven in one session | `file_copy`, `src/com.c` |
 | In every two-player match, once both had chosen, memory after the frame buffer was changed, which could crash the game later | `melee_highlight_portrait`, `src/melee.c` |
 | Rectangles, lines and grids whose width wrapped below zero overwrote all of memory | `fill_row`, `src/screen.c` |
 | After choosing a player's input device, the help bar showed a wrong text ("ALUMINUM (EASY)") for one frame | `input_menu`, `src/setup.c` |
@@ -157,6 +167,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | Fights ran 3-4% too fast, as not all code counted its instructions | `ICOUNT` in all of `src/` |
 | Network play sent the wrong robot health (read 2 bytes too early) | `net_send_health`, `src/com.c` |
 | Registers the original keeps were changed (no visible effect known) | `get_ticks`, `src/timing.c`; `music_play`, `src/masicall.c` |
+| Arena objects of kinds 128 to 255 were not removed (no visible effect: the game only removes kind 27) | `arena_objects_disable`, `src/sprite.c` |
 | A new menu item was marked as ready before its text was set (no visible effect known) | `menu_item_init`, `src/buttons.c` |
 
 ## Environment variables
@@ -176,6 +187,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | `OMF_RANDOM_KEYS="seed:KEY KEY ..."` | Keep pressing random keys from the list once `OMF_KEYS` is done |
 | `OMF_EASY_WINS=1` | Player 1 keeps full health and player 2 has almost none, to reach the endings |
 | `OMF_GUARD=1` | Log writes past the end of the game's memory blocks (checked every frame) |
+| `OMF_ORIGINAL=1` | (tracing build) use the original code of every rewritten function, to compare whole runs |
 | `OMF_STATS=1` | Print the sounds, songs and memory in use at exit |
 | `OMF_NO_IDLE=1` | Disable sleeping in the frame-wait hook |
 | `OMF_CYCLES` | Guest CPU speed in instructions per ms, like DOSBox cycles (default 14500; 0 = unlimited). Fight speed depends on it |

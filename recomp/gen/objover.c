@@ -5,8 +5,8 @@
 #include "funcs.h"
 #include "symbols.h"
 
-/* f_05daf8 @ 0x05daf8 */
-void f_05daf8(void) {
+/* sprite_encode_abi @ 0x05daf8 */
+void guest_sprite_encode(void) {
   FN_ENTER(0x5daf8u);
   ICOUNT(11);
   PUSH32(ESI);                                                  // 05daf8
@@ -344,8 +344,8 @@ L_05df0d:
   RET_N(4);                                                     // 05df29
 }
 
-/* f_05df2c @ 0x05df2c */
-void f_05df2c(void) {
+/* sprite_grab_abi @ 0x05df2c */
+void guest_sprite_grab(void) {
   FN_ENTER(0x5df2cu);
   ICOUNT(19);
   PUSH32(ESI);                                                  // 05df2c
@@ -467,7 +467,7 @@ L_05e009:
   EBP = (int16_t)AX;                                            // 05e061
   EAX = S32(ESP + 0xc);                                         // 05e064
   EDX = EBP;                                                    // 05e068
-  CALL(f_05daf8, 0x5e06f);                                      // 05e06a
+  CALL(sprite_encode_abi, 0x5e06f);                             // 05e06a
   ECX = S32(ESP + 8);                                           // 05e06f
   M16(ECX + 4) = AX;                                            // 05e073
   EAX = 0;                                                      // 05e077
@@ -484,7 +484,7 @@ L_05e009:
   PUSH32(EAX);                                                  // 05e095
   ECX = (int32_t)ECX >> 16;                                     // 05e096
   EAX = S32(ESP + 0xc);                                         // 05e099
-  CALL(f_05daf8, 0x5e0a2);                                      // 05e09d
+  CALL(sprite_encode_abi, 0x5e0a2);                             // 05e09d
   ECX = S32(ESP + 8);                                           // 05e0a2
   EAX = S32(ESP + 0x14);                                        // 05e0a6
   M16(ECX + 6) = AX;                                            // 05e0aa

@@ -24,6 +24,7 @@ static inline double dbl_from_int(int32_t n) { return dbl_call(w_int_to_double, 
 static inline double dbl_from_uint(uint32_t n) { return dbl_call(w_uint_to_double, n, 0); }
 static inline double dbl_from_flt(float f) { return dbl_call(w_float_to_double, flt_bits(f), 0); }
 static inline double dbl_mul(double a, double b) { return dbl_call(w_double_mul, dbl_bits(a), dbl_bits(b)); }
+static inline double dbl_div(double a, double b) { return dbl_call(w_double_div, dbl_bits(a), dbl_bits(b)); }
 static inline double dbl_add(double a, double b) { return dbl_call(w_double_add, dbl_bits(a), dbl_bits(b)); }
 static inline double dbl_sub(double a, double b) { return dbl_call(w_double_sub, dbl_bits(a), dbl_bits(b)); }
 static inline double dbl_sin(double a) { return dbl_call(w_sin, dbl_bits(a), 0); }

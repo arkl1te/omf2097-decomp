@@ -80,7 +80,7 @@ void hars_check_hits(void) {
     }
     if (hits_a && hits_b) {
         ICOUNT(25);
-        I32(0x8B8E8) = -100;
+        I32(g_freeze) = -100;
         if (goes_on_with_throw(a, har_move(a))) hits_a = false;
         if (goes_on_with_throw(b, har_move(b))) hits_b = false;
         if (hits_a) har_hit(a, MOVE(b, state_b), 1);
@@ -193,7 +193,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
     uint8_t facing = (uint8_t)facing_arg;
     U32(g_rand_seed_count) = U32(g_net_frame);
     random_seed(0);
-    if (!count || U8(0x84981)) return;
+    if (!count || U8(g_hidden_appears)) return;
     if (count < 1) count = 1;
     ICOUNT(60);
     uint16_t left = !(I32(har + HAR_X) > I32(U32(har + HAR_OPPONENT) + HAR_X));
@@ -276,7 +276,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
         object_set_player(o, side + 1);
         U8(o + OBJECT_GRAVITY) = 60;
         U16(o + OBJECT_FRAME) = (uint16_t)random_below(20);
-        if (U8(0x8E5D5) != 2 && U8(0x8E5D5) != 4) U8(o + OBJECT_FLAGS) |= 0x40;       /* arenas with walls */
+        if (U8(g_arena) != 2 && U8(g_arena) != 4) U8(o + OBJECT_FLAGS) |= 0x40;       /* arenas with walls */
     }
     U32(g_rand_seed_count) = U32(g_net_frame);
     random_seed(0);
@@ -293,7 +293,7 @@ void har_show_points(gptr har, gptr text, uint32_t points, uint32_t flags) {
     ICOUNT(125);
     bool computer = U8(har + HAR_INPUT) == 5;
     int32_t target_x = 4, target_y = 33;
-    if (computer || U8(0x8494B)) points = 0;
+    if (computer || U8(g_demo)) points = 0;
     gptr s = g_message_buffer;
     gstrcpy(s, text);
     gstrcpy(s + (uint32_t)strlen(gstr(s)), 0x80195 /* " " */);

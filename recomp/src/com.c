@@ -328,3 +328,141 @@ void net_wait_reply(void) {
     event_send(0x11, U8(g_local_player), 0);
     net_wait(NET_WAIT_REPLY);
 }
+
+/* ---- recordings of fights ------------------------------------------------------------------- */
+
+/* The game's command line can record fights ("REC") and play them back ("PLAY" and a name). A recording
+   holds both pilots with their photos, the points, the settings that matter in a fight, and then the
+   messages with what the players did (netmsg_record). A recorder: its mode (byte), its file (+4, -1 =
+   none). */
+#define RECORDER_FILE 0x04
+
+/* The settings, as they are saved: eight numbers, then bits of the options. */
+enum { SAVED_OPTIONS = 0x10, SAVED_SIZE = 0x14, ARENA_BIT = 4 };
+static const uint32_t saved_numbers[8] = {0x8E5D6, g_hit_pause, 0x8E5DA, 0x8E5DC, 0x8E5DE, g_player1_input, g_player2_input, g_player2_input_kept};
+static const struct { uint32_t options; uint8_t bit, count, saved_bit; } saved_bits[] = {
+    {g_options_hi, 0, 4, 0}, {g_options_hi, 5, 10, 9}, {g_options, 4, 1, 19}, {g_options2, 1, 4, 20}, {g_options, 5, 1, 24},
+};
+#define SAVED_BITS (sizeof saved_bits / sizeof *saved_bits)
+
+/* Take over the settings of a recording, or those of the host of a network game. */
+void recording_restore_options(gptr saved) {
+    ICOUNT(140);
+    for (uint32_t i = 0; i < 8; i++) {
+        bool input = saved_numbers[i] == g_player1_input || saved_numbers[i] == g_player2_input;
+        if (!input || !U8(g_net_mode)) U16(saved_numbers[i]) = U16(saved + 2 * i);
+    }
+    uint32_t v = U32(saved + SAVED_OPTIONS);
+    for (uint32_t i = 0; i < SAVED_BITS; i++) {
+        uint32_t mask = (1u << saved_bits[i].count) - 1, bits = v >> saved_bits[i].saved_bit & mask;
+        U16(saved_bits[i].options) = (uint16_t)((U16(saved_bits[i].options) & ~(mask << saved_bits[i].bit)) | bits << saved_bits[i].bit);
+    }
+    U8(g_arena) = v >> ARENA_BIT & 0x1F;
+}
+
+#define PHOTO 0x114                                     /* of a pilot, see part_slot_write */
+static void record_fighter(gptr pilot, uint32_t fd) {
+    robot_save(pilot, fd);
+    part_slot_write(pilot + PHOTO, (int32_t)fd);
+}
+
+static void replay_fighter(gptr pilot, uint32_t fd) {
+    robot_load(pilot, fd);
+    part_slot_read(pilot + PHOTO, (int32_t)fd);
+}
+
+/* What follows the pilots in a recording, one after another. */
+static const struct { uint32_t address, size; } recorded[] = {{g_points, 8}, {g_hidden_opponent, 1}, {g_arena_variation, 1}, {g_match_kind, 1}};
+
+/* Start to play the recording `name`. In one of a network game both robots do what the messages say. */
+void recording_open(gptr recorder, gptr name) {
+    ICOUNT(65);
+    uint32_t fd = call_guest_cdecl(w_sopen, 2, name, 0x200 /* binary, to read */);
+    U32(recorder + RECORDER_FILE) = fd;
+    if (fd == 0xFFFFFFFF) call_guest(fatal_error, 0x80285 /* "ERROR OPENING PLAY FILE" */, 0x51, 0x8027D /* "com.cpp" */, 0);
+    U8(recorder) = 1;
+    U32(g_play_length) = call_guest(w_filelength, fd, 0, 0, 0);
+    replay_fighter(U32(g_pilot1), fd);
+    replay_fighter(U32(g_pilot2), fd);
+    for (uint32_t i = 0; i < 4; i++) call_guest(w_read, fd, recorded[i].address, recorded[i].size, 0);
+    gptr saved = stack_alloc(0x18);
+    call_guest(w_read, fd, saved, SAVED_SIZE, 0);
+    recording_restore_options(saved);
+    gptr networked = saved + SAVED_SIZE;
+    call_guest(w_read, fd, networked, 1, 0);
+    if (U8(networked)) U16(g_player1_input) = U16(g_player2_input) = 9;
+    stack_free(0x18);
+}
+
+/* Start to record a fight in the file `name`. */
+void recording_create(gptr recorder, gptr name) {
+    gptr saved = stack_alloc(0x18), networked = saved + SAVED_SIZE;
+    ICOUNT(190);
+    U8(networked) = U8(g_net_mode);
+    uint32_t fd = call_guest_cdecl(w_sopen, 3, name, 0x221 /* binary, to write, new */, 0x180);
+    U32(recorder + RECORDER_FILE) = fd;
+    if (fd == 0xFFFFFFFF) call_guest(fatal_error, 0x802A5 /* "ERROR OPENING RECORD FILE" */, 0x6E, 0x8029D /* "com.cpp" */, 0);
+    U8(recorder) = 1;
+    if (U8(networked) != 1) U8(networked) = 0;
+    record_fighter(U32(g_pilot1), fd);
+    record_fighter(U32(g_pilot2), fd);
+    for (uint32_t i = 0; i < 4; i++) call_guest(w_write, fd, recorded[i].address, recorded[i].size, 0);
+    for (uint32_t i = 0; i < 8; i++) U16(saved + 2 * i) = U16(saved_numbers[i]);
+    uint32_t v = (U8(g_arena) & 0x1Fu) << ARENA_BIT;     /* the original leaves the last seven bits to chance */
+    for (uint32_t i = 0; i < SAVED_BITS; i++)
+        v |= (uint32_t)(U16(saved_bits[i].options) >> saved_bits[i].bit & ((1u << saved_bits[i].count) - 1)) << saved_bits[i].saved_bit;
+    U32(saved + SAVED_OPTIONS) = v;
+    call_guest(w_write, fd, saved, SAVED_SIZE, 0);
+    call_guest(w_write, fd, networked, 1, 0);
+    stack_free(0x18);
+}
+
+/* Copy a file. */
+void file_copy(gptr from, gptr to) {
+    enum { CHUNK = 1200 };
+    ICOUNT(33);
+    int32_t in = (int32_t)call_guest_cdecl(w_sopen, 2, from, 0x200 /* binary, to read */);
+    int32_t out = (int32_t)call_guest_cdecl(w_sopen, 3, to, 0x261 /* binary, to write, emptied */, 0x180);
+    if (in >= 0 && out >= 0) {
+        int32_t left = (int32_t)call_guest(w_filelength, (uint32_t)in, 0, 0, 0), size = CHUNK;
+        while (left) {
+            ICOUNT(14);
+            call_guest(w_read, (uint32_t)in, g_message_buffer, (uint32_t)size, 0);
+            call_guest(w_write, (uint32_t)out, g_message_buffer, (uint32_t)size, 0);
+            left -= size;
+            if (left < size) size = left;
+        }
+    }
+    /* The original leaves both open: after about seven recordings kept this way no file could be opened. */
+    if (in >= 0) call_guest(w_close, (uint32_t)in, 0, 0, 0);
+    if (out >= 0) call_guest(w_close, (uint32_t)out, 0, 0, 0);
+}
+
+/* End a recording, or playing one. With "SAVE_REC" on the command line the recording is kept under the
+   first free name from OMF00000.REC on. */
+void recording_close(gptr recorder) {
+    gptr msg = stack_alloc(0x10);
+    ICOUNT(45);
+    netmsg_init(msg);
+    U8(msg + 4) = 0;
+    if (U32(recorder + RECORDER_FILE) != 0xFFFFFFFF) {
+        U32(g_net_frame)++;
+        net_record_message(g_record_mode, msg);
+        call_guest(w_close, U32(recorder + RECORDER_FILE), 0, 0, 0);
+    }
+    if (U8(g_keep_recordings) && U32(recorder + RECORDER_FILE) != 0xFFFFFFFF) {
+        for (uint32_t i = 0; i < 9999; i++) {
+            ICOUNT(110);
+            call_guest(w_ltoa, i, g_message_buffer, 10, 0);
+            gstrcpy(g_text_buffer, 0x80266 /* "OMF00000" */);
+            gstrcpy(g_text_buffer + 8 - (uint32_t)strlen(gstr(g_message_buffer)), g_message_buffer);
+            strcat(gstr(g_text_buffer), ".REC");
+            if (file_exists(g_text_buffer)) continue;
+            file_copy(0x80274 /* "LAST.REC" */, g_text_buffer);
+            break;
+        }
+    }
+    U32(recorder + RECORDER_FILE) = 0xFFFFFFFF;
+    netmsg_free(msg);
+    stack_free(0x10);
+}

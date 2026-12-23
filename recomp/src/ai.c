@@ -19,7 +19,7 @@ enum { MOOD_WILD = 1, MOOD_JUMPS = 2, MOOD_BLOCKS = 3, MOOD_ANGRY = 4 };
 
 #define OBJECT_HEIGHT 0x90E6C           /* int16: how high above the ground the object is that comes close */
 #define THROW_RANGE I16(0x8E5D6)        /* the setting, in percent */
-#define CPU_LEVEL U8(0x8E5D4)
+#define CPU_LEVEL U8(g_cpu_level)
 
 static uint32_t mood(gptr har) { return U16(har_pilot(har) + PILOT_MOOD) & 0x0F; }
 static bool chance(uint32_t of, int32_t n) { ICOUNT(9); return (int32_t)random_below(of) < n; }         /* n out of `of` */

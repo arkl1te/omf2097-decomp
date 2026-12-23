@@ -751,10 +751,38 @@ void netmsg_slot_clear_abi(void) {
   RET();
 }
 
+void recording_open_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_recording_open);
+  FN_ENTER(0x2b370u);
+  recording_open((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void recording_create_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_recording_create);
+  FN_ENTER(0x2b484u);
+  recording_create((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
 void net_send_event_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_net_send_event);
   FN_ENTER(0x2b75cu);
   net_send_event((uint32_t)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void file_copy_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_file_copy);
+  FN_ENTER(0x2ba04u);
+  file_copy((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void recording_close_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_recording_close);
+  FN_ENTER(0x2ba78u);
+  recording_close((gptr)EAX);
   RET();
 }
 
@@ -825,6 +853,13 @@ void net_end_frame_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_net_end_frame);
   FN_ENTER(0x2e5c4u);
   AL = (uint8_t)net_end_frame();
+  RET();
+}
+
+void recording_restore_options_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_recording_restore_options);
+  FN_ENTER(0x2e8a0u);
+  recording_restore_options((gptr)EAX);
   RET();
 }
 
@@ -926,6 +961,20 @@ void ending_show_abi(void) {
   RET();
 }
 
+void health_bars_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_health_bars_draw);
+  FN_ENTER(0x2fb00u);
+  health_bars_draw();
+  RET();
+}
+
+void stun_bars_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_stun_bars_draw);
+  FN_ENTER(0x2ff24u);
+  stun_bars_draw();
+  RET();
+}
+
 void str_insert_char_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_str_insert_char);
   FN_ENTER(0x3057cu);
@@ -958,6 +1007,13 @@ void hars_check_hits_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_hars_check_hits);
   FN_ENTER(0x3092cu);
   hars_check_hits();
+  RET();
+}
+
+void fight_run_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_fight_run);
+  FN_ENTER(0x30c08u);
+  EAX = (uint32_t)fight_run((int32_t)EAX);
   RET();
 }
 
@@ -2188,6 +2244,27 @@ void colors_blend_reversed_abi(void) {
   FN_ENTER(0x5d338u);
   colors_blend_reversed((gptr)EAX, (gptr)EDX, (int32_t)EBX);
   RET();
+}
+
+void sprite_draw_reduced_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sprite_draw_reduced);
+  FN_ENTER(0x5d368u);
+  sprite_draw_reduced((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (uint32_t)ECX, (uint32_t)S32(ESP + 4));
+  RET_N(4);
+}
+
+void sprite_encode_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sprite_encode);
+  FN_ENTER(0x5daf8u);
+  EAX = (uint32_t)sprite_encode((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4));
+  RET_N(4);
+}
+
+void sprite_grab_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sprite_grab);
+  FN_ENTER(0x5df2cu);
+  sprite_grab((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4));
+  RET_N(4);
 }
 
 void sprite_draw_with2_abi(void) {

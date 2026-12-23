@@ -20,6 +20,15 @@ static inline void count_cost(int32_t n) {
 }
 #define ICOUNT(n) count_cost((int32_t)(n))
 
+/* A place where the self-test can start (OMF_SELFTEST_IN=ADDR), for functions that hand-written code
+   calls directly, without passing their original address. */
+#ifdef OMF_TRACE
+void selftest_enter(uint32_t addr);
+#define TEST_POINT(addr) selftest_enter(addr)
+#else
+#define TEST_POINT(addr) ((void)0)
+#endif
+
 typedef int16_t __attribute__((may_alias, aligned(1))) i16a;
 typedef int32_t __attribute__((may_alias, aligned(1))) i32a;
 

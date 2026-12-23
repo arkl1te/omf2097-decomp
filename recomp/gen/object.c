@@ -2565,8 +2565,8 @@ L_05d362:
   RET();                                                        // 05d365
 }
 
-/* f_05d368 @ 0x05d368 */
-void f_05d368(void) {
+/* sprite_draw_reduced_abi @ 0x05d368 */
+void guest_sprite_draw_reduced(void) {
   FN_ENTER(0x5d368u);
   ICOUNT(46);
   PUSH32(ESI);                                                  // 05d368

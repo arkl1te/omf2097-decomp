@@ -133,16 +133,32 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define MOVE_NUMBER 0x226       /* uint8: which move of its robot it is */
 #define MOVE_VALUE 0x228        /* int32: grows with the pilot's and robot's levels, shrinks with each hit */
 
+#define PILOT_NAME 0x04
 #define PILOT_MODEL 0x1B        /* int8: robot */
+#define PILOT_POWER 0x20        /* uint16, bits 0..6 */
 #define PILOT_ENDURANCE 0x20    /* uint16, bits 7..13 */
+#define PILOT_AGILITY 0x22      /* uint8, bits 0..6 */
+#define PILOT_SKILL 0x24        /* int16: how good the computer is with this pilot */
+#define PILOT_BLOCKS 0x26       /* int16: and at blocking */
+#define PILOT_TOURNAMENT 0x9A   /* uint16, bits 11..13: which one */
 #define PILOT_FLAGS 0x9B        /* bit 0 beaten by the arena, bit 1 scrapped, bit 2 destroyed */
 #define PILOT_DAMAGE_DONE 0xA0  /* uint16, low 12 bits */
 #define PILOT_HITS 0xA2         /* uint16, low 9 bits */
+#define PILOT_ENHANCED 0xA6     /* uint8 per robot: levels of its extra moves */
 #define PILOT_MOOD 0xBE         /* uint16: what the computer does after a hit, chances in percent above */
+#define PILOT_LIKES 0xCA        /* int16: how much the computer likes throws, special moves, jumping, low, high and
+                                   middle ones */
+#define PILOT_LIKES_JUMPS 0xD6  /* int16: to jump, */
+#define PILOT_LIKES_FORWARD 0xD8        /* to walk up to the opponent */
+#define PILOT_LIKES_BACK 0xDA   /* and away */
 #define PILOT_WEAR 0xE0         /* float: how fast the values of moves shrink */
 #define PILOT_RECOVER 0xE4      /* float: and how fast they come back */
 #define PILOT_HEALTH 0x108      /* int16 */
 #define PILOT_HEALTH_MAX 0x10A
+#define PILOT_LAST_X 0x10C      /* int16: where the robot was at the end of the fight */
+#define PILOT_LAST_Y 0x10E
+#define PILOT_PARTS 0x110       /* gptr */
+#define PILOT_PHOTO 0x114       /* gptr: sprite */
 
 /* The 4-bit field in the middle of HAR_RANGE. */
 static inline uint32_t har_range(gptr har) { return U16(har + HAR_RANGE) >> 7 & 0xF; }
@@ -194,3 +210,4 @@ static inline void move_link(gptr next, uint32_t from) { U8(next + MOVE_NEXT) = 
 
 void har_end_combo(gptr har);                           /* hits.c */
 void add_points(uint32_t side, int32_t points);
+void debug_border(uint8_t r, uint8_t g, uint8_t b);     /* arena.c */
