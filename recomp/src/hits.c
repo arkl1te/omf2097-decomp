@@ -1,6 +1,7 @@
 /* afover.cpp - robots hitting each other: which moves hit, blocking, damage, points and the sparks and
  * scrap that fly, rewritten from the recompiled code (in progress). */
 #include "har.h"
+#include "tags.h"
 #include "float.h"
 
 /* The script of the hurt robot (move 9) is changed for each hit. */
@@ -201,11 +202,11 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
     if (U8(g_cheat_level)) count *= U8(g_cheat_level) + 1;
 
     float speed_x = left ? -3.0f : 3.0f, speed_y = -3.0f;
-    if (U16(0x847EC)) {                                  /* the angle, in degrees */
-        double angle = dbl_mul(dbl_from_int(I16(0x847EC)), 0.0174533);
+    if (U16(TAG_ANGLE)) {                                  /* the angle, in degrees */
+        double angle = dbl_mul(dbl_from_int(I16(TAG_ANGLE)), 0.0174533);
         double across = dbl_mul(dbl_cos(angle), 4.5);
         speed_x = flt_from_dbl(left ? across : dbl_mul(across, -1.0));
-        speed_y = flt_from_dbl(dbl_mul(dbl_sin(dbl_mul(dbl_from_int(I16(0x847EC)), 0.0174533)), 4.5));
+        speed_y = flt_from_dbl(dbl_mul(dbl_sin(dbl_mul(dbl_from_int(I16(TAG_ANGLE)), 0.0174533)), 4.5));
     }
     gptr arena = U32(g_buttons);
     bool mirrored = !(facing & 1);
@@ -814,7 +815,7 @@ void har_hit_wall(int32_t x_arg, int32_t y_arg, uint32_t count_arg, uint32_t sid
         int32_t slot = (int16_t)arena_object_add(arena, x, y, SPARKS, 0, 0, 10);
         if (slot) {
             gptr o = ARENA_OBJECT_AT(arena, slot);
-            if (left) U16(o + OBJECT_REPEAT) = 1;
+            if (left) U16(o + OBJECT_DRAW_FLAGS) = 1;
             U8(o + OBJECT_FLAGS) |= side ? 0x10 : 4;
         }
     }
@@ -835,7 +836,7 @@ void har_hit_wall(int32_t x_arg, int32_t y_arg, uint32_t count_arg, uint32_t sid
         int32_t slot = (int16_t)arena_object_add(arena, (int16_t)(left ? x + at_x : x - at_x), (int16_t)at_y, DUST, 0, 0, 2);
         if (!slot) continue;
         gptr o = ARENA_OBJECT_AT(arena, slot);
-        if (!left) U16(o + OBJECT_REPEAT) = 1;
+        if (!left) U16(o + OBJECT_DRAW_FLAGS) = 1;
         object_skip_frames(o, random_below(3) + 1);
     }
 }

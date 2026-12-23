@@ -249,7 +249,7 @@ static void make_hidden_opponent(void) {
     U8(pilot + PILOT_AGILITY) = (U8(pilot + PILOT_AGILITY) & 0x80) | h->agility;
     U16(pilot + PILOT_SKILL) = (uint16_t)h->skill;
     U16(pilot + PILOT_BLOCKS) = (uint16_t)h->skill;
-    if (which == ICE) U16(pilot + 0xF4) = 0x400;
+    if (which == ICE) U16(pilot + PILOT_DRAW_FLAGS) = 0x400;
     U8(pilot + PILOT_ENHANCED + h->model) = 3;
     U32(g_points_factor) *= h->factor;
 }
@@ -496,8 +496,8 @@ static bool start_round(struct fight *f) {
     for (uint32_t i = 0; i < 2; i++) {
         gptr har = U32(g_player1 + 4 * i);
         U8(U32(g_pilot1 + 4 * i) + PILOT_FLAGS) &= 0xF9;       /* neither scrapped nor destroyed */
-        U32(har + 0xA0) = 0;
-        U32(har + 0xA4) = 0;
+        U32(har + HAR_TARGET_X) = 0;
+        U32(har + HAR_TARGET_Y) = 0;
         U32(har + HAR_DIR_HOLD) = 0;
         U8(har + HAR_PUSHED) &= 0xF7;
         for (uint32_t k = 0; k < 3; k++) arena_objects_disable(arena, 0, MOVE(har, MOVE_SCRAP + k));

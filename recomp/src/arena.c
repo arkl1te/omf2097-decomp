@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "har.h"
+#include "tags.h"
 
 static uint32_t object_kind(gptr o) { return (uint16_t)(U16(o + OBJ_KIND) << 2) >> 8; }
 
@@ -238,7 +239,7 @@ static int32_t pan_of(int32_t x) { return (x - 0xA0) * 200 / 260; }
 /* Play sound `index` of a robot (`har`) at x (0: at the robot's position, +0xA8 in 24.8 fixed
    point). Indexes 1..49 come from the robot's sound list (+0x10) - or, once, from the screen's
    when flag 8 of +0x933 is set - and 50 and up from the screen (screen_play_sound, index - 50).
-   With flag 0x8480A set, an opponent that is neither networked (9), nor in move state +0x6C,
+   With the script's tag "t" set, an opponent that is neither networked (9), nor in move state +0x6C,
    nor controlled by input 5 or 6 silences the robot. Priority 0 means 10; indexes 1..3 always
    get 13. Sounds at the robot's position, and all with tag bit 0x200 in g_sound_tags, follow
    the robot's side in stereo. When the robot is networked (9) and its pilot's +0x108 is
@@ -257,7 +258,7 @@ int32_t har_play_sound(gptr har, int32_t index_arg, int32_t x, uint32_t volume, 
     }
     if (!id) return -1;
     ICOUNT(68);
-    if (U16(0x8480A)) {
+    if (U16(TAG_SOUND_IF_HIT)) {
         gptr opponent = U32(har + 0xF8);
         uint8_t input = U8(opponent + 0x4C);
         if (input != 9 && !U32(opponent + 0x6C) && input != 5 && input != 6) return -1;
@@ -686,6 +687,7 @@ void arena_hit_objects(gptr arena, int32_t x_arg, int32_t y_arg, uint32_t kind_a
             gptr new = ARENA_OBJECT(arena, added);
             if (added) ICOUNT(10), U16(new + 0x6424) = (uint16_t)((U16(new + 0x6424) & 0xFFFC) | (player & 3));
         }
+        button = arena + object_kind(o) * 0x1F8;         /* another one if the new object took this one's place */
         if (U8(button + 0x37E)) {
             ICOUNT(10);
             U16(o + 0x6438) = 0;
@@ -787,9 +789,9 @@ void fight_frame_draw(void) {
     uint8_t mode = U8(g_arena);
     if (mode == 3) U8(g_replay_flags) &= 0xFB;
     random_seed(U32(g_net_frame) - 1);
-    call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
-    call_guest(f_013d44, U32(g_player1), 30, 0, 0);
-    call_guest(f_013d44, U32(g_player2), 31, 0, 0);
+    screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
+    har_animate(U32(g_player1), 30);
+    har_animate(U32(g_player2), 31);
     debug_border(0, 0, 0x3F);
     if (U8(g_video_options) & 1) {
         if (mode && (mode != 3 || !(U8(g_options) & 0x80))) {
@@ -858,7 +860,7 @@ void arena_start(gptr har1, gptr har2) {
         U32(har2 + 0xF8) = har1;
         frame_restore(arena);
         anim_table_new_frame(U32(g_anim_table));
-        call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
+        screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
         draw_list_draw(U32(g_anim_table), 0);
     }
     memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);

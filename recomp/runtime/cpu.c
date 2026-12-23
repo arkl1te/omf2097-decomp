@@ -222,6 +222,7 @@ void UNIMPL(uint32_t addr, const char *what) {
 }
 
 void divide_error(uint32_t addr) {
+    if (SELFTEST) selftest_divide_error();
     fatal("divide error at 0x%x (EAX=%08x EDX=%08x)", addr, EAX, EDX);
 }
 

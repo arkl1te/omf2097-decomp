@@ -20,7 +20,7 @@ void backdrop_load(gptr name) { call_guest(screen_load, U32(g_buttons), name, 0,
 
 /* Collect the drawings of the current screen and its objects and draw them into the frame buffer. */
 static void scene_draw_objects(void) {
-    call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
+    screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
     draw_list_draw(U32(g_anim_table), 0);
 }
 
@@ -43,7 +43,7 @@ static bool skips(int32_t key) { return key == KEY_ESCAPE || key == KEY_ENTER ||
 static void film_frame(uint32_t skip) {
     ICOUNT(18);
     gptr table = U32(g_anim_table);
-    call_guest(screen_collect_drawings, U32(g_buttons), table, 0, 0);
+    screen_collect_drawings(U32(g_buttons), table);
     if (!(uint8_t)skip) {
         ICOUNT(5);
         draw_list_draw(table, 0);

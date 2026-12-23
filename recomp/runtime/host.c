@@ -408,15 +408,17 @@ static void random_play(uint64_t t) {
 }
 
 /* OMF_EASY_WINS=1, so that the random player also gets to the endings, prize money and the shop:
-   keep the first robot at full health and the second at 1, so any hit decides a round. */
+   keep the first robot at full health and, from its first move on, the second at 1, so any hit decides a
+   round. (If the arena beat the second one before that, the original divides by the number of moves, 0,
+   after a tournament fight.) */
 static void easy_wins(void) {
     static int on = -1;
     if (on < 0) on = getenv("OMF_EASY_WINS") != NULL;
     if (!on) return;
-    enum { HEALTH = 0x108, HEALTH_MAX = 0x10A };          /* in the robot record */
+    enum { MOVES = 0xA4, HEALTH = 0x108, HEALTH_MAX = 0x10A };        /* of a pilot; MOVES in bits 0..11 */
     uint32_t mine = RD32(g_pilot1), other = RD32(g_pilot2);
     if (mine && (int16_t)RD16(mine + HEALTH) > 0) WR16(mine + HEALTH, RD16(mine + HEALTH_MAX));
-    if (other && (int16_t)RD16(other + HEALTH) > 1) WR16(other + HEALTH, 1);
+    if (mine && other && RD16(mine + MOVES) & 0xFFF && (int16_t)RD16(other + HEALTH) > 1) WR16(other + HEALTH, 1);
 }
 
 /* OMF_STATS=1: what is loaded when the game ends, to spot things that pile up. */

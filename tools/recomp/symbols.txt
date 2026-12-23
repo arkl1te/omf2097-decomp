@@ -3,6 +3,7 @@
 #   func ADDR NAME [hook] [# comment]   a guest function. `hook`: the runtime (runtime/hooks.c or
 #                                       src/*.c) defines NAME; the generated body is guest_NAME.
 #   data ADDR SIZE NAME [# comment]     a global variable of SIZE bytes in the data object.
+#   dead ADDR                           code that nothing can reach; it isn't translated.
 #
 # Names are C identifiers. Library functions get a w_ prefix (Watcom C runtime) so they never
 # clash with the host's C library.
@@ -659,7 +660,7 @@ func 0x1e5c8 fight_frame_draw replace void(void)
 func 0x30908 fight_frame_show replace void(void)
 
 # ---- batch: configuration menus, high scores, intro, credits, endings, help, pilot files --------
-func 0x21930 screen_collect_drawings # (screen=EAX, table=EDX): adds what a screen shows to the draw list
+func 0x21930 screen_collect_drawings replace void(gptr screen, gptr table)  # adds what a screen shows to the draw list
 func 0x281b0 screen_load             # (screen=EAX, name=EDX): loads a .BK file
 func 0x1b2d0 har_load                # (robot=EAX, name=EDX, second=EBX, model=ECX): loads an .AF file
 func 0x36eb8 text_input              # (font, text, x, y, letters, colour, background, callback): types a text
@@ -829,3 +830,16 @@ data 0x81dd2 2 g_menu_x
 data 0x81dd4 2 g_menu_y
 data 0x81dd6 2 g_menu_width
 data 0x81dd8 2 g_menu_height
+
+# ---- batch: the script of a robot's move, and drawing the robot ------------------------------------
+func 0x13d44 har_animate replace void(gptr har, int32_t place)
+# An old copy of screen_collect_drawings at 0x24ac0 is still in the program, but nothing calls it. These are the
+# cases of its switch, which the analysis finds through their jump table (0x24aa0).
+dead 0x257a8
+dead 0x257b1
+dead 0x257c4
+dead 0x257d2
+dead 0x257dc
+dead 0x257e6
+dead 0x257ef
+dead 0x257fd

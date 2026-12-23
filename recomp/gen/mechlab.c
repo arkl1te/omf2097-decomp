@@ -3232,7 +3232,7 @@ L_03bb51:
   CALL(screen_load, 0x3bb96);                                   // 03bb91
   EDX = M32(g_anim_table);                                      // 03bb96
   EAX = M32(g_buttons);                                         // 03bb9c
-  CALL(screen_collect_drawings, 0x3bba6);                       // 03bba1
+  CALL(screen_collect_drawings_abi, 0x3bba6);                   // 03bba1
   EAX = M32(g_anim_table);                                      // 03bba6
   EDX = 0;                                                      // 03bbab
   CALL(draw_list_draw_abi, 0x3bbb2);                            // 03bbad
@@ -5720,7 +5720,7 @@ L_03d87f:
   EDI = POP32();                                                // 03d89e
   EDX = M32(g_anim_table);                                      // 03d89f
   EAX = M32(g_buttons);                                         // 03d8a5
-  CALL(screen_collect_drawings, 0x3d8af);                       // 03d8aa
+  CALL(screen_collect_drawings_abi, 0x3d8af);                   // 03d8aa
   goto L_03ee70;                                                // 03d8af
 L_03d8b4:
   ICOUNT(7);
@@ -5728,7 +5728,7 @@ L_03d8b4:
   CALL(anim_table_new_frame_abi, 0x3d8be);                      // 03d8b9
   EDX = M32(g_anim_table);                                      // 03d8be
   EAX = M32(g_buttons);                                         // 03d8c4
-  CALL(screen_collect_drawings, 0x3d8ce);                       // 03d8c9
+  CALL(screen_collect_drawings_abi, 0x3d8ce);                   // 03d8c9
   if (M16(0x90ae8) == 0) goto L_03d8f0;                         // 03d8d6
   ICOUNT(5);
   EDX = 0x3c0f0;                                                // 03d8d8 &mechlab_draw_labels_abi

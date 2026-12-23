@@ -4,6 +4,7 @@
  * tags and followed by a duration in ticks, separated by '-'. Robot moves (0x230 bytes) and
  * screen buttons (0x1F8 bytes) both begin with one and add fields of their own. */
 #include "guest.h"
+#include "tags.h"
 
 /* Array element descriptions (size, constructor, destructor) of the C++ runtime. */
 #define TYPE_SPRITE 0x49240u
@@ -208,32 +209,11 @@ void anim_tag_y(gptr a, gptr s, gptr pos, int32_t time) {
     U16(pos) += (uint16_t)used;
 }
 
-#define TAG_COUNT 0x84840u      /* int16, set by a script tag: how many steps the move's counter has */
-
 /* ---- the script interpreter ---------------------------------------------------------------
    Between the letters of a script stand tags: one or two lower-case letters (a few have three),
    some followed by a number. They set flags and values in one block of globals, which the
    callers read after running the script up to a tick. All of it is cleared at each new letter
    except the last one reached, so tags apply to the letter that follows them. */
-#define TAG_STATE 0x847ECu              /* the block, 0x5C bytes */
-#define TAG_STATE_SIZE 0x5C
-#define TAG_ANGLE 0x847ECu
-#define TAG_JOY_TIME 0x847EEu
-#define TAG_FLAGS_A 0x847F0u            /* the "a" tags */
-#define TAG_MOVE_X 0x847F2u             /* x+N, x-N: relative movement */
-#define TAG_MOVE_Y 0x847F4u
-#define TAG_POS_X 0x847F6u              /* xN, yN: percentages, 100 unless set */
-#define TAG_POS_Y 0x847F8u
-#define TAG_FLAGS_Z 0x84806u
-#define TAG_FLAGS_J 0x8480Eu
-#define TAG_BLEND 0x84814u              /* flags of the "b" tags that change how the sprite is drawn */
-#define TAG_BLEND_VALUE 0x84816u
-#define TAG_FLAGS_U 0x8483Au
-#define TAG_FLAGS_C 0x8483Eu
-#define TAG_DRAW 0x84984u               /* bit 0 mirrored, bit 2 upside down */
-#define TAG_SOUND 0x84994u              /* sound to play, 0 = none */
-#define TAG_TIME 0x84990u               /* tick at which the current letter ends */
-#define SCRIPT_TAIL 0x84390u            /* gptr: where the script was started */
 #define SCRIPT_FRAME 0x82E44u           /* the current letter and its duration */
 #define TAG_SIDE I8(0x8726A)            /* which player (0, 1) the script belongs to */
 
@@ -264,17 +244,14 @@ static void tag_state_reset(void) {
 static gptr anim_palette(gptr a) { return U32(a + 16 * (uint32_t)U8(a + 0x0A) - 4); }
 
 static void script_tag_a(struct script *s) {
-    static const struct { char letter; uint32_t addr; uint8_t bits; } tags[] = {
-        {'a', TAG_FLAGS_A, 0x08},     {'b', TAG_FLAGS_A + 1, 0x04}, {'c', TAG_FLAGS_A, 0x20},
-        {'d', TAG_FLAGS_A, 0x80},     {'e', TAG_FLAGS_A + 1, 0x20}, {'f', TAG_FLAGS_A, 0x04},
-        {'g', TAG_FLAGS_U, 0x08},     {'i', TAG_FLAGS_A, 0x10},     {'m', TAG_FLAGS_A + 1, 0x40},
-        {'o', TAG_FLAGS_A + 1, 0x08}, {'r', TAG_FLAGS_A, 0x01},     {'s', TAG_FLAGS_A + 1, 0x10},
-        {'t', TAG_FLAGS_A, 0x02},     {'w', TAG_FLAGS_A, 0x40},     {'x', TAG_FLAGS_A + 1, 0x80},
+    static const struct { char letter; uint32_t tag; } tags[] = {
+        {'a', TAG_AA}, {'b', TAG_AB}, {'c', TAG_AC}, {'d', TAG_AD}, {'e', TAG_AE}, {'f', TAG_AF}, {'g', TAG_AG}, {'i', TAG_AI},
+        {'m', TAG_AM}, {'o', TAG_AO}, {'r', TAG_AR}, {'s', TAG_AS}, {'t', TAG_AT}, {'w', TAG_AW}, {'x', TAG_AX},
     };
     char c = (char)script_char(s);
     if (c == 'l') U16(TAG_FLAGS_A) = U16(TAG_FLAGS_U) | 2;
     for (uint32_t i = 0; i < sizeof tags / sizeof *tags; i++)
-        if (tags[i].letter == c) U8(tags[i].addr) |= tags[i].bits;
+        if (tags[i].letter == c) tag_set(tags[i].tag);
     s->pos++;
 }
 
@@ -297,8 +274,8 @@ static void script_tag_tint(struct script *s) {
     }
 }
 
-static void script_blend_value(struct script *s, uint32_t flag_addr, uint8_t flag) {
-    U8(flag_addr) |= flag;
+static void script_blend_value(struct script *s, uint32_t tag) {
+    tag_set(tag);
     U16(TAG_BLEND_VALUE) = (uint16_t)script_number(s);
 }
 
@@ -308,15 +285,15 @@ static void script_tag_b(struct script *s) {
     s->pos++;
     switch (c) {
     case 'a': U8(g_mix_ceiling) = (uint8_t)script_number(s); break;
-    case 'b': script_blend_value(s, TAG_BLEND, 0x10); break;
+    case 'b': script_blend_value(s, TAG_BB); break;
     case 'c': U8(g_mix_volume) = (uint8_t)script_number(s); break;
     case 'd': U32(0x8B94C) = anim_palette(s->anim); break;
-    case 'e': U8(TAG_BLEND + 1) |= 0x08; break;
-    case 'f': script_blend_value(s, TAG_BLEND, 0x01); break;
+    case 'e': tag_set(TAG_BE); break;
+    case 'f': script_blend_value(s, TAG_BF); break;
     case 'g': U8(TAG_DRAW + 1) |= 0x02; break;
-    case 'h': U8(TAG_BLEND) |= 0x40; break;
+    case 'h': tag_set(TAG_BH); break;
     case 'i': U8(g_mix_floor) = (uint8_t)script_number(s); break;
-    case 'j': script_blend_value(s, TAG_BLEND + 1, 0x04); break;
+    case 'j': script_blend_value(s, TAG_BJ); break;
     case 'k': {                         /* the opponent is in move N, or an object of that move exists */
         int16_t move = (int16_t)script_number(s);
         gptr har = script_har((uint32_t)TAG_SIDE);
@@ -325,36 +302,36 @@ static void script_tag_b(struct script *s) {
             gptr owner = U32(har + 0xF8) + 0x970 + (uint32_t)move * 0x230;
             if (!(uint16_t)arena_object_exists(U32(g_buttons), 0, owner)) break;
         }
-        U8(TAG_FLAGS_U + 1) |= 0x80;
+        tag_set(TAG_BK);
         break;
     }
-    case 'l': script_blend_value(s, TAG_BLEND, 0x08); break;
-    case 'm': script_blend_value(s, TAG_BLEND + 1, 0x01); break;
-    case 'n': U8(TAG_FLAGS_U) |= 0x04; break;
-    case 'o': if (!(U16(0x8483C) = (uint16_t)script_number(s))) U8(TAG_FLAGS_U + 1) |= 0x40; break;
+    case 'l': script_blend_value(s, TAG_BL); break;
+    case 'm': script_blend_value(s, TAG_BM); break;
+    case 'n': tag_set(TAG_BN); break;
+    case 'o': if (!(U16(TAG_SHADOW_OFFSET) = (uint16_t)script_number(s))) tag_set(TAG_BY); break;
     case 'p': script_tag_tint(s); break;
     case 'r': U8(TAG_DRAW + 1) |= 0x01; break;
     case 's': s->blend_start = (uint8_t)script_number(s); break;
     case 't': U8(TAG_DRAW + 1) |= 0x04; break;
-    case 'u': U8(TAG_BLEND + 1) |= 0x80; break;
-    case 'w': U8(TAG_BLEND) |= 0x80; break;
-    case 'x': U8(TAG_BLEND + 1) |= 0x02; break;
-    case 'y': U8(TAG_FLAGS_U + 1) |= 0x40; break;
+    case 'u': tag_set(TAG_BU); break;
+    case 'w': tag_set(TAG_BW); break;
+    case 'x': tag_set(TAG_BX); break;
+    case 'y': tag_set(TAG_BY); break;
     case 'z': s->tint_mode = 1; break;
-    case '1': U8(TAG_BLEND + 1) |= 0x20; break;
-    case '2': U8(TAG_BLEND + 1) |= 0x40; break;
+    case '1': tag_set(TAG_B1); break;
+    case '2': tag_set(TAG_B2); break;
     }
 }
 
 static void script_tag_c(struct script *s) {
     switch (script_char(s)) {
-    case 'f': U8(TAG_FLAGS_C) |= 0x08; break;
-    case 'g': U8(TAG_FLAGS_C) |= 0x20; break;
-    case 'l': U8(TAG_FLAGS_C) |= 0x40; break;
-    case 'p': U8(TAG_FLAGS_C) |= 0x10; break;
-    case 'w': U8(TAG_FLAGS_C) |= 0x04; break;
-    case 'x': s->pos++; U8(0x84810) = (uint8_t)script_number(s); return;
-    case 'y': s->pos++; U8(0x84811) = (uint8_t)script_number(s); return;
+    case 'f': tag_set(TAG_CF); break;
+    case 'g': tag_set(TAG_CG); break;
+    case 'l': tag_set(TAG_CL); break;
+    case 'p': tag_set(TAG_CP); break;
+    case 'w': tag_set(TAG_CW); break;
+    case 'x': s->pos++; U8(TAG_STEER_X) = (uint8_t)script_number(s); return;
+    case 'y': s->pos++; U8(TAG_STEER_Y) = (uint8_t)script_number(s); return;
     default: return;
     }
     s->pos++;
@@ -380,7 +357,7 @@ static void script_tag_j(struct script *s) {
         if (script_char(s) == '2') U8(TAG_FLAGS_J + 1) |= 0x20, s->pos++;
         else U8(TAG_FLAGS_J + 1) |= 0x10;
         break;
-    case 'n': U16(TAG_JOY_TIME) = (uint16_t)script_number(s); break;
+    case 'n': U16(TAG_FOLLOW_UP) = (uint16_t)script_number(s); break;
     case 'p': U8(TAG_FLAGS_J + 1) |= 0x01; break;
     case 'z': U16(TAG_FLAGS_J) = 0xFFFF; break;
     default: U8(TAG_FLAGS_J) |= attack_kind_bit(c); break;
@@ -411,7 +388,7 @@ static gptr script_target_move(struct script *s) {
 static void script_tag_m(struct script *s) {
     char c = (char)script_char(s);
     if (!c || !strchr("acdgimnoprsuxy", c)) {
-        U16(0x84818) = (uint16_t)script_number(s);
+        U16(TAG_OBJECT) = (uint16_t)script_number(s);
         return;
     }
     s->pos++;
@@ -420,18 +397,18 @@ static void script_tag_m(struct script *s) {
         U16(TAG_ANGLE) = (uint16_t)script_number(s);
         if (U16(TAG_ANGLE) == 1000) U16(TAG_ANGLE) = (uint16_t)random_below(360);
         break;
-    case 'c': U8(TAG_BLEND) |= 0x20; break;
-    case 'd': U16(0x8482C) = (uint16_t)script_number(s); break;
-    case 'g': U16(0x8482A) = (uint16_t)script_number(s); break;
-    case 'i': U16(0x84830) = (uint16_t)script_number(s); break;
+    case 'c': tag_set(TAG_MC); break;
+    case 'd': U16(TAG_OBJECT_END) = (uint16_t)script_number(s); break;
+    case 'g': U16(TAG_OBJECT_GRAVITY) = (uint16_t)script_number(s); break;
+    case 'i': U16(TAG_OBJECT_COUNT) = (uint16_t)script_number(s); break;
     case 'm': s->move = (uint16_t)script_number(s); break;
-    case 'n': U16(0x84828) = (uint16_t)script_number(s); break;
+    case 'n': U16(TAG_OBJECT_PLACE) = (uint16_t)script_number(s); break;
     case 'o': {
         gptr m = script_target_move(s);
         if (m) U8(m + 0x221) |= 0x80;
         break;
     }
-    case 'p': U16(0x84826) = (uint16_t)script_number(s); break;
+    case 'p': U16(TAG_OBJECT_LAYER) = (uint16_t)script_number(s); break;
     case 'r': {                         /* a random position at least N from the edges */
         c = (char)script_char(s);
         if (c != 'x' && c != 'y') break;
@@ -439,17 +416,17 @@ static void script_tag_m(struct script *s) {
         int32_t margin = (int8_t)script_number(s);
         int32_t size = c == 'x' ? 320 : 200;
         ICOUNT(10);
-        U16(c == 'x' ? 0x8481A : 0x8481C) = (uint16_t)(random_below((uint32_t)(size - 2 * margin)) + (uint32_t)margin);
+        U16(c == 'x' ? TAG_OBJECT_X : TAG_OBJECT_Y) = (uint16_t)(random_below((uint32_t)(size - 2 * margin)) + (uint32_t)margin);
         break;
     }
-    case 's': U16(0x8481C) = (uint16_t)-((U16(0x8498C) - 0xBC) << 2); break;
+    case 's': U16(TAG_OBJECT_Y) = (uint16_t)-((U16(0x8498C) - 0xBC) << 2); break;
     case 'u': {
         gptr m = script_target_move(s);
         if (m) U16(m + 0x220) = (uint16_t)((U16(m + 0x220) & 0x801F) | ((uint32_t)script_number(s) & 0x3FF) << 5);
         break;
     }
-    case 'x': U16(0x8481A) = (uint16_t)script_number(s); break;
-    case 'y': U16(0x8481C) = (uint16_t)script_number(s); break;
+    case 'x': U16(TAG_OBJECT_X) = (uint16_t)script_number(s); break;
+    case 'y': U16(TAG_OBJECT_Y) = (uint16_t)script_number(s); break;
     }
 }
 
@@ -516,15 +493,15 @@ static void script_tag_s(struct script *s) {
     }
     case 'd': U8(g_sound_tags) |= 2; break;
     case 'e': U8(g_sound_override + 2) = (uint8_t)(script_number(s) + 1); break;
-    case 'f': U16(0x84846) = (uint16_t)script_number(s); break;
+    case 'f': U16(TAG_SOUND_PITCH) = (uint16_t)script_number(s); break;
     case 'l': U16(g_sound_override + 2) = (uint16_t)script_number(s); break;
     case 'm':                           /* music: mfN, moN */
         c = (char)script_char(s);
         if (c != 'f' && c != 'o') break;
         s->pos++;
-        U8(c == 'f' ? 0x8482E : 0x8482F) = (uint8_t)(script_number(s) + 1);
+        U8(c == 'f' ? TAG_MUSIC_STOP : TAG_MUSIC_START) = (uint8_t)(script_number(s) + 1);
         break;
-    case 'p': U16(0x84824) = (uint16_t)script_number(s); break;
+    case 'p': U16(TAG_SOUND_PRIORITY) = (uint16_t)script_number(s); break;
     case 'w': {
         int32_t v = (int8_t)script_number(s);
         if (v > I32(g_freeze)) I32(g_freeze) = v;
@@ -535,21 +512,21 @@ static void script_tag_s(struct script *s) {
 
 static void script_tag_u(struct script *s) {
     switch (script_char(s)) {
-    case 'a': U8(TAG_FLAGS_U + 1) |= 0x08; break;
-    case 'b': U16(0x84842) = 1; break;
-    case 'c': U8(TAG_FLAGS_U + 1) |= 0x04; break;
-    case 'd': U8(TAG_FLAGS_U) |= 0x40; break;
-    case 'e': U8(TAG_FLAGS_U) |= 0x20; break;
-    case 'f': U8(TAG_FLAGS_U + 1) |= 0x02; break;
-    case 'g': U8(TAG_FLAGS_U + 1) |= 0x10; break;
-    case 'h': U8(TAG_FLAGS_U) |= 0x80; break;
-    case 'j': U8(TAG_FLAGS_C) |= 0x80; break;
-    case 'l': U8(TAG_FLAGS_U + 1) |= 0x20; break;
+    case 'a': tag_set(TAG_UA); break;
+    case 'b': U16(TAG_AFTERIMAGE) = 1; break;
+    case 'c': tag_set(TAG_UC); break;
+    case 'd': tag_set(TAG_UD); break;
+    case 'e': tag_set(TAG_UE); break;
+    case 'f': tag_set(TAG_UF); break;
+    case 'g': tag_set(TAG_UG); break;
+    case 'h': tag_set(TAG_UH); break;
+    case 'j': tag_set(TAG_UJ); break;
+    case 'l': tag_set(TAG_UL); break;
     case 'n': U8(s->anim + ANIM_FLAGS) &= 0xDF; break;
-    case 'r': U8(TAG_FLAGS_U) |= 0x10; break;
-    case 's': U8(TAG_FLAGS_U) |= 0x01; break;
-    case 'z': U8(TAG_FLAGS_U + 1) |= 0x01; break;
-    default: U8(TAG_BLEND + 1) |= 0x10; return;
+    case 'r': tag_set(TAG_UR); break;
+    case 's': tag_set(TAG_US); break;
+    case 'z': tag_set(TAG_UZ); break;
+    default: tag_set(TAG_U); return;
     }
     s->pos++;
 }
@@ -584,38 +561,38 @@ static void script_tag(struct script *s, int16_t total) {
     case 'a': script_tag_a(s); break;
     case 'b': script_tag_b(s); break;
     case 'c': script_tag_c(s); break;
-    case 'd': U16(0x84812) = (uint16_t)script_number(s); break;
-    case 'e': U16(0x847FE) = 1; break;
+    case 'd': U16(TAG_GO_TO) = (uint16_t)script_number(s); break;
+    case 'e': U16(TAG_AT_OPPONENT) = 1; break;
     case 'f': U8(TAG_DRAW) ^= 4; break;
-    case 'g': U16(0x847FA) = 1; break;
-    case 'h': U16(0x847FC) = 1; break;
-    case 'i': U16(0x84808) = 1; break;
+    case 'g': U16(TAG_GROUND) = 1; break;
+    case 'h': U16(TAG_STOP) = 1; break;
+    case 'i': U16(TAG_I) = 1; break;
     case 'j': script_tag_j(s); break;
-    case 'k': U16(0x84838) = (uint16_t)script_number(s); break;
-    case 'l': U16(0x84848) = (uint16_t)script_number(s); break;
+    case 'k': U16(TAG_DAMAGE) = (uint16_t)script_number(s); break;
+    case 'l': U16(TAG_SOUND_VOLUME) = (uint16_t)script_number(s); break;
     case 'm': script_tag_m(s); break;
-    case 'n': U16(0x84804) = 1; break;
+    case 'n': U16(TAG_HARMLESS) = 1; break;
     case 'o':
         c = (char)script_char(s);
         if (c != 'x' && c != 'y') break;
         s->pos++;
-        U16(c == 'x' ? 0x84820 : 0x84822) = (uint16_t)script_number(s);
+        U16(c == 'x' ? TAG_OFFSET_X : TAG_OFFSET_Y) = (uint16_t)script_number(s);
         break;
     case 'p': script_tag_p(s); break;
     case 'q': U16(TAG_COUNT) = (uint16_t)script_number(s); break;
     case 'r': U8(TAG_DRAW) ^= 1; break;
     case 's': script_tag_s(s); break;
-    case 't': U16(0x8480A) = 1; break;
+    case 't': U16(TAG_SOUND_IF_HIT) = 1; break;
     case 'u': script_tag_u(s); break;
     case 'v':
         if (script_char(s) == 's') {
             s->pos++;
-            U8(TAG_FLAGS_C) |= script_char(s) == 'x' ? 1 : 2;
+            tag_set(script_char(s) == 'x' ? TAG_VSX : TAG_VSY);
             s->pos++;
         }
-        U16(0x84800) = 1;
+        U16(TAG_VELOCITY) = 1;
         break;
-    case 'w': U16(0x84802) = 1; break;
+    case 'w': U16(TAG_BEHIND) = 1; break;
     case 'x': case 'y': script_tag_axis(s, total, c); break;
     case 'z': script_tag_z(s); break;
     }
@@ -726,8 +703,8 @@ void move_run_script(gptr m, int32_t tick) {
     ICOUNT(22);
     anim_run_script(m, tick);
     U8(m + 0x220) &= 0xF5;
-    if (U8(0x847F0) & 4) U8(m + 0x220) |= 2;
-    if (U8(0x8483A) & 0x20) U8(m + 0x220) |= 8;
+    if (tagged(TAG_AF)) U8(m + 0x220) |= 2;
+    if (tagged(TAG_UE)) U8(m + 0x220) |= 8;
     int16_t count = I16(TAG_COUNT);
     if (!count) return;
     ICOUNT(35);
@@ -766,7 +743,7 @@ int16_t anim_hit_test(gptr a, int32_t x_arg, int32_t y_arg, int32_t tick, uint32
     U16(0x8E4E4) = 0;
     U16(0x8E4E6) = 0;
     anim_run_script(a, tick);
-    bool mirrored = (flip ^ U16(0x84984)) & 1;
+    bool mirrored = (flip ^ U16(TAG_DRAW)) & 1;
     switch ((uint8_t)players) {
     case 0: low = 1, high = 96; break;
     case 1: low = 48, high = 96; break;

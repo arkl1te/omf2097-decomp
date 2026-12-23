@@ -3,13 +3,14 @@
 Open tasks and decisions for the native build in [recomp/](recomp/), as of 2026-12-23. How the build
 works, how to test it and which bugs are fixed is in [recomp/README.md](recomp/README.md).
 
-Order I recommend: convert the last function of the fight code, run the rollback test, then decide on online play.
+Order I recommend: run the rollback test, then decide on online play. The rest of the code can be converted at
+any time.
 
 Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.txt`.
 
 ## Status
 
-- 452 functions are hand-written C. `progress.py` shows 448 of 550 (49.4% of the instructions), as it
+- 454 functions are hand-written C. `progress.py` shows 450 of 542 (62.4% of the instructions), as it
   leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
   `mem_free`, `mem_free_slot`).
 - All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
@@ -25,51 +26,56 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 | Original modem/IPX network play | Skipped: too old to be worth it. Keep the generated code so the game still builds, but don't rewrite or test it. |
 | Online play with rollback | Not decided. Run the rollback test (below) first; it shows whether it can work. |
 
-## 1. Convert the fight code
+## 1. Convert the rest
 
-These matter most for understanding the game, for modding and for rollback:
+The fight code is done, and split the way rollback needs it: `fight_run` in `recomp/src/fight.c` (the loop),
+`har_animate` in `recomp/src/animate.c` (a robot's script, then drawing the robot) and
+`screen_collect_drawings` in `recomp/src/objects.c` (the same for the arena's objects).
 
-| Function | Instructions | What it is |
-|---|---|---|
-| `f_013d44` | 2335 | Runs a robot's script and draws the robot, in one function |
+The largest functions left: `f_04dc30` (2348), `f_03f218` (2318), `f_04bc84` (1557), `f_066180` (1403),
+`f_03d850` (1372), `f_063bc8` (1317). They belong to the menus, the mech lab and the screens between fights.
 
-The fight loop is done (`fight_run`, in `recomp/src/fight.c`) and split into steps: read input, advance
-the robots and the round by one tick, draw, wait, show.
-
-- [ ] Split `f_013d44` in the same way. Running the script changes the fight (positions, speeds, sounds,
-      hidden opponents), so replaying a frame for rollback has to do that part without drawing.
-
-Other large ones: `f_04dc30` (2348), `f_03f218` (2318), `screen_collect_drawings` (1917), `f_04bc84`
-(1557), `f_066180` (1403), `f_03d850` (1372), `f_063bc8` (1317).
-
-The eight `f_0257xx` functions (about 1,670 instructions each) start a few bytes apart, so they look
-like one routine with several entry points, counted eight times. If so, less is left than the
-percentage suggests.
+The program also has an old copy of `screen_collect_drawings` at `0x24AC0` that nothing calls. Eight pieces of
+it used to be counted as functions; `symbols.txt` now lists them as dead, so they are neither translated nor
+counted.
 
 ## 2. Small tasks
 
 - [ ] Find out what the main menu's NETWORK option does in our build. It must fail cleanly, not crash
       or hang. If it misbehaves, hide or disable it.
+- [ ] Search the older files in `recomp/src` for values kept across a call that can change them, where the
+      original reads them again. Two mistakes of this kind turned up in `make_object` and
+      `arena_hit_objects` (both fixed), and only tests aimed at those exact cases caught them.
 - [ ] Count network-only functions separately in `progress.py`, as otherwise it can never reach 100%.
       `com.c` has 22 unconverted functions. The test scenarios reach four of them (`f_02b064`,
       `f_02ba78`, `f_02d330`, `f_02db18`). Check what calls each of the other 18 before skipping it:
       some message code is shared with recordings.
-- [ ] Decide whether to fix the electric walls of the Power Plant, a mistake of the original game. The
-      arena's file gives both walls 20 damage, for robots that are knocked against them, but the damage
-      is never dealt:
-  - `har_hurt` (`0x101F8`, in `recomp/src/hits.c`) should check the script it was given. It checks the
-    one of the temporary move it has just made, which is always empty, so it gives up.
-  - The wall's lightning animation can't hurt either, as it has no collision points. In test fights,
-    robots hit these walls 29 times and never took damage from them.
-  - Our build does the same as the original. The fix is one line: `if (script)` instead of
-    `if (U32(m + MOVE_VICTIM))`. It would make fights in this arena harder than in the original, and the
-    code after that line has never run in a real fight, so test it well. If you fix it, list it in the
-    README under "Bugs fixed" and expect the self-tests of `har_hurt` and `har_hit_wall` to differ.
-- [ ] Make the speed keys useful in a fight. Not here: this repo keeps them as they are in the original, and
-      the change is for a separate repo later. In the original, F9 makes the game slower, but only
-      the first time in each fight: `fight_run` sets a counter so that a held key doesn't repeat, and never
-      counts it down. F10 should make it faster, but it quits the game at once, everywhere (`menu_input_poll`).
-      Our build does the same. No help text mentions either key.
+
+Mistakes of the original that stay as they are here; changing them is for a separate repo later:
+
+- [ ] **Speed keys.** F9 makes the game slower, but only the first time in each fight: `fight_run` sets a
+      counter so that a held key doesn't repeat, and never counts it down. F10 should make it faster, but it
+      quits the game at once, everywhere (`menu_input_poll`). No help text mentions either key.
+- [ ] **Steering in the air.** The scripts of some moves (one of Katana's, for example) let the player steer
+      the robot sideways and up and down, but up and down does nothing: for robots `har_animate` reads the
+      byte after the right one. It works for missiles.
+- [ ] **Bouncing off a wall.** A robot that Flail throws against a wall is no longer mirrored while it bounces
+      off, as the letter for its sprite takes the place of the "r" that mirrors it (`bounce_off_wall`).
+- [ ] **Winning without a move.** After a tournament fight that the player won without making a single move,
+      the game can stop with a division by zero: to pick a hidden opponent, `f_03f218` (not converted yet, at
+      `0x418E4`) divides the player's hits by the number of moves. The arena alone would have to beat the
+      opponent, so it hardly ever happens, and only three opponents ask for accuracy: Killian (WAR, 50%), Eva
+      Earlong (World, 35%) and Bethany (World, 10%).
+  - The fix is to multiply instead, `if (!moves || hits * 100 < needed * moves)` for "doesn't appear". It gives
+    the same answers otherwise. Without `!moves`, a player who never moved would count as accurate enough.
+  - The next condition, average damage (`0x41947`), divides by the number of hits, which can be 0 as well. That
+    can't crash here, as it's a floating point division: 0 damage / 0 hits counts as too little.
+- [ ] **Electric walls of the Power Plant.** The arena's file gives both walls 20 damage, for robots that are
+      knocked against them, but it is never dealt: `har_hurt` (`recomp/src/hits.c`) checks the script of the
+      temporary move it has just made, which is always empty, not the one it was given. In test fights, robots
+      hit these walls 29 times and never took damage from them. The fix is one line, `if (script)` instead of
+      `if (U32(m + MOVE_VICTIM))`. It would make fights there harder than in the original, and the code after
+      that line has never run in a real fight.
 
 ## 3. To check by playing
 
@@ -101,9 +107,14 @@ internet networking (UDP), not the original network code.
 - [x] **Fight loop:** converted and split into steps.
 - [ ] **Input:** feed all input in through one place. Now `read_input` in `recomp/src/fight.c` queues it, up
       to three times per frame at low speeds.
-- [ ] **Drawing:** split `f_013d44` (section 1), so that a frame can be replayed without drawing it.
+- [x] **Robots and objects:** what changes the fight (`script_advance`, `object_advance`) is apart from
+      drawing (`har_draw`, `object_draw`).
+- [ ] **Frames without drawing:** give `fight_frame_draw` a way to skip the drawing. Three things in
+      `har_draw` still have to happen: the script of a move shown instead ("bm") goes on, jumps run their
+      script again, and two flags are cleared. Hits read robots from the last picture (`anim_hit_test`), so
+      replayed frames need at least the robots drawn.
 - [ ] **Clock:** make it follow the frame count during online fights. Clock ticks are used in
-      `har_queue_input`, `har_play_sound`, `f_013d44`, `har_poll_input` and the fight loop itself.
+      `har_queue_input`, `har_play_sound`, `har_animate`, `har_poll_input` and the fight loop itself.
 - [ ] **Save and restore:** include what lives outside the game's memory: CPU registers, the list of
       heap blocks and open files (`runtime/dos.c`), timer and keyboard state (`runtime/io.c`), and
       sounds (`runtime/masi.c`). What the fight loop itself remembers is in one place, `struct fight` in

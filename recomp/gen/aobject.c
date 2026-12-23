@@ -591,13 +591,13 @@ L_0339a2:
   CALL(random_seed_abi, 0x339ad);                               // 0339a8
   EDX = M32(g_anim_table);                                      // 0339ad
   EAX = M32(g_buttons);                                         // 0339b3
-  CALL(screen_collect_drawings, 0x339bd);                       // 0339b8
+  CALL(screen_collect_drawings_abi, 0x339bd);                   // 0339b8
   EDX = 0x1e;                                                   // 0339bd
   EAX = M32(g_player1);                                         // 0339c2
-  CALL(f_013d44, 0x339cc);                                      // 0339c7
+  CALL(har_animate_abi, 0x339cc);                               // 0339c7
   EDX = 0x1f;                                                   // 0339cc
   EAX = M32(g_player2);                                         // 0339d1
-  CALL(f_013d44, 0x339db);                                      // 0339d6
+  CALL(har_animate_abi, 0x339db);                               // 0339d6
   if (M16(g_debug_border) == 0) goto L_0339f7;                  // 0339e3
   ICOUNT(8);
   EDX = 0x3c8;                                                  // 0339e5
@@ -817,7 +817,7 @@ L_060280:
   CALL(screen_animate_abi, 0x602b2);                            // 0602ad
   EDX = M32(g_anim_table);                                      // 0602b2
   EAX = M32(g_buttons);                                         // 0602b8
-  CALL(screen_collect_drawings, 0x602c2);                       // 0602bd
+  CALL(screen_collect_drawings_abi, 0x602c2);                   // 0602bd
   EAX = M32(g_anim_table);                                      // 0602c2
   EDX = 0;                                                      // 0602c7
   CALL(draw_list_draw_abi, 0x602ce);                            // 0602c9
@@ -877,7 +877,7 @@ L_067993:
   CALL(screen_animate_abi, 0x679df);                            // 0679da
   EDX = M32(g_anim_table);                                      // 0679df
   EAX = M32(g_buttons);                                         // 0679e5
-  CALL(screen_collect_drawings, 0x679ef);                       // 0679ea
+  CALL(screen_collect_drawings_abi, 0x679ef);                   // 0679ea
   EAX = M32(g_anim_table);                                      // 0679ef
   EDX = 0;                                                      // 0679f4
   CALL(draw_list_draw_abi, 0x679fb);                            // 0679f6
@@ -1553,7 +1553,7 @@ L_050637:
   ICOUNT(13);
   EDX = M32(g_anim_table);                                      // 050637
   EAX = M32(g_buttons);                                         // 05063d
-  CALL(screen_collect_drawings, 0x50647);                       // 050642
+  CALL(screen_collect_drawings_abi, 0x50647);                   // 050642
   EAX = M32(g_buttons);                                         // 050647
   CALL(arena_update_hazards_abi, 0x50651);                      // 05064c
   EDX = 0;                                                      // 050651
@@ -2642,7 +2642,7 @@ L_059eb4:
   CALL(screen_animate_abi, 0x59efe);                            // 059ef9
   EDX = M32(g_anim_table);                                      // 059efe
   EAX = M32(g_buttons);                                         // 059f04
-  CALL(screen_collect_drawings, 0x59f0e);                       // 059f09
+  CALL(screen_collect_drawings_abi, 0x59f0e);                   // 059f09
   EAX = M32(g_anim_table);                                      // 059f0e
   EDX = 0;                                                      // 059f13
   CALL(draw_list_draw_abi, 0x59f1a);                            // 059f15
@@ -2716,7 +2716,7 @@ L_039730:
   CALL(screen_animate_abi, 0x39779);                            // 039774
   EDX = M32(g_anim_table);                                      // 039779
   EAX = M32(g_buttons);                                         // 03977f
-  CALL(screen_collect_drawings, 0x39789);                       // 039784
+  CALL(screen_collect_drawings_abi, 0x39789);                   // 039784
   EAX = M32(g_anim_table);                                      // 039789
   EDX = 0;                                                      // 03978e
   CALL(draw_list_draw_abi, 0x39795);                            // 039790

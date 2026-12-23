@@ -999,7 +999,7 @@ void mechlab_start(void) {
     U8(U32(g_controls) + 0x415) = 0;
     palette_set_brightness(g_screen, 0, 0, 0xFF);
     backdrop_load(0x80CA4 /* "mechlab.bk" */);
-    call_guest(screen_collect_drawings, U32(g_buttons), U32(g_anim_table), 0, 0);
+    screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
     draw_list_draw(U32(g_anim_table), 0);
     frame_restore(U32(g_buttons));
     anim_table_new_frame(U32(g_anim_table));

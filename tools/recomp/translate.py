@@ -60,6 +60,7 @@ class Symbols:
         self.hooked = set()
         self.replaced = {}      # addr -> (return type, [(param type, param name)]): hand-written in src/
         self.stack_only = set()
+        self.dead = set()       # code that nothing reaches, left out
         self.data = []          # (addr, size, name)
         for raw in open(path):
             line, _, note = raw.partition('#')
@@ -91,6 +92,8 @@ class Symbols:
                         typ, _, pname = prm.rpartition(' ')
                         params.append((typ.strip(), pname))
                     self.replaced[a] = (m.group(1).strip(), params)
+            elif parts[0] == 'dead':
+                self.dead.add(int(parts[1], 16))
             elif parts[0] == 'data':
                 self.data.append((int(parts[1], 16), int(parts[2]), parts[3]))
         self.data.sort()
@@ -1194,6 +1197,7 @@ def main():
     im = Image(src)
     p = Program(im).run(extra_seeds=[a for a in SYMS.func if im.is_code(a)])
     p.unsupported = defaultdict(int)
+    p.func_entries -= SYMS.dead
     entries = sorted(p.func_entries & set(p.insns))
     for e in entries:                       # int386x stubs: "int N; ret"
         b = im.data[e - im.base:e - im.base + 3]

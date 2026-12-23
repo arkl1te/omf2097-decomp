@@ -212,7 +212,7 @@ L_063cd4:
   CALL(screen_load, 0x63cf7);                                   // 063cf2
   EDX = M32(g_anim_table);                                      // 063cf7
   EAX = M32(g_buttons);                                         // 063cfd
-  CALL(screen_collect_drawings, 0x63d07);                       // 063d02
+  CALL(screen_collect_drawings_abi, 0x63d07);                   // 063d02
   EAX = M32(g_anim_table);                                      // 063d07
   EDX = 0;                                                      // 063d0c
   CALL(draw_list_draw_abi, 0x63d13);                            // 063d0e

@@ -33,7 +33,7 @@ effects from `SOUNDS.DAT` mixed in software, output through SDL3 audio.
 | Path | Contents |
 | --- | --- |
 | `gen/<module>.c` | Generated C, one file per original source module (`main.c`, `fight.c`, … and `clib.c` for the Watcom runtime). `make regen` rewrites it |
-| `src/` | Hand-written, readable replacements for guest functions (`src/masicall.c`: the sound module) |
+| `src/` | Hand-written, readable replacements for guest functions (`src/masicall.c`: the sound module; `src/tags.h`: what the tags in animation scripts mean) |
 | `../tools/recomp/symbols.txt` | Names (and prototypes of replaced functions) for guest functions and globals |
 | `runtime/cpu.h`, `cpu.c` | Guest CPU state, memory, flags, x87, indirect dispatch, selectors |
 | `runtime/dos.c` | DOS (int 21h), BIOS (10h/16h/1Ah), DPMI (31h) services |
@@ -106,6 +106,10 @@ GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace fight/30908:n40,u
 GAME=/path/to/copy ../tools/recomp/selftest.sh ./omf-trace $(grep -v "^#" ../tools/recomp/selftests.txt)   # all saved specs
 ```
 
+The random values are the same each time; `OMF_SELFTEST_SEED=N` tries others, which can find rare differences.
+With some seeds the specs of `input_menu` never end, in the original either: it waits for a held key while it
+sets up a custom keyboard, and a test can't hold one.
+
 Whole fights are compared like this too (`fight/30c08:...`, the fight loop): setting up the arena, all rounds,
 the bonuses, Fire and Ice, menus, and playing a recording.
 
@@ -113,15 +117,18 @@ the bonuses, Fire and Ice, menus, and playing a recording.
 screen first; `OMF_SELFTEST_IN=ADDR` starts it when the game next calls the function at ADDR.
 
 One difference from the original remains on purpose: when a sprite sticks out above the area it is drawn
-into, the original works out which cells to refresh, up to the sprite's first visible row, from two variables
-it never set. It refreshes a few cells too many, and which ones is chance; `sprite_draw` starts the
-variables at 0. The cells drawn into are always refreshed, so nothing on the screen differs, but a replay
-of a function that draws such a sprite (`photo_draw`, for example) can report a MISMATCH in
+into, the original works out which cells to refresh in the sprite's first visible row and above from two
+variables it never set. `sprite_draw` starts them at 0. Both can refresh a few cells too many, but not always
+the same ones. The cells drawn into are always refreshed, so nothing on the screen differs, but a replay of a
+function that draws such a sprite (`photo_draw` or `draw_list_draw`, for example) can report a MISMATCH in
 `g_dirty_cells`. The specs for fights leave those cells out (`X0x8728c=10`).
 
 A replay of `run_order_program` always reports a MISMATCH: it starts another program, and the C library
 keeps its stack pointer (`0x82978`) meanwhile, which differs. The two fixes in `input_menu` (see "Bugs
-fixed") also show in self-tests of `config_menu` that open that menu, so its saved spec avoids it.
+fixed") also show in self-tests of `config_menu` that open that menu, so its saved specs avoid it, but
+not with every seed. Replays can also differ in three pointers of the C library (`0x82598`), which it sets at
+the game's first floating point operation: our code does some of the same sums with integers, so that
+operation can come later.
 
 Three more checks:
 
@@ -168,6 +175,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | Network play sent the wrong robot health (read 2 bytes too early) | `net_send_health`, `src/com.c` |
 | Registers the original keeps were changed (no visible effect known) | `get_ticks`, `src/timing.c`; `music_play`, `src/masicall.c` |
 | Arena objects of kinds 128 to 255 were not removed (no visible effect: the game only removes kind 27) | `arena_objects_disable`, `src/sprite.c` |
+| With all 200 places for arena objects taken, an object a robot touched could turn into the wrong one, when what it left behind took its own place | `arena_hit_objects`, `src/arena.c` |
 | A new menu item was marked as ready before its text was set (no visible effect known) | `menu_item_init`, `src/buttons.c` |
 
 ## Environment variables
@@ -185,7 +193,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | `OMF_LOG_MASI=1` | Log sound driver calls |
 | `OMF_COVERAGE=file` | (tracing build) write the guest functions called and how often |
 | `OMF_RANDOM_KEYS="seed:KEY KEY ..."` | Keep pressing random keys from the list once `OMF_KEYS` is done |
-| `OMF_EASY_WINS=1` | Player 1 keeps full health and player 2 has almost none, to reach the endings |
+| `OMF_EASY_WINS=1` | Player 1 keeps full health and player 2 has almost none after player 1's first move, to reach the endings |
 | `OMF_GUARD=1` | Log writes past the end of the game's memory blocks (checked every frame) |
 | `OMF_ORIGINAL=1` | (tracing build) use the original code of every rewritten function, to compare whole runs |
 | `OMF_STATS=1` | Print the sounds, songs and memory in use at exit |

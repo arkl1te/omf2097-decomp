@@ -5,8 +5,8 @@
  * caller can observe (the declared return width, registers the original preserves, all guest
  * memory but the dead stack, the display palette, interrupt vectors, and the ports, interrupts and
  * sound driver calls it used, in order) and exits with status 0 when every run matched. A stand-in
- * for the sound driver gives random answers, the same ones to both. A fatal error of the game ends
- * the call instead of the program.
+ * for the sound driver gives random answers, the same ones to both. A fatal error of the game, or a
+ * division by zero, ends the call instead of the program.
  *
  * SPEC lists the arguments in calling order (EAX, EDX, EBX, ECX, then the stack), comma-separated:
  *   pN      pointer to N random bytes (pN..M: bytes 0..M)   zN   pointer to N zero bytes
@@ -34,6 +34,8 @@
  *   wOFF=A..B    the same for a dword
  *   eOFF=A..B    set the byte at offset OFF of each of the arena's 200 objects (0x44 bytes apart) to
  *                a random value in [A, B]
+ *   OA..B        give most of the arena's objects that belong to a player (bits 0..1 of byte 0x6424, set that
+ *                first) a random move, A to B, of the player's robot, and the others none
  *   HOFF=N       like hADDR=N for the dword at offset OFF
  *   aOFF=N       point the dword at offset OFF to a random animation script of up to N letters
  * and, for the whole test:
@@ -61,6 +63,8 @@
  */
 #define _GNU_SOURCE
 #include <setjmp.h>
+#include <execinfo.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,6 +75,12 @@
 
 uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx);   /* src/guest.c */
 uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...);
+
+#ifdef OMF_TRACE
+int run_originals;
+#else
+static int run_originals;             /* no effect: the self-test needs the tracing build */
+#endif
 
 #define MAX_ARGS 200
 #define SCRIPT_LETTER_MAX (6 * 9 + 5)   /* longest letter of a random animation script */
@@ -181,6 +191,37 @@ int selftest_clock(uint32_t *ticks) {
         if (clock_reads % changes[i].every == 0) mem[changes[i].addr] = (uint8_t)changes[i].value;
     if (++clock_now >= 0x1800B0) clock_now = 0;          /* midnight */
     return 1;
+}
+
+/* A division by zero ends the call too: random data can cause that. The original stops there with an error,
+   hand-written code gets a signal. The two may have come to it at slightly different points, so of such a run
+   only that it happened to both is compared. */
+static volatile sig_atomic_t divided_by_zero;
+void selftest_divide_error(void) {
+    divided_by_zero = 1;
+    longjmp(fatal_jump, 2);
+}
+static void on_divide_signal(int sig) {
+    if (!SELFTEST) {
+        signal(sig, SIG_DFL);
+        return;                                  /* happens again, and ends the program */
+    }
+    selftest_divide_error();
+}
+
+/* A call that doesn't come back within a minute: say whose it is and where it is, then give up. */
+#define CALL_SECONDS 60
+static void on_alarm(int sig) {
+    (void)sig;
+    static const char *const text[2] = {"  a call of the hand-written function doesn't end\n", "  a call of the original doesn't end\n"};
+    void *frames[24];
+    const char *t = text[run_originals ? 1 : 0];
+    if (write(STDOUT_FILENO, t, strlen(t)) < 0) _exit(3);
+    char regs[120];
+    int n = snprintf(regs, sizeof regs, "  EAX=%x EBX=%x ECX=%x EDX=%x ESI=%x EDI=%x EBP=%x ESP=%x\n", EAX, EBX, ECX, EDX, ESI, EDI, EBP, ESP);
+    if (write(STDOUT_FILENO, regs, (size_t)n) < 0) _exit(3);
+    backtrace_symbols_fd(frames, backtrace(frames, 24), STDOUT_FILENO);      /* for addr2line -f -e omf-trace */
+    _exit(3);
 }
 
 static char first_error[200];
@@ -405,14 +446,8 @@ static void load_palette(uint8_t pal[256][3]) {
     for (int i = 0; i < 256; i++) vga_palette_set(i, pal[i][0], pal[i][1], pal[i][2]);
 }
 
-#ifdef OMF_TRACE
-int run_originals;
-#else
-static int run_originals;             /* no effect: the self-test needs the tracing build */
-#endif
-
-/* Returns the flags a caller could care about (interrupts allowed, direction), or -1 after a
-   fatal error, which leaves no registers to compare. */
+/* Returns the flags a caller could care about (interrupts allowed, direction), or a negative number after
+   an error, which leaves no registers to compare. */
 static int call_fn(guest_fn_t fn, int side, int interrupt) {
     int iflag = cpu.iflag, shadow = shadow_sp, flags;
     noting = &notes[side];
@@ -437,10 +472,14 @@ static int call_fn(guest_fn_t fn, int side, int interrupt) {
     shadow_stack[shadow_sp++] = HOST_RETURN;
     poll_counter = 0x7FFFFFFF;          /* no interrupts during the call, */
     cpu.iflag = 0;                      /* also when it polls the retrace port, which checks for them */
-    if (!setjmp(fatal_jump)) {
+    signal(SIGALRM, on_alarm);
+    alarm(CALL_SECONDS);
+    int ended = setjmp(fatal_jump);
+    if (!ended) {
         fn();
         flags = cpu.iflag << 1 | cpu.df;
-    } else flags = -1;
+    } else flags = -ended;                       /* -1 after a fatal error, -2 after a division by zero */
+    alarm(0);
     selftest_active = 0;
     run_originals = 0;
     shadow_sp = shadow;
@@ -499,7 +538,8 @@ void selftest_run(void) {
     }
     struct arg args[MAX_ARGS];
     int nargs = parse_spec(spec, args);
-    int undo = 0, keys = 0, errors = 0;
+    int undo = 0, keys = 0, errors = 0, divisions = 0;
+    sigaction(SIGFPE, &(struct sigaction){.sa_handler = on_divide_signal, .sa_flags = SA_NODEFER}, NULL);
     int runs = getenv("OMF_SELFTEST_N") ? atoi(getenv("OMF_SELFTEST_N")) : 500;
     for (int i = 0; i < nargs; i++) {
         if (args[i].kind == 'n' && (uint32_t)runs > args[i].a) runs = (int)args[i].a;
@@ -520,6 +560,8 @@ void selftest_run(void) {
             if (block) call_guest(w_free, block, 0, 0, 0);
         }
     }
+    printf("test begins\n");             /* so that a hang can be told from a game that never got here */
+    fflush(stdout);
     if (getenv("OMF_SELFTEST_SEED")) rng ^= strtoull(getenv("OMF_SELFTEST_SEED"), NULL, 0) * 0x2545F4914F6CDD1Dull;
 
     uint32_t heap_size = heap_top() - HEAP_BASE;
@@ -554,6 +596,13 @@ void selftest_run(void) {
             else if (args[i].kind == 'e')
                 for (uint32_t k = 0; k < 200; k++)
                     mem[owner + args[i].addr + k * 0x44] = (uint8_t)(args[i].a + rnd() % (args[i].b - args[i].a + 1));
+            else if (args[i].kind == 'O')
+                for (uint32_t k = 0; k < 200; k++) {
+                    uint32_t player = mem[owner + 0x6424 + k * 0x44] & 3, m = 0;
+                    if ((player == 1 || player == 2) && rnd() % 8)
+                        m = RD32(0x84970 + 4 * (player - 1)) + 0x970 + (args[i].a + rnd() % (args[i].b - args[i].a + 1)) * 0x230;
+                    memcpy(mem + owner + 0x6430 + k * 0x44, &m, 4);
+                }
             else if (args[i].kind == 'o') mem[owner + args[i].addr] = (uint8_t)x;
             else if (args[i].kind == 'w' || args[i].kind == '@' || args[i].kind == 'H' || args[i].kind == 'a') memcpy(mem + owner + args[i].addr, &x, 4);
             else if (args[i].kind == 'd' || args[i].kind == 'g' || args[i].kind == 'h') memcpy(mem + args[i].addr, &x, 4);
@@ -609,6 +658,14 @@ void selftest_run(void) {
         save_regs(&after_new);
         save_palette(pal2);
 
+        if (flags_orig == -2 && flags_new == -2) {
+            divisions++;
+            if (undo) {
+                memcpy(mem, low_start, LOW_SIZE);
+                memcpy(mem + HEAP_BASE, heap_start, heap_size);
+            }
+            continue;
+        }
         int bad = !same_notes(run);
         if (memcmp(vec1, pm_vec, sizeof vec1) || memcmp(sel1, pm_vec_sel, sizeof sel1)) {
             fprintf(stderr, "  run %d: different interrupt vectors\n", run);
@@ -664,6 +721,7 @@ void selftest_run(void) {
         }
     }
     lines_dump();
+    if (divisions) printf("  %d runs ended in a division by zero, on both sides\n", divisions);
     if (errors) printf("  %d runs ended in a fatal error of the game, the first: %s\n", errors, first_error);
     printf("selftest %06x %s: %s\n", addr, f->name, failures ? "MISMATCH" : "MATCH");
     printf("  cost: original %llu, hand-written %llu (%.2fx)\n", (unsigned long long)cost_orig, (unsigned long long)cost_new,

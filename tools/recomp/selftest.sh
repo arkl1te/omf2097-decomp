@@ -33,8 +33,10 @@ for t in "$@"; do
     wait "$pid"
     pid=
     out=$(cat "$tmp/out")
-    echo "$out" | grep -E '^selftest|^  run|^  cost|^  not counted' | head -12
-    echo "$out" | grep -q '^selftest.*: MATCH' || { fail=1; echo "$out" | grep -q '^selftest' || echo "selftest $t: did not run"; }
+    echo "$out" | grep -E "^selftest|^  run|^  cost|^  not counted|doesn't end|^  EAX=|^\S*omf\S*\(" | head -16
+    echo "$out" | grep -q '^selftest.*: MATCH' || { fail=1; echo "$out" | grep -q '^selftest' || {
+        if echo "$out" | grep -q '^test begins'; then echo "selftest $t: crashed or stopped in the middle"
+        else echo "selftest $t: the game never got to where it starts"; fi; }; }
     clean_up
 done
 exit $fail

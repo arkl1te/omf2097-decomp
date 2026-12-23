@@ -1,6 +1,7 @@
 /* Robots (HARs) in a fight: movement, input and the values of their moves, rewritten from the
  * recompiled code (in progress). Positions and speeds are 24.8 fixed point. */
 #include "har.h"
+#include "tags.h"
 #include "float.h"
 
 /* Construct a robot for player 1 (second = 0) or 2. */
@@ -302,10 +303,10 @@ void har_prepare_moves(gptr har) {
         for (int32_t tick = 0; tick < I16(m + MOVE_TICKS) - 1; tick++) {
             ICOUNT(60);
             anim_run_script(m, tick);
-            uint16_t hits = U16(0x84840);                /* the script says how many hits the move makes */
+            uint16_t hits = U16(TAG_COUNT);                /* the script says how many hits the move makes */
             if (hits) U8(m + MOVE_HITS_TOTAL) = (uint8_t)((U8(m + MOVE_HITS_TOTAL) & 0xF0) | (hits & 0x0F));
             gptr point = U32(m + MOVE_POINTS);
-            for (int32_t k = 0; k < U16(m + 8) && !U16(0x84804); k++, point += 4) {
+            for (int32_t k = 0; k < U16(m + 8) && !U16(TAG_HARMLESS); k++, point += 4) {
                 ICOUNT(17);
                 if (U16(point + 2) >> 10 != (U8(m + MOVE_FLAGS) & 0x1F)) continue;
                 if (!found) I32(m + MOVE_FIRST_HIT) = tick;

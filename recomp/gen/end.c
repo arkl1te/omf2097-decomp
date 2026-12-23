@@ -29,7 +29,7 @@ void guest_ending_frame_draw(void) {
   CALL(screen_animate_abi, 0x2f52f);                            // 02f52a
   EDX = M32(g_anim_table);                                      // 02f52f
   EAX = M32(g_buttons);                                         // 02f535
-  CALL(screen_collect_drawings, 0x2f53f);                       // 02f53a
+  CALL(screen_collect_drawings_abi, 0x2f53f);                   // 02f53a
   EAX = M32(g_anim_table);                                      // 02f53f
   EDX = 0;                                                      // 02f544
   CALL(draw_list_draw_abi, 0x2f54b);                            // 02f546

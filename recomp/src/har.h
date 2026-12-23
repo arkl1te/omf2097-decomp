@@ -3,6 +3,7 @@
 #pragma once
 #include "guest.h"
 
+#define HAR_SCRIPT_REST 0x08    /* gptr: the script of its move from the current letter on */
 #define HAR_STUN_WAIT 0x0C      /* uint16: set while a stunned robot can't be stunned again */
 #define HAR_MAY_START 0x0E      /* uint16: one bit for each category of move it may start */
 #define HAR_BUTTONS 0x34        /* bit 0 punch, bit 1 kick, bits 4..7 direction (uint32 as queued) */
@@ -13,6 +14,7 @@
 #define HAR_STATE 0x4C          /* uint8: current move */
 #define HAR_NEXT_STATE 0x4D     /* uint8: move to change to at once, 0xFF = none */
 #define HAR_INPUT 0x4E          /* uint8: who controls it, 5 = the computer, 9 = the network */
+#define HAR_SOUND_TIME 0x50     /* uint16: g_timer_ticks at its last sound */
 #define HAR_FOLLOW_UP 0x58      /* uint8: move that may cut the current one short */
 #define HAR_SITUATION 0x5A      /* uint16: what moves can require, see har_update_state */
 #define HAR_IMMUNE 0x5C         /* uint16: one bit for each category of move that can't hit it */
@@ -32,6 +34,8 @@
 #define HAR_STUN_RATE 0x8C      /* int32: how fast it goes down */
 #define HAR_STUN_MAX 0x90
 #define HAR_TICK 0x98           /* uint32: ticks into the current move */
+#define HAR_TARGET_X 0xA0       /* int32, pixels: where it walks to by itself, both 0 = nowhere */
+#define HAR_TARGET_Y 0xA4
 #define HAR_X 0xA8
 #define HAR_Y 0xAC
 #define HAR_SPEED_Y 0xB0
@@ -42,6 +46,7 @@
 #define HAR_GRAVITY 0xC4        /* added to HAR_SPEED_Y each tick */
 #define HAR_FLY_Y 0xC8          /* factors for being thrown about, 24.8 */
 #define HAR_FLY_X 0xCC
+#define HAR_JUMP_SPRITE 0xD0    /* uint8: last sprite of a jump straight up */
 #define HAR_OPPONENT 0xF8       /* gptr */
 #define HAR_HISTORY 0xFC        /* the last 20 directions, newest first, as digits of the numeric keypad */
 #define HAR_QUEUE 0x110         /* queued inputs, one dword each */
@@ -83,10 +88,13 @@
 #define HAR_SIDE 0x942          /* uint16, bit 14: second player's robot; low byte: more flags */
 #define HAR_FLAGS3 0x943        /* bit 3: near an object, bit 6: second player's, bit 7: walks */
 #define HAR_AI_FLAGS 0x945      /* uint8: bit 1 walks up, 2 walks away, 5 wants to throw, 6 to hit low */
-#define HAR_FLAGS6 0x946        /* uint16; bit 14: held still */
+#define HAR_FLAGS6 0x946        /* uint16: bits 0..3 ticks until the next afterimage, 4..13 for how long it is slowed down,
+                                   14 stands still because of that, 15 bounces off a wall */
 #define HAR_AI_SKILL 0x950      /* int32: how good the computer is */
 #define HAR_AI_BLOCKS 0x954     /* int32: and how good at blocking */
 #define HAR_AIR_FLAGS 0x948     /* uint8 */
+#define HAR_SHOWN_TICK 0x94A    /* int16: tick of */
+#define HAR_SHOWN_MOVE 0x94C    /* uint8: a move whose sprites are shown instead of its own, 0 = none */
 #define HAR_JUMP_WAIT 0x958     /* uint8: can't jump until it is 0 */
 #define HAR_CROUCH_TIME 0x959   /* uint8: ticks since it last crouched, for super jumps */
 #define HAR_IDLE_TIME 0x960     /* int32, 24.8: tick while it stands or crouches, */
@@ -153,6 +161,7 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define PILOT_LIKES_BACK 0xDA   /* and away */
 #define PILOT_WEAR 0xE0         /* float: how fast the values of moves shrink */
 #define PILOT_RECOVER 0xE4      /* float: and how fast they come back */
+#define PILOT_DRAW_FLAGS 0xF4   /* uint16: added to g_draw_flags for its robot */
 #define PILOT_HEALTH 0x108      /* int16 */
 #define PILOT_HEALTH_MAX 0x10A
 #define PILOT_LAST_X 0x10C      /* int16: where the robot was at the end of the fight */
@@ -187,15 +196,20 @@ enum {
     OBJECT_MOVE_X = 0x18,       /* added to the position too */
     OBJECT_MOVE_Y = 0x1C,
     OBJECT_GRAVITY = 0x20,      /* uint8, percent of a pixel per tick */
-    OBJECT_REPEAT = 0x22,       /* uint16 */
+    OBJECT_CHANCE = 0x21,       /* int8: a random number of its own */
+    OBJECT_DRAW_FLAGS = 0x22,   /* uint16: added to those its script gives, see g_draw_flags */
     OBJECT_AGE = 0x24,
     OBJECT_LAYER = 0x28,        /* bits 0..1: player whose colours it uses; bit 2: ends when that robot is hit, bit 3:
                                    when the other one is; bit 4: hits robots, stops at the ground */
     OBJECT_FLAGS = 0x2A,        /* bit 0 active, 2 on the first robot, 4 on the second, 5 mirrored, 6 stopped by the walls */
     OBJECT_BOUNCE = 0x2D,       /* bit 1: stops at the ground and the top, bit 3: bounces off the walls */
+    OBJECT_SHADOW = 0x2C,       /* uint16, low 9 bits (signed): how far below it its shadow is */
+    OBJECT_KIND = 0x2E,         /* uint16: bits 6..13 the screen animation it shows; bits 0..5 see OBJECT_POINTS */
+    OBJECT_PLACE = 0x30,        /* uint8, bits 0..5: where in the draw list */
     OBJECT_TIMING = 0x32,       /* uint16, bit 7: its frame doesn't advance; bit 8: held still;
                                    bits 10..12: how rarely it skips a frame */
     OBJECT_SCRIPT = 0x34,       /* gptr: the move it belongs to */
+    OBJECT_SPRITE = 0x38,       /* gptr: with bit 8 of OBJECT_TIMING, the sprite it shows; else its own script, or 0 */
     OBJECT_FRAME = 0x3C,        /* int16: ticks into its animation */
     OBJECT_LIFE = 0x3E,         /* uint16: ticks it is shown for */
     OBJECT_POINTS = 0x40,       /* uint32: hundreds of points it brings */

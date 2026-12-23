@@ -4617,8 +4617,8 @@ L_013d17:
   RET();                                                        // 013d23
 }
 
-/* f_013d44 @ 0x013d44 */
-void f_013d44(void) {
+/* har_animate_abi @ 0x013d44 */
+void guest_har_animate(void) {
   FN_ENTER(0x13d44u);
   ICOUNT(20);
   PUSH32(EBX);                                                  // 013d44
@@ -13158,7 +13158,7 @@ L_01b1d7:
   CALL(anim_table_new_frame_abi, 0x1b293);                      // 01b28e
   EDX = M32(g_anim_table);                                      // 01b293
   EAX = M32(g_buttons);                                         // 01b299
-  CALL(screen_collect_drawings, 0x1b2a3);                       // 01b29e
+  CALL(screen_collect_drawings_abi, 0x1b2a3);                   // 01b29e
   EAX = M32(g_anim_table);                                      // 01b2a3
   EDX = 0;                                                      // 01b2a8
   CALL(draw_list_draw_abi, 0x1b2af);                            // 01b2aa

@@ -429,7 +429,7 @@ void guest_credits_frame(void) {
   BL = AL;                                                      // 02f1c2
   EDX = M32(g_anim_table);                                      // 02f1c4
   EAX = M32(g_buttons);                                         // 02f1ca
-  CALL(screen_collect_drawings, 0x2f1d4);                       // 02f1cf
+  CALL(screen_collect_drawings_abi, 0x2f1d4);                   // 02f1cf
   if (BL != 0) goto L_02f1ee;                                   // 02f1d6
   ICOUNT(5);
   EAX = M32(g_anim_table);                                      // 02f1d8

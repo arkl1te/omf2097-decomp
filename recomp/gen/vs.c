@@ -197,7 +197,7 @@ L_0662f7:
   CALL(frame_save_abi, 0x66301);                                // 0662fc
   EDX = M32(g_anim_table);                                      // 066301
   EAX = M32(g_buttons);                                         // 066307
-  CALL(screen_collect_drawings, 0x66311);                       // 06630c
+  CALL(screen_collect_drawings_abi, 0x66311);                   // 06630c
   EAX = M32(g_anim_table);                                      // 066311
   EDX = 0;                                                      // 066316
   CALL(draw_list_draw_abi, 0x6631d);                            // 066318

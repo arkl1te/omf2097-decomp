@@ -16,7 +16,7 @@ const struct guest_fn guest_fns[] = {
   {0x112a4u, har_update_state_abi},
   {0x11870u, har_play_sound_abi},
   {0x11b3cu, har_tick_abi},
-  {0x13d44u, f_013d44},
+  {0x13d44u, har_animate_abi},
   {0x1667cu, har_control_abi},
   {0x16c88u, har_check_hit_abi},
   {0x16f74u, har_can_start_abi},
@@ -68,20 +68,12 @@ const struct guest_fn guest_fns[] = {
   {0x215c8u, anim_hit_test_abi},
   {0x21828u, har_hit_test_abi},
   {0x21860u, anim_checksum_abi},
-  {0x21930u, screen_collect_drawings},
+  {0x21930u, screen_collect_drawings_abi},
   {0x23a6cu, arena_hit_objects_abi},
   {0x23c5cu, arena_update_hazards_abi},
   {0x23fccu, hazard_hit_abi},
   {0x24080u, arena_object_add_abi},
   {0x245b8u, arena_object_move_abi},
-  {0x257a8u, f_0257a8},
-  {0x257b1u, f_0257b1},
-  {0x257c4u, f_0257c4},
-  {0x257d2u, f_0257d2},
-  {0x257dcu, f_0257dc},
-  {0x257e6u, f_0257e6},
-  {0x257efu, f_0257ef},
-  {0x257fdu, f_0257fd},
   {0x26854u, screen_play_sound_abi},
   {0x26d7cu, arena_object_end_abi},
   {0x27018u, arena_find_near_object_abi},
@@ -1159,7 +1151,7 @@ const struct guest_fn guest_fns[] = {
   {0x73364u, f_073364},
   {0x73366u, f_073366},
 };
-const unsigned guest_fn_count = 1155;
+const unsigned guest_fn_count = 1147;
 
 /* Replaced functions: original and hand-written version (selftest.c). */
 const struct replaced_fn replaced_fns[] = {
@@ -1175,6 +1167,7 @@ const struct replaced_fn replaced_fns[] = {
   {0x112a4u, guest_har_update_state, har_update_state_abi, 0, "har_update_state", 0},
   {0x11870u, guest_har_play_sound, har_play_sound_abi, 32, "har_play_sound", 0},
   {0x11b3cu, guest_har_tick, har_tick_abi, 0, "har_tick", 0},
+  {0x13d44u, guest_har_animate, har_animate_abi, 0, "har_animate", 0},
   {0x1667cu, guest_har_control, har_control_abi, 0, "har_control", 0},
   {0x16c88u, guest_har_check_hit, har_check_hit_abi, 8, "har_check_hit", 0},
   {0x16f74u, guest_har_can_start, har_can_start_abi, 32, "har_can_start", 0},
@@ -1218,6 +1211,7 @@ const struct replaced_fn replaced_fns[] = {
   {0x215c8u, guest_anim_hit_test, anim_hit_test_abi, 16, "anim_hit_test", 0},
   {0x21828u, guest_har_hit_test, har_hit_test_abi, 32, "har_hit_test", 0},
   {0x21860u, guest_anim_checksum, anim_checksum_abi, 32, "anim_checksum", 0},
+  {0x21930u, guest_screen_collect_drawings, screen_collect_drawings_abi, 0, "screen_collect_drawings", 0},
   {0x23a6cu, guest_arena_hit_objects, arena_hit_objects_abi, 0, "arena_hit_objects", 0},
   {0x23c5cu, guest_arena_update_hazards, arena_update_hazards_abi, 0, "arena_update_hazards", 0},
   {0x23fccu, guest_hazard_hit, hazard_hit_abi, 0, "hazard_hit", 0},
@@ -1614,7 +1608,7 @@ const struct replaced_fn replaced_fns[] = {
   {0x6a3b0u, guest_str_scramble, str_scramble_abi, 0, "str_scramble", 0},
   {0x6a404u, guest_str_descramble, str_descramble_abi, 0, "str_descramble", 0},
 };
-const unsigned replaced_fn_count = 450;
+const unsigned replaced_fn_count = 452;
 const struct replaced_fn replaced_isrs[] = {    /* interrupt handlers */
   {0x38170u, guest_keyboard_interrupt, keyboard_interrupt_abi, 0, "keyboard_interrupt", 0},
   {0x38228u, guest_timer_interrupt, timer_interrupt_abi, 0, "timer_interrupt", 0},

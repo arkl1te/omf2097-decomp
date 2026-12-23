@@ -994,7 +994,7 @@ void guest_intro_frame(void) {
   BL = AL;                                                      // 037e62
   EDX = M32(g_anim_table);                                      // 037e64
   EAX = M32(g_buttons);                                         // 037e6a
-  CALL(screen_collect_drawings, 0x37e74);                       // 037e6f
+  CALL(screen_collect_drawings_abi, 0x37e74);                   // 037e6f
   if (BL != 0) goto L_037e8e;                                   // 037e76
   ICOUNT(5);
   EAX = M32(g_anim_table);                                      // 037e78

@@ -86,6 +86,13 @@ void har_tick_abi(void) {
   RET();
 }
 
+void har_animate_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_animate);
+  FN_ENTER(0x13d44u);
+  har_animate((gptr)EAX, (int32_t)EDX);
+  RET();
+}
+
 void har_control_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_control);
   FN_ENTER(0x1667cu);
@@ -384,6 +391,13 @@ void anim_checksum_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_anim_checksum);
   FN_ENTER(0x21860u);
   EAX = (uint32_t)anim_checksum((gptr)EAX);
+  RET();
+}
+
+void screen_collect_drawings_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_screen_collect_drawings);
+  FN_ENTER(0x21930u);
+  screen_collect_drawings((gptr)EAX, (gptr)EDX);
   RET();
 }
 

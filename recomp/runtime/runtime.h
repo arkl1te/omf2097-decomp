@@ -69,6 +69,7 @@ int selftest_clock(uint32_t *ticks);     /* the BIOS tick count, if the test has
 int selftest_malloc_fails(uint32_t size);
 int selftest_open_fails(void);
 uint8_t selftest_joystick(int start);    /* what port 0x201 reads */
+void selftest_divide_error(void);        /* the same for a division by zero */
 void selftest_fatal(void);               /* the game stopped with an error: ends the call */
 int dos_host_file(int handle);           /* the host's descriptor of an open DOS handle */
 void dos_close_others(uint32_t keep);    /* close the handles not in the bit mask */
