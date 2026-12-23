@@ -339,8 +339,8 @@ L_02733a:
   RET();                                                        // 027344
 }
 
-/* f_027348 @ 0x027348 */
-void f_027348(void) {
+/* arena_shake_abi @ 0x027348 */
+void guest_arena_shake(void) {
   FN_ENTER(0x27348u);
   ICOUNT(12);
   PUSH32(ECX);                                                  // 027348

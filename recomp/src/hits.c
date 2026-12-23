@@ -27,7 +27,7 @@ uint8_t har_check_hit(gptr har) {
     if (U8(m + MOVE_STATE) & 8) {                        /* hits wherever the opponent stands */
         if (!har_grounded(opponent) || U32(opponent + HAR_REELING)) return 0;
         U8(opponent + HAR_FLAGS) &= (uint8_t)~HAR_BLOCKING;
-        U8(har + HAR_FLAGS5) &= 0xEF;
+        U8(har + HAR_AI_FLAGS) &= 0xEF;
         hit = 1;
     } else {
         gptr points = U32(m + MOVE_POINTS);
@@ -44,8 +44,8 @@ uint8_t har_check_hit(gptr har) {
         }
         if (hit) x = I16(0x8E4E4), y = I16(0x8E4E6);
     }
-    if (U8(har + HAR_FLAGS5) & 0x10) {
-        U8(har + HAR_FLAGS5) &= 0xEF;
+    if (U8(har + HAR_AI_FLAGS) & 0x10) {
+        U8(har + HAR_AI_FLAGS) &= 0xEF;
         return 0;
     }
     if (!(U8(opponent + HAR_FLAGS) & HAR_CAN_BE_HIT) && (U8(m + MOVE_POWER) || !har_grounded(opponent))) return 0;
@@ -103,7 +103,7 @@ void hars_check_hits(void) {
 
 /* Speed of a robot's objects in percent of a pixel per tick, from its factor. */
 static uint8_t object_gravity(gptr har) {
-    return (uint8_t)dbl_to_uint(dbl_mul(dbl_from_flt(flt_from_dbl(dbl_mul(dbl_from_int(I32(har + HAR_FAST)), 1.0 / 256))), 100.0));
+    return (uint8_t)dbl_to_uint(dbl_mul(dbl_from_flt(flt_from_dbl(dbl_mul(dbl_from_int(I32(har + HAR_GRAVITY)), 1.0 / 256))), 100.0));
 }
 
 /* Start an object's animation over with another move of its robot. */
@@ -284,7 +284,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
 
 /* ---- points ------------------------------------------------------------------------------------- */
 
-static void add_points(uint32_t side, uint32_t score) { I32(g_points + 4 * side) += (int32_t)score * I32(g_points_factor); }
+void add_points(uint32_t side, int32_t points) { I32(g_points + 4 * side) += points * I32(g_points_factor); }
 
 /* Let `text` and a number of points (0 = none) rise from a robot. `flags` bit 0: they fly to the
    player's points at the top, bit 1: they bring them. The computer gets none. */
@@ -393,12 +393,9 @@ static void choose_mood(gptr pilot) {
     }
 }
 
-/* Count a hit for the attacker's combo, and for hits on a robot that is already flying. A combo of more
-   than 3 hits of the robot that is hit now ends, and is shown. */
-static void count_combo(gptr har, gptr opponent, uint32_t score) {
-    ICOUNT(60);
-    U16(opponent + HAR_COMBO) = (uint16_t)((U16(opponent + HAR_COMBO) & 0xFC00) | ((U16(opponent + HAR_COMBO) + 1) & 0x3FF));
-    U16(opponent + HAR_COMBO_POINTS) += (uint16_t)score;
+/* End a robot's combo, and show it if it had more than 3 hits. */
+void har_end_combo(gptr har) {
+    ICOUNT(15);
     uint32_t combo = U16(har + HAR_COMBO) & 0x3FF;
     if (combo > 3) {
         ICOUNT(55);
@@ -410,6 +407,15 @@ static void count_combo(gptr har, gptr opponent, uint32_t score) {
     }
     U16(har + HAR_COMBO) &= 0xFC00;
     U16(har + HAR_COMBO_POINTS) = 0;
+}
+
+/* Count a hit for the attacker's combo, and for hits on a robot that is already flying. The combo of the
+   robot that is hit ends. */
+static void count_combo(gptr har, gptr opponent, uint32_t score) {
+    ICOUNT(45);
+    U16(opponent + HAR_COMBO) = (uint16_t)((U16(opponent + HAR_COMBO) & 0xFC00) | ((U16(opponent + HAR_COMBO) + 1) & 0x3FF));
+    U16(opponent + HAR_COMBO_POINTS) += (uint16_t)score;
+    har_end_combo(har);
     if (U8(har + HAR_STATE) == STATE_HURT) {
         ICOUNT(23);
         U16(opponent + HAR_CHAIN_POINTS) += (uint16_t)score;
@@ -430,7 +436,7 @@ static void keep_flying(gptr har, gptr opponent, gptr m, int32_t away) {
         ICOUNT(30);
         U8(har + HAR_AIR_FLAGS) |= 1;
         gptr attack = har_move(opponent);
-        if (U8(attack + MOVE_NEEDS + 1) & 0x10) U16(opponent + 0x946) = (U16(opponent + 0x946) & 0xC00F) | 0x160;
+        if (U8(attack + MOVE_NEEDS + 1) & 0x10) U16(opponent + HAR_FLAGS6) = (U16(opponent + HAR_FLAGS6) & 0xC00F) | 0x160;
         if ((U8(attack + MOVE_NEEDS) & 4) && category != CAT_ARENA && move_category(attack) != CAT_THROW) {
             ICOUNT(25);
             bool jumping = move_category(attack) == CAT_JUMPING;
@@ -473,7 +479,7 @@ void har_take_hit(gptr har, int32_t x_arg, int32_t y_arg, int32_t damage_arg, in
     U8(har + HAR_BONUS) &= 0xF9;
     U8(0x8726A) = (uint8_t)side;
     if ((U8(har + HAR_SIDE) & HAR_FLYING) || !har_grounded(har)) U8(m + MOVE_STATE) |= 0x10;
-    U8(har + HAR_FLAGS5) &= 0x9F;
+    U8(har + HAR_AI_FLAGS) &= 0x9F;
     choose_mood(pilot);
     U32(har + HAR_HIT_BY) = m;
     int32_t percent = U8(opponent + HAR_DAMAGE_PERCENT) & 0x7F;
@@ -485,13 +491,13 @@ void har_take_hit(gptr har, int32_t x_arg, int32_t y_arg, int32_t damage_arg, in
     ICOUNT(90);
     if (!har_grounded(opponent)) {
         float gain = flt_mul(flt_mul(FLT(other_pilot + PILOT_WEAR), flt_from_int(damage + 10)), 1.0f / 3);
-        I32(opponent + 0x8E8) = flt_to_int(flt_add(flt_from_int(I32(opponent + 0x8E8)), gain));
+        I32(opponent + HAR_AI_JUMPS) = flt_to_int(flt_add(flt_from_int(I32(opponent + HAR_AI_JUMPS)), gain));
     }
     if (U32(har + HAR_HIT_BY))
         har_wear_move(opponent, U8(m + MOVE_NUMBER), flt_to_int(flt_mul(flt_from_int(-(damage + 4)), FLT(other_pilot + PILOT_WEAR))));
     if (!har_grounded(har)) {
         float loss = flt_mul(flt_mul(FLT(pilot + PILOT_WEAR), flt_from_int(damage + 25)), 0.5f);
-        I32(har + 0x8E8) = flt_to_int(flt_sub(flt_from_int(I32(har + 0x8E8)), loss));
+        I32(har + HAR_AI_JUMPS) = flt_to_int(flt_sub(flt_from_int(I32(har + HAR_AI_JUMPS)), loss));
     }
     har_wear_move(har, U8(har + HAR_STATE), damage * 2);
 
@@ -592,10 +598,10 @@ void har_block(gptr har, gptr m) {
     volume = volume < 10 ? 10 : volume > 60 ? 60 : volume;
     move_count_hit(m);
     U8(har + HAR_BLOCKED_STATE) = U8(opponent + HAR_STATE);
-    if (U8(m + MOVE_THEN) && (U8(opponent + HAR_FLAGS5) & 8)) {        /* the attack goes on all the same */
+    if (U8(m + MOVE_THEN) && (U8(opponent + HAR_AI_FLAGS) & 8)) {        /* the attack goes on all the same */
         ICOUNT(34);
         gptr next = MOVE(opponent, U8(har_move(opponent) + MOVE_THEN));
-        U8(next + MOVE_NEXT) = (U8(next + MOVE_NEXT) & 0x80) | (U8(opponent + HAR_STATE) & 0x7F);
+        move_link(next, U8(opponent + HAR_STATE));
         U8(opponent + HAR_STATE) = U8(m + MOVE_THEN);
         U8(m + MOVE_HITS) &= 0xF0;
         U8(opponent + HAR_SIDE) &= (uint8_t)~HAR_MOVED;
@@ -639,7 +645,7 @@ void har_block(gptr har, gptr m) {
 static void attack_goes_on(gptr har, gptr opponent, gptr m, uint32_t then) {
     ICOUNT(75);
     gptr next = MOVE(opponent, U8(har_move(opponent) + MOVE_THEN));
-    U8(next + MOVE_NEXT) = (U8(next + MOVE_NEXT) & 0x80) | (U8(opponent + HAR_STATE) & 0x7F);
+    move_link(next, U8(opponent + HAR_STATE));
     next = MOVE(opponent, then);
     U8(opponent + HAR_STATE) = (uint8_t)then;
     if (move_category(next) == CAT_THROW) U8(opponent + HAR_FLAGS) |= HAR_THROWING;

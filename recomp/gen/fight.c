@@ -2512,9 +2512,9 @@ L_03185f:
   M16(EAX + 0xa2) = BX;                                         // 0318da
   M16(EAX + 0xa4) = CX;                                         // 0318e1
   EAX = M32(g_player1);                                         // 0318e8
-  CALL(f_01d6f8, 0x318f2);                                      // 0318ed
+  CALL(har_prepare_moves_abi, 0x318f2);                         // 0318ed
   EAX = M32(g_player2);                                         // 0318f2
-  CALL(f_01d6f8, 0x318fc);                                      // 0318f7
+  CALL(har_prepare_moves_abi, 0x318fc);                         // 0318f7
   EAX = M32(g_player2);                                         // 0318fc
   AL = M8(EAX + 0x4e);                                          // 031901
   EAX &= 0xff;                                                  // 031904
@@ -2661,7 +2661,7 @@ L_031a77:
   M8(g_fight_left) = AH;                                        // 031b00
   EAX = ECX;                                                    // 031b06
   M32(g_fight_over) = EDI;                                      // 031b08
-  CALL(f_027348, 0x31b13);                                      // 031b0e
+  CALL(arena_shake_abi, 0x31b13);                               // 031b0e
   EDX = M32(g_player1);                                         // 031b13
   BL = M8(EDX + 0x93d);                                         // 031b19
   BL &= 0xf7;                                                   // 031b1f
@@ -2829,7 +2829,7 @@ L_031e0a:
   EAX = M32(g_buttons);                                         // 031e0a
   EBX = 0;                                                      // 031e0f
   EDX = 0;                                                      // 031e11
-  CALL(f_027348, 0x31e18);                                      // 031e13
+  CALL(arena_shake_abi, 0x31e18);                               // 031e13
   if (M16(0x8b8f6) == 0) goto L_031e60;                         // 031e20
   ICOUNT(11);
   EDX = 0x3c8;                                                  // 031e22
@@ -2881,9 +2881,9 @@ L_031e7d:
   EAX = M32(g_player2);                                         // 031e91
   CALL(har_update_state_abi, 0x31e9b);                          // 031e96
   EAX = M32(g_player1);                                         // 031e9b
-  CALL(f_011b3c, 0x31ea5);                                      // 031ea0
+  CALL(har_tick_abi, 0x31ea5);                                  // 031ea0
   EAX = M32(g_player2);                                         // 031ea5
-  CALL(f_011b3c, 0x31eaf);                                      // 031eaa
+  CALL(har_tick_abi, 0x31eaf);                                  // 031eaa
   EAX = M32(g_player1);                                         // 031eaf
   CALL(har_clamp_to_arena_abi, 0x31eb9);                        // 031eb4
   EAX = M32(g_player2);                                         // 031eb9
@@ -2922,10 +2922,10 @@ L_031efb:
   EDX = 1;                                                      // 031f38
   CALL(joystick_read_abi, 0x31f42);                             // 031f3d
   EAX = M32(g_player1);                                         // 031f42
-  CALL(f_0514f0, 0x31f4c);                                      // 031f47
+  CALL(har_poll_input_abi, 0x31f4c);                            // 031f47
   EDX = 1;                                                      // 031f4c
   EAX = M32(g_player2);                                         // 031f51
-  CALL(f_0514f0, 0x31f5b);                                      // 031f56
+  CALL(har_poll_input_abi, 0x31f5b);                            // 031f56
   EAX = M32(g_net_frame);                                       // 031f5b
   EBX = 0x3c;                                                   // 031f60
   CALL(random_seed_abi, 0x31f6a);                               // 031f65
@@ -3441,10 +3441,10 @@ L_0326c5:
   CALL(joystick_read_abi, 0x326ea);                             // 0326e5
   EDX = 0;                                                      // 0326ea
   EAX = M32(g_player1);                                         // 0326ec
-  CALL(f_0514f0, 0x326f6);                                      // 0326f1
+  CALL(har_poll_input_abi, 0x326f6);                            // 0326f1
   EAX = M32(g_player2);                                         // 0326f6
   EDX = 0;                                                      // 0326fb
-  CALL(f_0514f0, 0x32702);                                      // 0326fd
+  CALL(har_poll_input_abi, 0x32702);                            // 0326fd
 L_032702:
   ICOUNT(4);
   EAX = M32(g_replay_flags);                                    // 032702
@@ -3589,10 +3589,10 @@ L_0328a5:
   CALL(joystick_read_abi, 0x328cf);                             // 0328ca
   EDX = 0;                                                      // 0328cf
   EAX = M32(g_player1);                                         // 0328d1
-  CALL(f_0514f0, 0x328db);                                      // 0328d6
+  CALL(har_poll_input_abi, 0x328db);                            // 0328d6
   EAX = M32(g_player2);                                         // 0328db
   EDX = 0;                                                      // 0328e0
-  CALL(f_0514f0, 0x328e7);                                      // 0328e2
+  CALL(har_poll_input_abi, 0x328e7);                            // 0328e2
 L_0328e7:
   ICOUNT(2);
   if (S8(ESP + 0x90) == 0) goto L_0329f4;                       // 0328ef

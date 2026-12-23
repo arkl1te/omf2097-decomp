@@ -79,6 +79,13 @@ void har_play_sound_abi(void) {
   RET_N(8);
 }
 
+void har_tick_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_tick);
+  FN_ENTER(0x11b3cu);
+  har_tick((gptr)EAX);
+  RET();
+}
+
 void har_control_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_control);
   FN_ENTER(0x1667cu);
@@ -230,6 +237,13 @@ void arena_start_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_arena_start);
   FN_ENTER(0x1b070u);
   arena_start((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void har_prepare_moves_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_prepare_moves);
+  FN_ENTER(0x1d6f8u);
+  har_prepare_moves((gptr)EAX);
   RET();
 }
 
@@ -454,6 +468,13 @@ void screen_animate_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_screen_animate);
   FN_ENTER(0x2722cu);
   screen_animate((gptr)EAX, (uint32_t)EDX, (uint32_t)EBX);
+  RET();
+}
+
+void arena_shake_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_arena_shake);
+  FN_ENTER(0x27348u);
+  arena_shake((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
   RET();
 }
 
@@ -1581,6 +1602,13 @@ void har_queue_input_abi(void) {
   RET();
 }
 
+void har_poll_input_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_poll_input);
+  FN_ENTER(0x514f0u);
+  har_poll_input((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
 void har_read_inputs_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_read_inputs);
   FN_ENTER(0x52f50u);
@@ -1592,6 +1620,13 @@ void har_mirror_direction_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_mirror_direction);
   FN_ENTER(0x533e0u);
   har_mirror_direction((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void ai_answer_move_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_ai_answer_move);
+  FN_ENTER(0x534a0u);
+  ai_answer_move((gptr)EAX, (gptr)EDX);
   RET();
 }
 

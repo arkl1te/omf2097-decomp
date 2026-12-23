@@ -938,3 +938,70 @@ void fight_photo_take(void) {
         }
     }
 }
+
+/* Shake the screen: start with (x, y) pixels, or go on with (0, 0). Each direction swings back, to the
+   middle, over and to the middle again, a little less each time. (-1, -1) stops it. Nothing happens
+   unless the SCREEN SHAKES option is on. Sideways, the columns that come into view are filled in. */
+void arena_shake(gptr unused, int32_t x_arg, int32_t y_arg) {
+    enum { SHOWN_X = 0x82EAC, SHOWN_Y = 0x82EAE, SIZE_X = 0x82EB0, SIZE_Y = 0x82EB2, STEP_X = 0x82EB4, STEP_Y = 0x82EB5, LINES = 200 };
+    (void)unused;
+    ICOUNT(17);
+    int32_t start_x = (int16_t)x_arg, start_y = (int16_t)y_arg;
+    if (!(U8(g_options) & 0x40)) return;
+    if (start_x == -1 && start_y == -1) {
+        U32(SHOWN_X) = 0;                                /* and SHOWN_Y */
+        U32(SIZE_X) = 0;
+        U16(STEP_X) = 0;
+        return;
+    }
+    ICOUNT(35);
+    if (start_x) U8(STEP_X) = start_x > 0 ? 2 : 0, U16(SIZE_X) = (uint16_t)abs(start_x);
+    if (start_y) U8(STEP_Y) = start_y > 0 ? 2 : 0, U16(SIZE_Y) = (uint16_t)abs(start_y);
+    int32_t x = 0, y = 0;
+    if (U16(SIZE_X)) {
+        ICOUNT(25);
+        x = U8(STEP_X) == 0 ? -I16(SIZE_X) : U8(STEP_X) == 2 ? I16(SIZE_X) : 0;
+        if (++U8(STEP_X) > 3) {
+            U16(SIZE_X) -= I16(SIZE_X) > 10 ? 3 : I16(SIZE_X) > 5 ? 2 : 1;
+            U8(STEP_X) = 0;
+        }
+    }
+    if (U16(SIZE_Y)) {
+        ICOUNT(25);
+        y = U8(STEP_Y) == 0 ? -I16(SIZE_Y) : U8(STEP_Y) == 2 ? I16(SIZE_Y) : 0;
+        if (++U8(STEP_Y) > 3) {
+            U8(STEP_Y) = 0;
+            U16(SIZE_Y)--;
+        }
+    }
+    x = (int16_t)x, y = (int16_t)y;
+    int32_t shown = I16(SHOWN_X);
+    if (x == shown && y == I16(SHOWN_Y)) return;
+    screen_set_scroll(g_screen, x, y + 2);
+    if (x != shown) {
+        ICOUNT(110);
+        U16(g_clip) = (uint16_t)(x < 0 ? 0 : x);         /* the columns in view */
+        U16(g_clip + 4) = (uint16_t)(x < 0 ? x + SCREEN_PITCH : SCREEN_PITCH);
+        int32_t moved = abs(shown - x), first, last;     /* those that weren't, one more than needed */
+        if (shown > 0) first = I16(g_clip), last = first + moved;
+        else last = I16(g_clip + 4), first = last - moved;
+        /* Out of view, one side is black and the other shows the frame. */
+        int32_t black_from = x > 0 ? 0 : x + SCREEN_PITCH, black_to = x > 0 ? x : SCREEN_PITCH;
+        int32_t seen_from = 0, seen_to = -x;
+        if (x > 0) seen_from = SCREEN_PITCH - x, seen_to = SCREEN_PITCH;
+        ICOUNT(LINES * 73);
+        for (int32_t row = 0; row < LINES; row++) {
+            gptr back = U32(g_back_buffer) + (uint32_t)(row * SCREEN_PITCH), front = U32(g_frame_buffer) + (uint32_t)(row * SCREEN_PITCH);
+            if (last - first + 1 > 0) gmemcpy(back + (uint32_t)first, front + (uint32_t)first, (uint32_t)(last - first + 1));
+        }
+        for (int32_t row = 0; row < LINES && black_to > black_from; row++)
+            gmemset(U32(g_back_buffer) + (uint32_t)(row * SCREEN_PITCH + black_from), 0, (uint32_t)(black_to - black_from));
+        for (int32_t row = 0; row < LINES && seen_to > seen_from; row++)
+            gmemcpy(U32(g_back_buffer) + (uint32_t)(row * SCREEN_PITCH + seen_from),
+                    U32(g_frame_buffer) + (uint32_t)(row * SCREEN_PITCH + seen_from), (uint32_t)(seen_to - seen_from));
+        if (I16(g_clip) < 0) U16(g_clip) = 0;
+        if (I16(g_clip + 4) >= SCREEN_PITCH) U16(g_clip + 4) = SCREEN_PITCH;
+    }
+    U16(SHOWN_X) = (uint16_t)x;
+    U16(SHOWN_Y) = (uint16_t)y;
+}

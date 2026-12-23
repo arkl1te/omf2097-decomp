@@ -41,8 +41,8 @@ void delay_ticks(int32_t n) {
         if ((uint32_t)get_ticks() >= start + (uint32_t)((int16_t)n / 10)) break;
         if (U8(g_pause_allowed) && !U8(g_net_mode)) {
             joystick_read(U32(g_controls));
-            if (U32(g_player1)) call_guest(f_0514f0, U32(g_player1), 0, 0, 0);
-            if (U32(g_player2)) call_guest(f_0514f0, U32(g_player2), 0, 0, 0);
+            if (U32(g_player1)) har_poll_input(U32(g_player1), 0);
+            if (U32(g_player2)) har_poll_input(U32(g_player2), 0);
         }
         sound_update();
         if (U8(g_net_mode)) call_guest(f_06a89f, 0, 0, 0, 0);

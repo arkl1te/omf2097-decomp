@@ -8443,8 +8443,8 @@ L_0514e6:
   RET();                                                        // 0514ee
 }
 
-/* f_0514f0 @ 0x0514f0 */
-void f_0514f0(void) {
+/* har_poll_input_abi @ 0x0514f0 */
+void guest_har_poll_input(void) {
   FN_ENTER(0x514f0u);
   ICOUNT(10);
   PUSH32(EBX);                                                  // 0514f0
@@ -9455,7 +9455,7 @@ L_0521d8:
   EDX = EBX + EAX;                                              // 052204
   EBX = S32(ESP + 0x18);                                        // 052207
   EAX = ESI;                                                    // 05220b
-  CALL(f_0534a0, 0x52212);                                      // 05220d
+  CALL(ai_answer_move_abi, 0x52212);                            // 05220d
 L_052212:
   ICOUNT(2);
   if (ECX == 0) goto L_05276b;                                  // 052214
@@ -9589,7 +9589,7 @@ L_0523d8:
   EBX = ESI + 0xfc;                                             // 0523ec
   EDX = M32(EDX + EAX * 4 + 0x6430);                            // 0523f2
   EAX = ESI;                                                    // 0523f9
-  CALL(f_0534a0, 0x52400);                                      // 0523fb
+  CALL(ai_answer_move_abi, 0x52400);                            // 0523fb
   goto L_05276b;                                                // 052400
 L_052405:
   ICOUNT(8);
@@ -10116,7 +10116,7 @@ L_052a41:
   EBX = ESI + 0xfc;                                             // 052a7b
   EDX = M32(EDX + 0x6430);                                      // 052a81
   EAX = ESI;                                                    // 052a87
-  CALL(f_0534a0, 0x52a8e);                                      // 052a89
+  CALL(ai_answer_move_abi, 0x52a8e);                            // 052a89
 L_052a8e:
   ICOUNT(2);
   if ((M8(ESI + 0x932) & 0x10) == 0) goto L_052b77;             // 052a95
@@ -10958,8 +10958,8 @@ L_05346b:
   RET();                                                        // 05346d
 }
 
-/* f_0534a0 @ 0x0534a0 */
-void f_0534a0(void) {
+/* ai_answer_move_abi @ 0x0534a0 */
+void guest_ai_answer_move(void) {
   FN_ENTER(0x534a0u);
   ICOUNT(41);
   PUSH32(ECX);                                                  // 0534a0
@@ -12392,7 +12392,7 @@ L_055c09:
   ICOUNT(3);
   EAX = EDX;                                                    // 055c4a
   EDX = 0;                                                      // 055c4c
-  CALL(f_0514f0, 0x55c53);                                      // 055c4e
+  CALL(har_poll_input_abi, 0x55c53);                            // 055c4e
 L_055c53:
   ICOUNT(3);
   ESI = M32(g_player2);                                         // 055c53
@@ -12400,7 +12400,7 @@ L_055c53:
   ICOUNT(3);
   EAX = ESI;                                                    // 055c5d
   EDX = 0;                                                      // 055c5f
-  CALL(f_0514f0, 0x55c66);                                      // 055c61
+  CALL(har_poll_input_abi, 0x55c66);                            // 055c61
 L_055c66:
   ICOUNT(3);
   CALL(sound_update_abi, 0x55c6b);                              // 055c66

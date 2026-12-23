@@ -311,7 +311,7 @@ void menu_cheats(gptr rec) { apply_cheat(rec, 0x153); }
 /* Read one player's controls into a menu key. */
 static void player_menu_input(gptr rec, gptr player, int owner_on_direction) {
     ICOUNT(28);
-    call_guest(f_0514f0, player, 0, EBX, ECX);
+    har_poll_input(player, 0);
     uint32_t bits = read_controls(U32(g_controls), U8(player + 0x4E));
     if (bits & 0xF0) {
         U32(rec + MI_NEXT) = U8(g_direction_menu_keys + ((bits << 24) >> 28));

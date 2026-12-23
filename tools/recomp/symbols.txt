@@ -769,3 +769,10 @@ func 0x3092c hars_check_hits replace void(void)
 func 0x30608 fight_photo_take replace void(void)
 func 0x34d48 text_draw_lines replace void(gptr font, gptr text, int32_t x, int32_t y, uint32_t color, uint32_t piece_color, uint32_t page_width, uint32_t lines)
 func 0x52f50 har_read_inputs replace void(gptr har)
+
+# ---- batch: a robot's tick, the computer's decisions, the shaking screen --------------------------
+func 0x11b3c har_tick replace void(gptr har)
+func 0x1d6f8 har_prepare_moves replace void(gptr har)
+func 0x27348 arena_shake replace void(gptr unused, int32_t x, int32_t y)
+func 0x514f0 har_poll_input replace void(gptr har, uint32_t computer_too)
+func 0x534a0 ai_answer_move replace void(gptr har, gptr m)

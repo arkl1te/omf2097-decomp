@@ -2147,8 +2147,8 @@ L_011b33:
   RET_N(8);                                                     // 011b39
 }
 
-/* f_011b3c @ 0x011b3c */
-void f_011b3c(void) {
+/* har_tick_abi @ 0x011b3c */
+void guest_har_tick(void) {
   FN_ENTER(0x11b3cu);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 011b3c
@@ -3009,7 +3009,7 @@ L_0126b2:
 L_0126cc:
   ICOUNT(3);
   EAX = M32(g_buttons);                                         // 0126cc
-  CALL(f_027348, 0x126d6);                                      // 0126d1
+  CALL(arena_shake_abi, 0x126d6);                               // 0126d1
   S32(EBP + 0x98) = 0;                                          // 0126d6
 L_0126e0:
   ICOUNT(4);
@@ -3925,7 +3925,7 @@ L_01335c:
   EBX = (int16_t)AX;                                            // 0133a4
   EDX = 0;                                                      // 0133a7
   EAX = M32(g_buttons);                                         // 0133a9
-  CALL(f_027348, 0x133b3);                                      // 0133ae
+  CALL(arena_shake_abi, 0x133b3);                               // 0133ae
 L_0133b3:
   ICOUNT(11);
   EDX = 0;                                                      // 0133b3
@@ -4479,7 +4479,7 @@ L_013b0c:
   EAX = (int32_t)EAX >> 8;                                      // 013b5a
   EDX = (int16_t)AX;                                            // 013b5d
   EAX = M32(g_buttons);                                         // 013b60
-  CALL(f_027348, 0x13b6a);                                      // 013b65
+  CALL(arena_shake_abi, 0x13b6a);                               // 013b65
   AX = S16(EBP + 0x942);                                        // 013b6a
   EAX += EAX;                                                   // 013b71
   ECX = 0;                                                      // 013b73
@@ -6490,7 +6490,7 @@ L_015717:
   EAX = M32(g_buttons);                                         // 015726
   EDX = 0;                                                      // 01572b
   EBX = (int32_t)EBX >> 16;                                     // 01572d
-  CALL(f_027348, 0x15735);                                      // 015730
+  CALL(arena_shake_abi, 0x15735);                               // 015730
 L_015735:
   ICOUNT(2);
   if ((M8(0x84814) & 8) == 0) goto L_015753;                    // 01573c
@@ -6499,7 +6499,7 @@ L_015735:
   EAX = M32(g_buttons);                                         // 015744
   EBX = 0;                                                      // 015749
   EDX = (int32_t)EDX >> 16;                                     // 01574b
-  CALL(f_027348, 0x15753);                                      // 01574e
+  CALL(arena_shake_abi, 0x15753);                               // 01574e
 L_015753:
   ICOUNT(2);
   if ((M8(0x8483a) & 8) == 0) goto L_01576b;                    // 01575a
@@ -14363,8 +14363,8 @@ L_01c583:
   RET();                                                        // 01c589
 }
 
-/* f_01d6f8 @ 0x01d6f8 */
-void f_01d6f8(void) {
+/* har_prepare_moves_abi @ 0x01d6f8 */
+void guest_har_prepare_moves(void) {
   FN_ENTER(0x1d6f8u);
   ICOUNT(17);
   PUSH32(EBX);                                                  // 01d6f8

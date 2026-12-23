@@ -68,7 +68,7 @@
 uint32_t call_guest(void (*fn)(void), uint32_t eax, uint32_t edx, uint32_t ebx, uint32_t ecx);   /* src/guest.c */
 uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...);
 
-#define MAX_ARGS 100
+#define MAX_ARGS 200
 #define SCRIPT_LETTER_MAX (6 * 9 + 5)   /* longest letter of a random animation script */
 #define STACK_BOTTOM 0x96940u      /* the game's variables end just below, its stack fills the rest up to 0x99bf8 */
 #define LOW_SIZE 0x100000u
@@ -252,6 +252,7 @@ static int parse_spec(const char *spec, struct arg *args) {
         g->owner = owner;
         spec = *end == ',' ? end + 1 : end;
     }
+    if (*spec) fatal("self-test: more than %d fields", MAX_ARGS);
     return n;
 }
 

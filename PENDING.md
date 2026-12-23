@@ -9,7 +9,7 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 
 ## Status
 
-- 436 functions are hand-written C. `progress.py` shows 432 of 550 (40.0% of the instructions), as it
+- 441 functions are hand-written C. `progress.py` shows 437 of 550 (44.9% of the instructions), as it
   leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
   `mem_free`, `mem_free_slot`).
 - All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
@@ -32,14 +32,13 @@ These matter most for understanding the game, for modding and for rollback:
 | Function | Instructions | What it is |
 |---|---|---|
 | `f_030c08` | 2228 | Fight loop: input, game logic, drawing and waiting in one function |
-| `f_0514f0` | 1593 | Called for each robot, twice per frame, after the controls are read |
-| `f_011b3c` | 1930 | Called for each robot every frame |
 
 - [ ] Split the fight loop into separate steps: read input, advance one frame, draw, wait. Rollback
       needs this, and it is easiest to do during the rewrite.
 
-Other large ones: `f_04dc30` (2348), `f_013d44` (2335), `f_03f218` (2318), `screen_collect_drawings`
-(1917), `f_04bc84` (1557), `f_066180` (1403), `f_03d850` (1372), `f_063bc8` (1317).
+Other large ones: `f_04dc30` (2348), `f_013d44` (2335: runs a robot's script and draws it), `f_03f218`
+(2318), `screen_collect_drawings` (1917), `f_04bc84` (1557), `f_066180` (1403), `f_03d850` (1372),
+`f_063bc8` (1317).
 
 The eight `f_0257xx` functions (about 1,670 instructions each) start a few bytes apart, so they look
 like one routine with several entry points, counted eight times. If so, less is left than the
@@ -94,7 +93,7 @@ internet networking (UDP), not the original network code.
 
 - [ ] **Fight loop and input:** convert them (section 1) and feed all input in through one place.
 - [ ] **Clock:** make it follow the frame count during online fights. Clock ticks are used in
-      `har_queue_input`, `har_play_sound`, `f_013d44`, `f_0514f0` and the fight loop itself.
+      `har_queue_input`, `har_play_sound`, `f_013d44`, `har_poll_input` and the fight loop itself.
 - [ ] **Save and restore:** include what lives outside the game's memory: CPU registers, the list of
       heap blocks and open files (`runtime/dos.c`), timer and keyboard state (`runtime/io.c`), and
       sounds (`runtime/masi.c`). Always save at the same point of the loop.

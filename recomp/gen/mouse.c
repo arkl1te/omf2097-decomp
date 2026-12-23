@@ -494,7 +494,7 @@ L_057de3:
   ICOUNT(12);
   EAX = M32(g_player2);                                         // 057de3
   EDX = 0;                                                      // 057de8
-  CALL(f_0514f0, 0x57def);                                      // 057dea
+  CALL(har_poll_input_abi, 0x57def);                            // 057dea
   EDX = M32(g_player2);                                         // 057def
   DL = M8(EDX + 0x4e);                                          // 057df5
   EAX = M32(g_controls);                                        // 057df8
@@ -547,7 +547,7 @@ L_057e83:
   ICOUNT(12);
   EAX = M32(g_player1);                                         // 057e83
   EDX = 0;                                                      // 057e88
-  CALL(f_0514f0, 0x57e8f);                                      // 057e8a
+  CALL(har_poll_input_abi, 0x57e8f);                            // 057e8a
   EDX = M32(g_player1);                                         // 057e8f
   DL = M8(EDX + 0x4e);                                          // 057e95
   EAX = M32(g_controls);                                        // 057e98

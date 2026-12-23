@@ -262,6 +262,63 @@ uint32_t har_checksum(gptr har) {
     return sum;
 }
 
+/* Choose the scripts of a robot's moves at the start of a fight, by the parts bought for it in a
+   tournament or the FIGHT MODE otherwise, and find out in which ticks each move can hit. */
+void har_prepare_moves(gptr har) {
+    enum { MOVE_EXTRA = 0x1A0 /* gptrs: alternative scripts */, NEVER = 500 };
+    ICOUNT(35);
+    gptr pilot = har_pilot(har);
+    uint32_t hyper = U16(g_options) >> 5 & 1;
+    U8(har + HAR_PUSHED) |= 8;                           /* no sounds and colours meanwhile */
+    for (int32_t i = 0; i < MOVES; i++) {
+        ICOUNT(9);
+        gptr m = MOVE(har, i), extra = m + MOVE_EXTRA;
+        if (!(U8(m + MOVE_FLAGS) & 0x40)) continue;
+        ICOUNT(110);
+        uint32_t part = U8(m + MOVE_PART);
+        bool enhanced = part == 3 || part == 4 || part == 5 || move_category(m) == CAT_PROJECTILE;
+        bool mode_script = enhanced && U32(extra + 4 * hyper) && strlen(gstr(U32(extra + 4 * hyper))) > 1;
+        if (U8(g_match_kind) == 2 && mode_script) anim_set_script(m, U32(extra + 4 * hyper));
+        if (U8(g_match_kind) != 2 && (part == 1 || part == 2)) {
+            uint32_t level = part == 1 ? U16(pilot + 0x1C) >> 10 & 0x1F : U16(pilot + 0x1E) & 0x1F;      /* leg, arm speed */
+            if (U32(extra + 4 * level)) anim_set_script(m, U32(extra + 4 * level));
+        }
+        if (U8(g_match_kind) == 1 && mode_script) anim_set_script(m, U32(extra + 4 * hyper));
+        int32_t enhancements = U8(pilot + 0xA6 + (uint32_t)I8(pilot + PILOT_MODEL));
+        if (enhancements && enhanced)
+            for (int32_t k = 0; k <= enhancements; k++) {
+                ICOUNT(35);
+                gptr script = U32(extra + 4 + 4 * (uint32_t)k);
+                if (script && strlen(gstr(script)) > 2) anim_set_script(m, script);
+            }
+
+        U8(0x8726A) = (uint8_t)har_side(har);
+        if (!U16(m + 8) && !U8(m + MOVE_POWER) && move_category(m) != 9) {       /* no collision points */
+            U32(m + MOVE_LAST_HIT) = 0;
+            U32(m + MOVE_FIRST_HIT) = NEVER;
+            continue;
+        }
+        bool found = false;
+        for (int32_t tick = 0; tick < I16(m + MOVE_TICKS) - 1; tick++) {
+            ICOUNT(60);
+            anim_run_script(m, tick);
+            uint16_t hits = U16(0x84840);                /* the script says how many hits the move makes */
+            if (hits) U8(m + MOVE_HITS_TOTAL) = (uint8_t)((U8(m + MOVE_HITS_TOTAL) & 0xF0) | (hits & 0x0F));
+            gptr point = U32(m + MOVE_POINTS);
+            for (int32_t k = 0; k < U16(m + 8) && !U16(0x84804); k++, point += 4) {
+                ICOUNT(17);
+                if (U16(point + 2) >> 10 != (U8(m + MOVE_FLAGS) & 0x1F)) continue;
+                if (!found) I32(m + MOVE_FIRST_HIT) = tick;
+                I32(m + MOVE_LAST_HIT) = tick;
+                found = true;
+                k = 300;                                 /* one is enough */
+            }
+            if (U32(0x84990) && I32(0x84990) - 2 > tick) tick = (int16_t)(U16(0x84990) - 2);      /* to the script's next letter */
+        }
+    }
+    U8(har + HAR_PUSHED) &= 0xF7;
+}
+
 /* ---- what a robot can do, and what its player makes it do ------------------------------------- */
 
 /* Work out the state of a robot at the start of a tick: where it is and what it may do. Moves can
@@ -446,7 +503,7 @@ void har_control(gptr har) {
     if (!busy && I16(har_other_pilot(har) + PILOT_HEALTH) >= 0) {
         ICOUNT(40);
         bool can_jump = I32(har + HAR_Y) >> 8 == GROUND_Y && !U8(har + HAR_JUMP_WAIT);
-        bool held = U8(har + 0x947) & 0x40;
+        bool held = U16(har + HAR_FLAGS6) & 0x4000;
         int32_t factor = fixed_mul(332, height), sign = left ? -1 : 1;
         if (direction == 1 && can_jump) {
             start_jump(har, height, super, 0, 0);
@@ -454,7 +511,7 @@ void har_control(gptr har) {
             start_jump(har, height, super, fixed_mul(across, fixed_mul(I32(har + HAR_WALK_FORWARD), factor)), 0x100);
         } else if (direction == 8 && can_jump) {
             start_jump(har, height, super, -fixed_mul(across, fixed_mul(I32(har + HAR_WALK_BACK), factor)), 0x80);
-        } else if (direction == 3 && har_grounded(har) && !(U8(har + 0x92C) & 1)) {
+        } else if (direction == 3 && har_grounded(har) && !(U8(har + HAR_READY) & 1)) {
             if (!held) I32(har + HAR_X) += sign * I32(har + HAR_WALK_FORWARD);
             U8(har + HAR_FLAGS3) |= 0x80;
         } else if (direction == 7 && har_grounded(har)) {
@@ -471,7 +528,7 @@ void har_control(gptr har) {
         bool any = state == STATE_STAND || state == STATE_CROUCH || !har_grounded(har) || U32(g_fight_over);
         if (!start_typed_move(har, true) && any) start_typed_move(har, false);
     }
-    U8(har + 0x92C) &= 0xFE;
+    U8(har + HAR_READY) &= 0xFE;
 }
 
 /* Take in the inputs queued since the last tick: buttons pressed in any of them count, the last
@@ -515,8 +572,8 @@ static void step_towards(gptr value, int32_t target) { ICOUNT(13), I32(value) +=
 void har_recover_moves(gptr har) {
     ICOUNT(35);
     gptr pilot = har_pilot(har);
-    I32(har + 0x8F4) = flt_to_int(flt_add(flt_from_int(I32(har + 0x8F4)), FLT(pilot + PILOT_RECOVER)));
-    if (I32(har + 0x8F4) <= 1) return;
+    I32(har + HAR_AI_RECOVER) = flt_to_int(flt_add(flt_from_int(I32(har + HAR_AI_RECOVER)), FLT(pilot + PILOT_RECOVER)));
+    if (I32(har + HAR_AI_RECOVER) <= 1) return;
     /* A category without a value of its own takes the last one used, at first whatever the caller had
        in DI, as in the original. */
     int16_t target = (int16_t)DI;
@@ -535,8 +592,8 @@ void har_recover_moves(gptr har) {
         }
         I32(m + MOVE_VALUE) += target < I32(m + MOVE_VALUE) ? -1 : 1;
     }
-    step_towards(har + 0x8EC, I16(pilot + 0xD8));
-    step_towards(har + 0x8F0, I16(pilot + 0xDA));
-    step_towards(har + 0x8E8, I16(pilot + 0xD6));
-    I32(har + 0x8F4)--;
+    step_towards(har + HAR_AI_FORWARD, I16(pilot + 0xD8));
+    step_towards(har + HAR_AI_BACK, I16(pilot + 0xDA));
+    step_towards(har + HAR_AI_JUMPS, I16(pilot + 0xD6));
+    I32(har + HAR_AI_RECOVER)--;
 }

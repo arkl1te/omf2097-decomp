@@ -7,11 +7,21 @@
 #define HAR_MAY_START 0x0E      /* uint16: one bit for each category of move it may start */
 #define HAR_BUTTONS 0x34        /* bit 0 punch, bit 1 kick, bits 4..7 direction (uint32 as queued) */
 #define HAR_DIRECTION 0x40      /* uint8: direction as seen by the robot, 0 = none, from 1 = up clockwise */
+#define HAR_AI_INPUT 0x3C       /* uint32: input the computer wants to give, as HAR_BUTTONS, not mirrored */
+#define HAR_DIR_SINCE 0x44      /* uint32: time of the last change of direction (hundredths of a second), 0 = none */
+#define HAR_DIR_HOLD 0x48       /* uint32: a direction held for longer is let go, 0 = never */
 #define HAR_STATE 0x4C          /* uint8: current move */
+#define HAR_NEXT_STATE 0x4D     /* uint8: move to change to at once, 0xFF = none */
 #define HAR_INPUT 0x4E          /* uint8: who controls it, 5 = the computer, 9 = the network */
 #define HAR_FOLLOW_UP 0x58      /* uint8: move that may cut the current one short */
 #define HAR_SITUATION 0x5A      /* uint16: what moves can require, see har_update_state */
 #define HAR_IMMUNE 0x5C         /* uint16: one bit for each category of move that can't hit it */
+#define HAR_TINT 0x5E           /* uint8: palette entry whose colour the robot takes on, 0 = none */
+#define HAR_TINT_TICK 0x5F      /* uint8 */
+#define HAR_TINT_FROM 0x62      /* uint16, low 9 bits: strength at the start, at the end (+2), in between (+4) */
+#define HAR_TINT_IN 0x66        /* uint16, bits 9..15: ticks until full strength */
+#define HAR_TINT_PHASE 0x68     /* uint16: bits 0..6 ticks at full strength, 7..13 ticks to fade out, 14..15 phase */
+#define HAR_TINT_MODE 0x6A
 #define HAR_FROZEN 0x6C         /* uint32: ticks it stands still for */
 #define HAR_REELING 0x74        /* uint32: ticks since a hit in which it can't be thrown */
 #define HAR_DIR_TIME 0x78       /* uint32: ticks since the direction changed */
@@ -19,6 +29,7 @@
 #define HAR_HIT_X 0x80          /* int32: pixel where it hits or is hit, -1 = none */
 #define HAR_HIT_Y 0x84
 #define HAR_STUN 0x88           /* int32: from HAR_STUN_MAX on it is stunned */
+#define HAR_STUN_RATE 0x8C      /* int32: how fast it goes down */
 #define HAR_STUN_MAX 0x90
 #define HAR_TICK 0x98           /* uint32: ticks into the current move */
 #define HAR_X 0xA8
@@ -28,7 +39,7 @@
 #define HAR_WALK_FORWARD 0xB8   /* speeds of its own */
 #define HAR_WALK_BACK 0xBC
 #define HAR_JUMP 0xC0
-#define HAR_FAST 0xC4           /* of its objects */
+#define HAR_GRAVITY 0xC4        /* added to HAR_SPEED_Y each tick */
 #define HAR_FLY_Y 0xC8          /* factors for being thrown about, 24.8 */
 #define HAR_FLY_X 0xCC
 #define HAR_OPPONENT 0xF8       /* gptr */
@@ -37,16 +48,27 @@
 #define HAR_QUEUED 0x8E0        /* uint8: how many */
 #define HAR_HEIGHT 0x8E4        /* uint8: pixels */
 #define HAR_POINTS_Y 0x8E5      /* uint8: where the next number of points is shown */
+#define HAR_POINTS_WAIT 0x8E6   /* uint8: ticks until that is back at the start */
+#define HAR_AI_JUMPS 0x8E8      /* int32: how much the computer likes to jump, */
+#define HAR_AI_FORWARD 0x8EC    /* to walk up to the opponent, */
+#define HAR_AI_BACK 0x8F0       /* and to walk away; all change with what works */
+#define HAR_AI_RECOVER 0x8F4    /* int32: ticks towards the next har_recover_moves */
 #define HAR_ARMOR_LEG 0x8F8     /* float: factors of the damage in tournaments */
 #define HAR_ARMOR_ARM 0x8FC
 #define HAR_ARMOR 0x900         /* float: what the damage is divided by */
 #define HAR_HIT_FRAME 0x904     /* uint8: sprite of the move that hit it */
 #define HAR_HIT_STATE 0x905     /* uint8: and that move */
 #define HAR_DIR_REPEAT 0x906    /* int16: ticks after which a held direction counts again */
+#define HAR_AI_SEEN 0x908       /* uint32: move of the opponent that the computer has answered */
+#define HAR_AI_SEEN_OBJECT 0x90C        /* uint32: the same for objects */
 #define HAR_MARK 0x910          /* uint8, then x and y (int32): special colour touched, see anim_hit_test */
 #define HAR_BLOCKED_STATE 0x91C /* uint8: move of the opponent it blocked */
 #define HAR_OPEN 0x91D          /* uint8: anything can hit it */
-#define HAR_BONUS 0x930         /* uint8 */
+#define HAR_PUNCH_UNTIL 0x920   /* uint32: time until which a button pressed again and again counts as held */
+#define HAR_KICK_UNTIL 0x924
+#define HAR_LAND_TICK 0x928     /* int32: tick a move goes on at after landing, below 0 from its end, 0 = it ends */
+#define HAR_READY 0x92C         /* uint8, bit 0: its move has just ended */
+#define HAR_BONUS 0x930         /* uint8, bits 1..2: how the script of the winner's pose is held */
 #define HAR_JUMP_FLAGS 0x932    /* uint16: bits 7 back, 8 forward, 9 super jump; bit 6: its move is a low one */
 #define HAR_COMBO_POINTS 0x934  /* uint16 */
 #define HAR_COMBO 0x936         /* uint16, low 10 bits: hits of the combo so far */
@@ -54,15 +76,21 @@
 #define HAR_CHAIN 0x93C         /* uint8, low 7 bits */
 #define HAR_PUSHED 0x93D        /* uint8 */
 #define HAR_DAMAGE_PERCENT 0x93E        /* uint8, low 7 bits */
+#define HAR_RANGE 0x93E         /* uint16, bits 7..10: how far the opponent is, 0 (close) to 3 */
 #define HAR_LINKED 0x93F        /* uint8 */
 #define HAR_FACING 0x940        /* bit 1: faces left */
 #define HAR_FLAGS 0x941         /* see below */
 #define HAR_SIDE 0x942          /* uint16, bit 14: second player's robot; low byte: more flags */
 #define HAR_FLAGS3 0x943        /* bit 3: near an object, bit 6: second player's, bit 7: walks */
-#define HAR_FLAGS5 0x945
+#define HAR_AI_FLAGS 0x945      /* uint8: bit 1 walks up, 2 walks away, 5 wants to throw, 6 to hit low */
+#define HAR_FLAGS6 0x946        /* uint16; bit 14: held still */
+#define HAR_AI_SKILL 0x950      /* int32: how good the computer is */
+#define HAR_AI_BLOCKS 0x954     /* int32: and how good at blocking */
 #define HAR_AIR_FLAGS 0x948     /* uint8 */
 #define HAR_JUMP_WAIT 0x958     /* uint8: can't jump until it is 0 */
 #define HAR_CROUCH_TIME 0x959   /* uint8: ticks since it last crouched, for super jumps */
+#define HAR_IDLE_TIME 0x960     /* int32, 24.8: tick while it stands or crouches, */
+#define HAR_IDLE_SPEED 0x964    /* and how much that goes on in a tick */
 #define HAR_HIT_BY 0x96C        /* gptr: the opponent's move that hit it */
 #define HAR_MOVES 0x970
 
@@ -71,8 +99,8 @@ enum { HAR_MOVED = 0x01, HAR_BUSY = 0x02, HAR_FLYING = 0x08 };                  
 
 /* Moves that every robot has, and categories of moves. */
 enum { STATE_JUMP = 1, STATE_GET_UP = 2, STATE_STUNNED = 3, STATE_CROUCH = 4, STATE_BLOCK = 5, STATE_BLOCK_LOW = 6,
-       MOVE_SPARKS = 7, MOVE_SCRAPE = 8, STATE_HURT = 9, STATE_STAND = 11, MOVE_SCRAP = 12 /* .. 14 */,
-       FIRST_ATTACK = 15, STATE_WON = 48, STATE_LOST = 49 };
+       MOVE_SPARKS = 7, MOVE_SCRAPE = 8, STATE_HURT = 9, STATE_WALK = 10, STATE_STAND = 11, MOVE_SCRAP = 12 /* .. 14 */,
+       FIRST_ATTACK = 15, STATE_GIVES_UP = 47, STATE_WON = 48, STATE_LOST = 49 };
 enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7, CAT_PROJECTILE = 8, CAT_ARENA = 10,
        CAT_SPECIAL = 11, CAT_SCRAP = 12, CAT_DESTRUCTION = 13 };
 
@@ -95,8 +123,12 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define MOVE_KEYS 0x1F9         /* input string */
 #define MOVE_VICTIM 0x210       /* gptr: script for the robot that is hit */
 #define MOVE_STATE 0x220        /* uint16: bit 1 freezes the victim, bit 3 always hits, bit 4 hits open robots,
-                                   bits 5..14: can't be started */
+                                   bits 5..14: ticks until it can be started again,
+                                   bit 15: which don't go by while the opponent is frozen */
+#define MOVE_LAST_HIT 0x218     /* uint32: last tick at which the script can hit, */
+#define MOVE_FIRST_HIT 0x21C    /* and the first one */
 #define MOVE_HITS 0x222         /* uint8: bits 0..3 hits made, bits 4..7 hits it can make */
+#define MOVE_HITS_TOTAL 0x223   /* uint8, bits 0..3: hits its script makes */
 #define MOVE_NEXT 0x224         /* bits 0..6: move linked to this one */
 #define MOVE_NUMBER 0x226       /* uint8: which move of its robot it is */
 #define MOVE_VALUE 0x228        /* int32: grows with the pilot's and robot's levels, shrinks with each hit */
@@ -111,6 +143,10 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define PILOT_RECOVER 0xE4      /* float: and how fast they come back */
 #define PILOT_HEALTH 0x108      /* int16 */
 #define PILOT_HEALTH_MAX 0x10A
+
+/* The 4-bit field in the middle of HAR_RANGE. */
+static inline uint32_t har_range(gptr har) { return U16(har + HAR_RANGE) >> 7 & 0xF; }
+static inline void har_set_range(gptr har, uint32_t range) { U16(har + HAR_RANGE) = (uint16_t)((U16(har + HAR_RANGE) & 0xF87F) | range << 7); }
 
 static inline uint32_t har_side(gptr har) { return (U16(har + HAR_SIDE) >> 14) & 1; }
 static inline gptr har_pilot(gptr har) { return U32(g_pilot1 + 4 * har_side(har)); }
@@ -151,3 +187,10 @@ enum {
 static inline void object_set_player(gptr o, uint32_t player) { U8(o + OBJECT_LAYER) = (uint8_t)((U8(o + OBJECT_LAYER) & 0xFC) | (player & 3)); }
 static inline void object_mirror(gptr o, bool mirrored) { U8(o + OBJECT_FLAGS) = (uint8_t)((U8(o + OBJECT_FLAGS) & 0xDF) | mirrored << 5); }
 static inline void object_skip_frames(gptr o, uint32_t n) { U16(o + OBJECT_TIMING) = (uint16_t)((U16(o + OBJECT_TIMING) & 0xE3FF) | (n & 7) << 10); }
+
+static inline bool pilot_beaten(gptr pilot) { return I16(pilot + PILOT_HEALTH) < 0; }
+/* Note in the move that `har` goes on with which move it came from. */
+static inline void move_link(gptr next, uint32_t from) { U8(next + MOVE_NEXT) = (uint8_t)((U8(next + MOVE_NEXT) & 0x80) | (from & 0x7F)); }
+
+void har_end_combo(gptr har);                           /* hits.c */
+void add_points(uint32_t side, int32_t points);
