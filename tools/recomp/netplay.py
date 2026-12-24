@@ -3,9 +3,9 @@
 
   netplay.py recomp/omf-trace GAME OUT [--seconds 400] [--speed 8] [--seeds 1] [--code ON NO ..] [--jobs 8]
 
-Both copies regularly tell each other what the robots do and stop if that differs ("Main counter is .."), so a pair of the
-original code (O) and the hand-written code (N, for new) compares the two while they play. Each pair plays with a good and
-with a bad connection, which loses and delays packets. In some runs the players also write to each other (Alt-C), open the
+Every 60 frames of a fight both copies compare a checksum of where the robots are and what they do, and stop with "OUT OF
+SYNC ERROR" if it differs, so a pair of the original code (O) and the hand-written code (N, for new) compares the two while
+they play. Each pair plays with a good and with a bad connection, which loses and delays packets. In some runs the players also write to each other (Alt-C), open the
 GAMEPLAY menu (Alt-G), or one of them quits; the other game has to notice that. The original needs omf-trace.
 
 SECONDS are game time, SPEED times faster than real time. Exit status 1 = problems found; OUT/RUN/1 and 2 keep the logs.
@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 import children
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIGHT = 'ENTER ENTER ENTER ENTER ENTER LEFT RIGHT LEFT RIGHT UP DOWN RSHIFT RSHIFT RSHIFT 3B'      # F1 also ends the wait after an error
+FIGHT = 'ENTER ENTER ENTER ENTER ENTER LEFT RIGHT LEFT RIGHT UP DOWN RSHIFT RSHIFT RSHIFT 3B'      # and F1 for the help
 START = '6000:ENTER,9000:ENTER,12000:ENTER,15000:ENTER,18000:ENTER,21000:ENTER,24000:ENTER'
 ALT = '38'
 PLANS = {        # keys of player 1 and of player 2, random keys

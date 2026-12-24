@@ -11,11 +11,11 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 ## Status
 
 - **The rewrite is done.** All 550 functions of the game are hand-written C, network play included.
-- All of it is checked: self-tests, network matches between two copies (`netplay.py`), replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
-  run show no unexplained difference. About 1% of the hand-written lines have not run in a saved
-  check: mostly running out of memory, menu entries of network games, and the end of the program
-  (`linecover.py report` lists them).
-- The C library (`gen/clib.c`) is still recompiled code too. The game calls it for files, memory, `sprintf`
+- All of it is checked: self-tests, network matches between two copies (`netplay.py`), replays,
+  `returncheck.py`, `speedcheck.py --runs 14` and a soak run show no unexplained difference. About 1% of
+  the hand-written lines have not run in a saved check: mostly running out of memory, menu entries of
+  network games, and the end of the program (`linecover.py report` lists them).
+- The C library (`recomp/gen/clib.c`) is still recompiled code. The game calls it for files, memory, `sprintf`
   and floating point.
 - For current numbers, run this from `recomp/`:
   `../.venv/bin/python ../tools/recomp/progress.py`
@@ -33,10 +33,6 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
       fields (`U16(pilot + 0x108)`) that have names by now (`PILOT_HEALTH` in `har.h`).
 - [ ] **The C library.** Decide whether its calls should go to the host's own library one day (`w_sprintf`, `w_read`,
       floating point). It would make the code read like normal C, but floating point has to round as the original does.
-
-The code is split the way rollback needs it: `fight_run` in `recomp/src/fight.c` (the loop), `har_animate` in
-`recomp/src/animate.c` (a robot's script, then drawing the robot) and `screen_collect_drawings` in
-`recomp/src/objects.c` (the same for the arena's objects).
 
 The program also has an old copy of `screen_collect_drawings` at `0x24AC0` that nothing calls. `symbols.txt` lists its
 pieces as dead, so they are neither translated nor counted.
@@ -102,12 +98,13 @@ The automated tests can't judge these. Start the windowed build and:
 
 - [x] Music and sound effects, a two-player match, and the news and mechanic screens (played on 2026-12-23, no problems).
 - [ ] Finish the one-player game and read its ending. It used to get stuck on the text.
+- [ ] Play a network match between two computers. So far only two copies on one computer have played each other.
 
 ## 4. Online play with rollback (proposal, for a separate repository)
 
 Each PC runs the fight immediately and guesses the other player's input. When the real input arrives
-and differs, the game goes back to that frame and replays up to the present. This would use modern
-internet networking (UDP), not the original network code.
+and differs, the game goes back to that frame and replays up to the present. The original network
+code waits for the other player in every frame instead.
 
 ### Why it looks possible
 
@@ -121,11 +118,11 @@ internet networking (UDP), not the original network code.
 
 ### Steps
 
-- [x] **Fight loop:** converted and split into steps.
+- [x] **Fight loop:** split into steps (`fight_run` in `recomp/src/fight.c`).
 - [ ] **Input:** feed all input in through one place. Now `read_input` in `recomp/src/fight.c` queues it, up
       to three times per frame at low speeds.
 - [x] **Robots and objects:** what changes the fight (`script_advance`, `object_advance`) is apart from
-      drawing (`har_draw`, `object_draw`).
+      drawing (`har_draw`, `object_draw`), in `recomp/src/animate.c` and `recomp/src/objects.c`.
 - [ ] **Frames without drawing:** give `fight_frame_draw` a way to skip the drawing. Three things in
       `har_draw` still have to happen: the script of a move shown instead ("bm") goes on, jumps run their
       script again, and two flags are cleared. Hits read robots from the last picture (`anim_hit_test`), so
@@ -139,10 +136,11 @@ internet networking (UDP), not the original network code.
 - [ ] **Rollback test, no networking:** every frame, save, go back a few frames, replay them and
       compare all memory. Run it for every robot and arena. **This decides whether to continue.**
 - [ ] **Sound:** don't play sounds again in replayed frames.
-- [ ] **Networking:** UDP, input prediction, keeping both PCs at the same pace, and exchanging pilots,
+- [ ] **Networking:** input prediction, keeping both PCs at the same pace, and exchanging pilots,
       robots and settings before a fight. Menus wait for both players instead of rolling back.
-- [ ] **Test on one PC:** run two copies with simulated delay and lost packets.
-- [ ] **Connecting players:** direct IP first. Playing without opening a router port would need a
+      The original code already does the exchange and the menus, and `recomp/runtime/net.c` sends its packets over UDP.
+- [ ] **Test on one PC:** `netplay.py` already runs two copies with simulated delay and lost packets.
+- [ ] **Connecting players:** direct IP is there (`OMF_NET`), but untested between two computers. Playing without opening a router port would need a
       small relay server.
 - [ ] **Real match over the internet**, to judge how it feels.
 
@@ -151,7 +149,8 @@ internet networking (UDP), not the original network code.
 Hidden differences that make the two games drift apart, such as real time or leftover memory affecting
 a fight. One case is known: when a hazard of the arena hits a robot (`hazard_hit`), the number of the move
 that does it is never set, so whatever was in memory decides which of the opponent's moves the computer
-likes less from then on. The rollback test finds most of them on one PC. Different processors are a
+likes less from then on. Two copies on one PC stay in step in network matches (`netplay.py`), but there both
+run every frame only once; the rollback test finds most of what is left. Different processors are a
 separate risk, which the checksums and a match between two PCs would show.
 
 ## Known limits

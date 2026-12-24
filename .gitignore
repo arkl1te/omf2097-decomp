@@ -3,12 +3,16 @@ recomp/build/
 recomp/build-trace/
 recomp/omf
 recomp/omf-trace
+recomp/build*.log
+recomp/build.err
 
 # Local test data (frozen game copy, coverage lists, results)
 recomp/work/
 
-# Pilots saved while playing
-C/OMF/*.CHR
+# The game's own files, and what it writes while playing: everyone uses their own copy
+/C/
+/OMFINSTALL/
+/build/master_flat.bin
 
 # Python caches
 __pycache__/

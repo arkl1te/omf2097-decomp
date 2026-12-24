@@ -106,8 +106,8 @@ game, so `--jobs` can be well above the number of cores. A function that waits o
 snapshot; check that the scenarios still run past it. `coverage.py`, `regress.py` and `speedcheck.py`
 run silent; with `--sound` the sound driver mixes too, into a silent output.
 
-`work/` (not in git) keeps local test data: `game_ref/` (the frozen game copy, rebuilt with
-`git archive HEAD C/OMF | tar -x --strip-components=2 -C work/game_ref`), `cov/coverage_*.txt` and
+`work/` (not in git) keeps local test data: `game_ref/` (a frozen copy of
+`C/OMF`, which is not in git; keep its `SETUP.CFG` and `SCORES.DAT`, as the saved results were made with them), `cov/coverage_*.txt` and
 `cov_sound/` (functions each scenario calls) and `regress_results.txt` (the last full regression run).
 
 Functions the scenarios never reach are checked with the
@@ -177,8 +177,9 @@ Four more checks:
   songs or memory piling up. Kept logs are in OUT. `--plan endings --seed 0 --runs 44 --speed 15` shows
   every tournament ending with every robot.
 - `../.venv/bin/python ../tools/recomp/netplay.py omf-trace GAME OUT` plays network matches between two copies with random keys, on
-  a good and a bad connection, and with the original code on one side and the hand-written code on the other. Every so often the
-  games compare what the robots do and stop if it differs, so a mixed pair also compares the whole fight code.
+  a good and a bad connection, and with the original code on one side and the hand-written code on the other. Every 60 frames
+  of a fight the games compare a checksum of the robots and stop with "OUT OF SYNC ERROR" if it differs, so a mixed pair also
+  compares the fight code.
 - `../.venv/bin/python ../tools/recomp/linecover.py build|selftests|report` lists the lines of `src/`
   that no matching self-test or replay has run (give the replay `--lines`). Build again after changing `src/`.
   `selftests --part 1/4` runs every fourth test, as all of them take a while.
