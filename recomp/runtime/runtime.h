@@ -84,10 +84,16 @@ void kbd_set_data(uint8_t code);         /* what port 0x60 reads */
 void masi_hle_init(void);
 void masi_stats(int *sample_count, int *song_count);     /* loaded at the moment */
 void masi_hle_call(uint8_t fn);
+void masi_ring_out(void);                /* let the effects end by themselves */
 
 /* network (net.c) */
 void net_driver_start(void);
 void net_driver_call(void);
+
+/* Discord (discord.c) */
+#define DISCORD_ACTIVITY_SIZE 2048
+bool discord_start(bool visible);
+void discord_show(const char *activity);
 
 /* devices (io.c) */
 void io_init(void);
@@ -99,8 +105,10 @@ void idle_until_next_tick(void);
 void vga_set_mode(int mode);
 int vga_mode(void);
 void vga_render(uint8_t *rgba, int *w, int *h);     /* rgba must hold 640*480*4 bytes */
+void vga_fade(const int16_t *picture, int top, int bottom, int to, int level);
 void vga_palette_set(int idx, uint8_t r, uint8_t g, uint8_t b);
 void vga_palette_get(int idx, uint8_t *r, uint8_t *g, uint8_t *b);
+uint32_t vga_origin(void);
 extern volatile int quit_requested;
 
 /* host front end (host.c) */

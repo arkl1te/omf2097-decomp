@@ -1,22 +1,29 @@
 /* intro.cpp, credits.cpp, end.cpp - the intro, the credits, the story endings and the help pages,
  * rewritten from the recompiled code. */
 #include "guest.h"
+#include "presence.h"
 
 /* ---- shared by all screens ------------------------------------------------------------------ */
 
 /* Replace the current screen by an empty one. `line` and `file` are for the error when there is no
    memory. */
 void backdrop_replace(uint32_t line, gptr file) {
+    loading_begin();
     ICOUNT(16);
     if (U32(g_buttons)) call_guest(w_operator_delete, backdrop_free(U32(g_buttons)), 0, 0, 0);
     gptr screen = call_guest(w_operator_new, BACKDROP_SIZE, 0, 0, 0);
     if (screen) screen = backdrop_init(screen);
     U32(g_buttons) = screen;
     if (!screen) fatal_message(0xA7, (int32_t)line, file);
+    loading_end();
 }
 
 /* Load the .BK file `name` into the current screen. */
-void backdrop_load(gptr name) { screen_load(U32(g_buttons), name); }
+void backdrop_load(gptr name) {
+    loading_begin();
+    screen_load(U32(g_buttons), name);
+    loading_end();
+}
 
 /* Collect the drawings of the current screen and its objects and draw them into the frame buffer. */
 static void scene_draw_objects(void) {
@@ -124,6 +131,7 @@ static void film_end(gptr saved) {
 
 /* Play the intro (INTRO.BK). */
 void intro_play(void) {
+    presence_scene(SCENE_INTRO);
     gptr saved = stack_alloc(SETTINGS_SIZE);
     film_begin(saved, 0x980, 0x33, 0x80A14 /* "intro.cpp" */);
     film_load(0x80A1E /* "intro.bk" */);
@@ -137,6 +145,7 @@ void intro_play(void) {
 
 /* Play the credits (CREDITS.BK). Without the file the settings stay changed, as in the original. */
 void credits_play(void) {
+    presence_scene(SCENE_CREDITS);
     gptr saved = stack_alloc(SETTINGS_SIZE);
     film_begin(saved, 0x180, 0x2D, 0x80804 /* "credits.cpp" */);
     if (file_exists(0x80810 /* "credits.bk" */)) {
@@ -214,6 +223,7 @@ static int32_t ending_load(int32_t part, uint8_t photo) {
 /* Show the ending after the last fight of the story, line by line at each key press, or what
    there is instead for a player without it (see ending_load). */
 void ending_show(void) {
+    presence_scene(SCENE_ENDING);
     enum { PARTS = 3 };
     ICOUNT(110);
     gptr saved = stack_alloc(SETTINGS_SIZE);

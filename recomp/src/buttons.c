@@ -3,6 +3,7 @@
  * A screen's button list holds 50 buttons of 0x1F8 bytes; the fields used here sit at the end of
  * each button. */
 #include "guest.h"
+#include "mouse.h"
 
 /* Remove the highlight from active buttons outside any group. */
 void buttons_unhighlight(gptr list) {
@@ -297,6 +298,53 @@ void menu_item_present(gptr item) {
     screen_copy_rect(g_screen, I16(item + ITEM_X0), I16(item + ITEM_Y0), I16(item + ITEM_X1) + 1, I16(item + ITEM_Y1) + 1);
 }
 
+/* What menu_run returns besides keys. */
+enum { MOUSE_SELECTS = 0x200, MOUSE_WHEEL_UP, MOUSE_WHEEL_DOWN };
+
+bool menu_mouse_stays;                      /* the right button doesn't leave the menu */
+uint32_t menu_mouse_settings;               /* bit for each entry of g_menu_strings: the wheel changes it, as Left and Right do */
+
+/* The selectable item at a place, -1 = none. */
+static int16_t item_at(gptr m, const struct mouse *mouse) {
+    for (int16_t i = 0; i < MENU_ITEMS; i++) {
+        gptr item = U32(MENU_ITEM(m, i));
+        if (selectable(m, i) && mouse_in(mouse, I16(item + ITEM_X0), I16(item + ITEM_Y0), I16(item + ITEM_X1), I16(item + ITEM_Y1))) return i;
+    }
+    return -1;
+}
+
+/* Moving the mouse to an item selects it, and a click chooses it. */
+static uint16_t menu_mouse(gptr m, const struct mouse *mouse) {
+    int16_t i = mouse->moved || mouse->left ? item_at(m, mouse) : -1;
+    bool other = i >= 0 && i != I16(m);
+    if (other) {
+        palette_pulse(g_screen, 0);
+        menu_items_set_state(m);
+        menu_select(m, i);
+    }
+    if (mouse->left && i >= 0) return KEY_ENTER;
+    if (mouse->right && !menu_mouse_stays) return KEY_ESCAPE;
+    if (mouse->wheel) return mouse->wheel > 0 ? MOUSE_WHEEL_UP : MOUSE_WHEEL_DOWN;
+    return other ? MOUSE_SELECTS : 0;
+}
+
+/* Has the mouse got to another item, or clicked? This leaves it for menu_mouse. */
+static bool mouse_waits(gptr m) {
+    struct mouse at = {.x = (int32_t)mouse_state.x, .y = (int32_t)mouse_state.y};
+    int16_t i = mouse_moved() ? item_at(m, &at) : -1;
+    return mouse_state.left || mouse_state.right || (i >= 0 && i != I16(m));
+}
+
+/* The time between two turns of a menu without a key, but not longer than until there is something to show. */
+static void menu_wait(gptr m) {
+    enum { WAIT = 30, PART = 10 };
+    if (!FIXED || U8(g_net_mode) == 1) { delay_ticks(WAIT); return; }
+    for (int time = 0; time < WAIT; time += PART) {
+        delay_ticks(PART);
+        if (mouse_waits(m)) return;
+    }
+}
+
 /* Run a menu until a key is pressed and return the key. A letter shown highlighted in an item
    selects the item and counts as Enter, and so does Down on an item of type 10. `callback` (0 =
    none) runs every turn, for what goes on behind the menu. */
@@ -321,8 +369,10 @@ uint16_t menu_run(gptr m, uint32_t callback) {
             }
             redraw = false;
         }
+        struct mouse mouse = mouse_take();
         uint16_t key = menu_input_read(U32(g_controls), 0xFF);
-        if (!key) delay_ticks(30);
+        if (!key) key = menu_mouse(m, &mouse);
+        if (!key) menu_wait(m);
         if (key) {
             changed = true;
             ICOUNT(400);
@@ -420,8 +470,17 @@ int32_t menu_popup(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t line_
         if (I16(m) && choice) U32(choice) = numbers[I16(m) - 1];
         U8(U32(MENU_ITEM(m, I16(m))) + ITEM_FLAGS) |= 4;
         key = (int16_t)menu_run(m, callback);
+        if (I16(m) && choice) U32(choice) = numbers[I16(m) - 1];     /* the mouse can have selected another one */
+        if (key == MOUSE_WHEEL_UP || key == MOUSE_WHEEL_DOWN) {
+            if (!I16(m) || !(menu_mouse_settings >> numbers[I16(m) - 1] & 1)) continue;
+            key = key == MOUSE_WHEEL_UP ? KEY_RIGHT : KEY_LEFT;
+        }
         if (key == KEY_ENTER && I16(m) - 1 < count) break;
         switch (key) {
+        case MOUSE_SELECTS:
+            MENU_FRAME = 14;
+            screen_play_menu_sound(U32(g_buttons), 0xA0, 1);
+            break;
         case KEY_UP: case KEY_DOWN:
             palette_pulse(g_screen, 0);
             (key == KEY_UP ? menu_select_previous : menu_select_next)(m);

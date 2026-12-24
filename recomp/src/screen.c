@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "guest.h"
+#include "particles.h"
 #include "runtime.h"
 
 #define PIXELS(screen) U32((screen) + SCREEN_PIXELS)
@@ -411,6 +412,20 @@ uint32_t palette_find_nearest(gptr screen, uint32_t first, uint32_t last, int32_
    marked cell counts down the frames it still has to be copied to the display; 2 covers both
    display buffers. g_cell_src / g_cell_dst hold each cell's source and destination address. */
 
+/* For how many of these frames only particles have marked a cell. Showing it then takes no guest time. */
+static uint8_t particle_frames[2000];
+
+void cell_mark(uint32_t cell) {
+    enum { FRAMES = 2 };
+    uint8_t left = U8(g_dirty_cells + cell);
+    if (cell < 2000) {
+        uint8_t *own = &particle_frames[cell];
+        if (!cost_free_depth) *own = 0;
+        else if (left < FRAMES) *own = (uint8_t)((*own < left ? *own : left) + FRAMES - left);
+    }
+    U8(g_dirty_cells + cell) = FRAMES;
+}
+
 /* Mark the cells covering columns [x0, x1] and rows [y0, y1) (clamped to the screen).
    All arguments on the stack, in this order. */
 void dirty_mark(int32_t y1, int32_t x1, int32_t y0, int32_t x0) {
@@ -426,7 +441,7 @@ void dirty_mark(int32_t y1, int32_t x1, int32_t y0, int32_t x0) {
     ICOUNT(35);
     if (y1 > y0) ICOUNT((y1 - y0) * (end > first ? 8 + 9 * (end - first) : 12));
     for (uint32_t row = (uint32_t)y0 * 10; row < (uint32_t)y1 * 10; row += 10)
-        for (uint32_t c = first; c < end; c++) U8(g_dirty_cells + row + c) = 2;
+        for (uint32_t c = first; c < end; c++) cell_mark(row + c);
 }
 
 /* The same with the corners in any order. */
@@ -446,9 +461,14 @@ void frame_present(void) {
         draw_message_box(g_message_box);
     }
     ICOUNT(17 + 6 * 2000);
+    if (particles_smooth()) particles_frame_shown();
     for (uint32_t i = 0; i < 2000; i++) {
-        if (!U8(g_dirty_cells + i)) continue;
+        uint8_t left = U8(g_dirty_cells + i);
+        if (!left) continue;
+        bool particle = particle_frames[i] >= left;      /* the frames that others have asked for come first */
+        if (particle) cost_free_begin();
         ICOUNT(34);
+        if (particle) cost_free_end(), particle_frames[i] = (uint8_t)(left - 1);
         gmemcpy(U32(g_cell_dst + 4 * i), U32(g_cell_src + 4 * i), 32);
         U8(g_dirty_cells + i)--;
     }

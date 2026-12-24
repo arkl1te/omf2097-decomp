@@ -101,30 +101,31 @@ void lab_simulator(void) {
 
 enum { NOT_FINISHED, SCRAPPED, DESTROYED };
 
-/* `at` is where the original divides, for the error. */
-static int32_t percent(int32_t part, int32_t whole, uint32_t at) {
-    if (!whole) divide_error(at);
-    return part * 100 / whole;
+/* Whether `part` is less than `percent` percent of `whole`. Of nothing it never is. The original divides, at `at`, and ends
+   the game then. */
+static bool below(int32_t part, int32_t whole, uint32_t percent, uint32_t at) {
+    if (!whole && !FIXED) divide_error(at);
+    return part * 100 < (int32_t)percent * whole;
 }
 
-/* Does the hidden opponent `o` come now, after the fight against the rival with this rank and number? As in the original
-   the arena is compared with the field for the robot, and the game ends with a division by zero if it looks at the
-   wins of a player who has never lost, or at the attacks of one who has made none. */
+/* Does the hidden opponent `o` come now, after the fight against the rival with this rank and number? The wins of a player
+   who has never lost are always enough; one who has made no attacks isn't accurate. */
 static bool comes_now(gptr player, gptr o, int32_t rank, int32_t number, uint32_t finish) {
     uint32_t after = U16(o + COMES_AFTER), wins = U16(o + COMES_SECRETS) >> 4 & 0x7F, model = U16(o + COMES_MODEL) & 0x1F;
+    uint32_t arena = U16(o + COMES_MODEL) >> 5 & 0x1F;
     uint32_t health = U16(o + COMES_HEALTH) & 0x7F, hits = U16(o + COMES_HEALTH) >> 7 & 0x7F;
     uint32_t damage = U16(o + COMES_DAMAGE) & 0x7F;
     ICOUNT(100);
     if ((after >> 8 & 0xF) > pilot_difficulty(player)) return false;
     if (U8(o + COMES_RANK_MAX) && U8(o + COMES_RANK_MAX) < rank) return false;
     if (U8(o + COMES_RANK) && U8(o + COMES_RANK) != rank) return false;
-    if (wins && percent(U16(player + PILOT_WINS), U16(player + PILOT_LOSSES), 0x417A0) < (int32_t)wins) return false;
+    if (wins && below(U16(player + PILOT_WINS), U16(player + PILOT_LOSSES), wins, 0x417A0)) return false;
     if (model && pilot_model(player) != (int32_t)model) return false;
     if (after & 0xFF && (int32_t)(after & 0xFF) - 1 != number) return false;
-    if (U16(o + COMES_MODEL) >> 5 & 0x1F && U8(g_arena) != model) return false;
-    if (health && percent(I16(player + PILOT_HEALTH), I16(player + PILOT_HEALTH_MAX), 0x4188B) < (int32_t)health) return false;
-    uint32_t hits_made = U16(player + PILOT_HITS) & 0x1FF;
-    if (hits && percent((int32_t)hits_made, U16(player + PILOT_ATTACKS) & 0xFFF, 0x418E4) < (int32_t)hits) return false;
+    if (arena && U8(g_arena) != (FIXED ? arena : model)) return false;
+    if (health && below(I16(player + PILOT_HEALTH), I16(player + PILOT_HEALTH_MAX), health, 0x4188B)) return false;
+    uint32_t hits_made = U16(player + PILOT_HITS) & 0x1FF, attacks = U16(player + PILOT_ATTACKS) & 0xFFF;
+    if (hits && (below((int32_t)hits_made, (int32_t)attacks, hits, 0x418E4) || !attacks)) return false;
     if (damage) {
         float average = flt_div(flt_from_uint(U16(player + PILOT_DAMAGE_DONE) & 0xFFF), flt_from_uint(hits_made));
         if ((int32_t)call_guest(w_float_cmp, flt_bits(average), flt_bits(flt_from_uint(damage)), 0, 0) < 0) return false;
@@ -232,10 +233,12 @@ void lab_tournament_fight(void) {
         pilot_restore_rivals(pilot);
 
         bool won = !pilot_beaten(U32(g_pilot1)) && pilot_beaten(U32(g_pilot2));
+        if (FIXED && won) paint_note_win(pilot, U32(g_pilot2));
         if (!(U8(U32(g_pilot2) + PILOT_SECRETS) & 2)) rank_result(pilot, RIVAL(pilot, place), won);
         if (U8(U32(g_pilot2) + PILOT_SECRETS) & 2) hidden_result(RIVAL(pilot, number), won);
         if (U8(g_order_wanted)) run_order_program();
         shop_run();
+        if (FIXED) paint_make_offers(pilot);
         pilot_save(pilot);
 
         rival = find_hidden(pilot, won, rank, number, finish);

@@ -4,6 +4,7 @@
  * each number. Seeding sets the indices from the seed and a call counter (unless a recording is
  * being played back, which must stay deterministic). */
 #include "guest.h"
+#include "runtime.h"
 
 #define RAND_INDEX(i) U8(g_rand_index + (i))
 #define RAND_TABLE(i) U8(g_rand_table + RAND_INDEX(i))
@@ -48,6 +49,26 @@ void random_seed(uint32_t seed) {
     RAND_INDEX(1) = (uint8_t)((seed >> 1) + 3 * c);
     RAND_INDEX(2) = (uint8_t)((seed >> 3) + (count >> 1));
     RAND_INDEX(3) = (uint8_t)((seed >> 5) + (uint8_t)(c << 2));
+}
+
+/* Chances that don't repeat, for the ending of a tournament. Not part of the original: the numbers above repeat after 256 of
+   them, and where nothing else asks for any or seeds them, what is unlikely may never come or keep coming back. */
+bool lasting_chances;
+static uint64_t lasting_state;
+
+void lasting_chances_begin(void) {
+    lasting_chances = FIXED;
+    lasting_state = now_ns();
+}
+void lasting_chances_end(void) { lasting_chances = false; }
+
+/* A random number in [0, n) (splitmix64). Nothing that recordings or network games depend on may use it. */
+uint32_t lasting_below(uint32_t n) {
+    uint64_t z = lasting_state += 0x9E3779B97F4A7C15u;
+    z = (z ^ z >> 30) * 0xBF58476D1CE4E5B9u;
+    z = (z ^ z >> 27) * 0x94D049BB133111EBu;
+    z ^= z >> 31;
+    return (uint32_t)((z >> 32) * n >> 32);
 }
 
 /* Square root in 8.8 fixed point (of a value with 8 fraction bits), by Newton's method. */

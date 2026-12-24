@@ -11,16 +11,24 @@
 #include <unistd.h>
 #include "omf_ico.h"
 
+#include "../src/mouse.h"
+#include "../src/particles.h"
+#include "../src/presence.h"
 #include "runtime.h"
 #include "symbols.h"
 
 extern const uint64_t guest_code_hash;
 
 static int headless;
+static bool presence;                                   /* Discord shows what is played */
 static SDL_Window *window;
 static SDL_GLContext glctx;
-static GLuint tex, prog, vao;
+static GLuint tex, layer_tex, prog, vao;
 static uint8_t frame_rgba[640 * 480 * 4];
+/* What is drawn over the game's picture, with more pixels: sparks and scrap (src/particles.c). */
+enum { LAYER_WIDTH = 320 * PARTICLE_SCALE, LAYER_HEIGHT = 200 * PARTICLE_SCALE };
+static uint32_t layer[LAYER_WIDTH * LAYER_HEIGHT];
+static int32_t layer_top, layer_bottom;                 /* rows that aren't empty */
 static uint64_t start_ns;
 static const char *dump_dir;
 static int dump_every = 35, frame_no;
@@ -193,6 +201,12 @@ static void set_window_icon(void) {
     SDL_DestroySurface(surf);
 }
 
+/* SDL_VIDEO_DRIVER=offscreen or dummy, for tests. */
+static bool window_is_unseen(void) {
+    const char *driver = SDL_GetCurrentVideoDriver();
+    return !driver || !strcmp(driver, "offscreen") || !strcmp(driver, "dummy");
+}
+
 static void video_init(void) {
     if (headless) return;
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) fatal("SDL_Init: %s", SDL_GetError());
@@ -200,7 +214,7 @@ static void video_init(void) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    window = SDL_CreateWindow("One Must Fall 2097", 1280, 960, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+    window = SDL_CreateWindow("One Must Fall: 2097 - Enhanced", 1280, 960, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
     if (!window) fatal("SDL_CreateWindow: %s", SDL_GetError());
     set_window_icon();
     glctx = SDL_GL_CreateContext(window);
@@ -218,6 +232,35 @@ static void video_init(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 640, 480, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glGenTextures(1, &layer_tex);
+    glBindTexture(GL_TEXTURE_2D, layer_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LAYER_WIDTH, LAYER_HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, layer);
+}
+
+/* Draw the layer anew. Returns whether there is anything in it, and in `from` and `to` the rows that have changed. */
+static bool layer_draw(int32_t *from, int32_t *to) {
+    int32_t old_top = layer_top, old_bottom = layer_bottom;
+    memset(layer + layer_top * LAYER_WIDTH, 0, (size_t)(layer_bottom - layer_top) * LAYER_WIDTH * sizeof *layer);
+    layer_top = layer_bottom = 0;
+    if (vga_mode() == 0x13 && !particles_draw(layer, vga_origin(), &layer_top, &layer_bottom)) layer_top = layer_bottom = 0;
+    bool any = layer_top < layer_bottom, had = old_top < old_bottom;
+    *from = !had || (any && layer_top < old_top) ? layer_top : old_top;
+    *to = !had || (any && layer_bottom > old_bottom) ? layer_bottom : old_bottom;
+    return any;
+}
+
+/* The layer in the game's resolution, for dumped frames. */
+static void layer_mix(int w, int h) {
+    int32_t from, to;
+    if (w != 320 || h != 200 || !layer_draw(&from, &to)) return;
+    for (int i = 0; i < w * h; i++) {
+        uint32_t c = layer[(i / w * PARTICLE_SCALE + PARTICLE_SCALE / 2) * LAYER_WIDTH + i % w * PARTICLE_SCALE + PARTICLE_SCALE / 2];
+        for (int k = 0; k < 3; k++) frame_rgba[4 * i + k] = (uint8_t)((c >> 8 * k & 0xFF) + frame_rgba[4 * i + k] * (255 - (c >> 24)) / 255);
+    }
 }
 
 static void dump_frame(int w, int h) {
@@ -230,27 +273,141 @@ static void dump_frame(int w, int h) {
     fclose(f);
 }
 
+/* 320x200 has non-square pixels: show it at 4:3, in the middle of an area of ww x wh. */
+static void picture_place(int ww, int wh, int *x, int *y, int *width, int *height) {
+    *width = ww;
+    *height = ww * 3 / 4;
+    if (*height > wh) { *height = wh; *width = wh * 4 / 3; }
+    *x = (ww - *width) / 2;
+    *y = (wh - *height) / 2;
+}
+
+/* ---- mouse ------------------------------------------------------------------- */
+struct mouse_state mouse_state;
+static uint64_t mouse_wanted_at, mouse_moved_at;        /* ms, 0 = never */
+
+void host_mouse_wanted(void) { mouse_wanted_at = host_elapsed_ms(); }
+
+static void mouse_move(float x, float y) {
+    if (x == mouse_state.x && y == mouse_state.y) return;
+    mouse_state.x = x;
+    mouse_state.y = y;
+    mouse_state.moves++;
+    mouse_moved_at = host_elapsed_ms();
+}
+
+enum mouse_action { MOUSE_MOVE, MOUSE_LEFT, MOUSE_LEFT_UP, MOUSE_RIGHT, MOUSE_WHEEL_UP, MOUSE_WHEEL_DOWN };
+
+static void mouse_act(enum mouse_action action) {
+    struct mouse_state *m = &mouse_state;
+    if (action == MOUSE_LEFT_UP) m->held = false;
+    if (action == MOUSE_MOVE || action == MOUSE_LEFT_UP) return;
+    if (action == MOUSE_LEFT) {
+        m->held = m->left = true;
+        m->press_x = m->x;
+        m->press_y = m->y;
+    }
+    if (action == MOUSE_RIGHT) m->right = true;
+    if (action == MOUSE_LEFT || action == MOUSE_RIGHT) m->click_x = m->x, m->click_y = m->y;
+    if (action == MOUSE_WHEEL_UP) m->wheel++;
+    if (action == MOUSE_WHEEL_DOWN) m->wheel--;
+    m->at = mouse_moved_at = host_elapsed_ms();
+}
+
+/* From the window's coordinates to the game's pixels. */
+static void mouse_move_in_window(float x, float y) {
+    int ww, wh, left, top, width, height;
+    SDL_GetWindowSize(window, &ww, &wh);
+    picture_place(ww, wh, &left, &top, &width, &height);
+    if (width > 0 && height > 0) mouse_move((x - (float)left) * 320 / (float)width, (y - (float)top) * 200 / (float)height);
+}
+
+static void mouse_event(const SDL_Event *e) {
+    static float wheel;                                 /* what isn't a whole step yet */
+    if (e->type == SDL_EVENT_MOUSE_MOTION) mouse_move_in_window(e->motion.x, e->motion.y);
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP) {
+        bool down = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        mouse_move_in_window(e->button.x, e->button.y);
+        if (e->button.button == SDL_BUTTON_LEFT) mouse_act(down ? MOUSE_LEFT : MOUSE_LEFT_UP);
+        if (e->button.button == SDL_BUTTON_RIGHT && down) mouse_act(MOUSE_RIGHT);
+    }
+    if (e->type == SDL_EVENT_MOUSE_WHEEL)
+        for (wheel += e->wheel.y; wheel >= 1 || wheel <= -1; wheel += wheel > 0 ? -1 : 1) mouse_act(wheel > 0 ? MOUSE_WHEEL_UP : MOUSE_WHEEL_DOWN);
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST) mouse_act(MOUSE_LEFT_UP);       /* it may be let go elsewhere */
+}
+
+/* The cursor: an arrow in the colours of the game's menus, in pixels about half as big as the game's. */
+static SDL_Cursor *cursor_create(int scale) {
+    static const char *const shape[] = {
+        "#           ", "##          ", "#a#         ", "#aa#        ", "#aaa#       ", "#aaab#      ", "#aaabb#     ", "#aabbb.#    ",
+        "#abbb..c#   ", "#bbb..ccc#  ", "#bb..c##### ", "#b.#.c#     ", "#.# #.c#    ", "##  #.c#    ", "#    #cc#   ", "     #cc#   ", "      ##    ",
+    };
+    enum { WIDTH = 12, HEIGHT = sizeof shape / sizeof shape[0] };
+    static const struct { char letter; uint32_t rgba; } colors[] = {        /* the bytes are R, G, B, A in memory */
+        {'#', 0xFF200800}, {'a', 0xFFFFFFFF}, {'b', 0xFFF5E6B8}, {'.', 0xFFDCC06C}, {'c', 0xFFC08C30},
+    };
+    SDL_Surface *surface = SDL_CreateSurface(WIDTH * scale, HEIGHT * scale, SDL_PIXELFORMAT_RGBA32);
+    if (!surface) return NULL;
+    for (int y = 0; y < surface->h; y++)
+        for (int x = 0; x < surface->w; x++) {
+            uint32_t color = 0;
+            for (size_t i = 0; i < sizeof colors / sizeof colors[0]; i++)
+                if (colors[i].letter == shape[y / scale][x / scale]) color = colors[i].rgba;
+            memcpy((uint8_t *)surface->pixels + y * surface->pitch + 4 * x, &color, 4);
+        }
+    SDL_Cursor *cursor = SDL_CreateColorCursor(surface, 0, 0);
+    SDL_DestroySurface(surface);
+    return cursor;
+}
+
+/* Show the cursor only while the game asks for the mouse, and not after a key or when it has long been still. */
+static void cursor_update(void) {
+    enum { WANTED_FOR = 1000, STILL_FOR = 5000 };
+    static SDL_Cursor *cursor;
+    static int cursor_scale, shown = -1;
+    uint64_t now = host_elapsed_ms();
+    bool show = mouse_wanted_at && now - mouse_wanted_at < WANTED_FOR && mouse_moved_at && now - mouse_moved_at < STILL_FOR;
+    int ww, wh, x, y, width, height;
+    SDL_GetWindowSize(window, &ww, &wh);
+    picture_place(ww, wh, &x, &y, &width, &height);
+    int scale = (width + 320) / 640;
+    if (scale < 1) scale = 1;
+    if (scale != cursor_scale) {
+        SDL_Cursor *old = cursor;
+        cursor_scale = scale;
+        cursor = cursor_create(scale);
+        if (cursor) SDL_SetCursor(cursor);              /* without one the system's stays */
+        if (old) SDL_DestroyCursor(old);
+    }
+    if (show == shown) return;
+    shown = show;
+    if (show) SDL_ShowCursor();
+    else SDL_HideCursor();
+}
+
 void host_present(void) {
     int w, h;
     frame_no++;
     if (headless) {
         if (dump_dir && frame_no % dump_every == 0) {
             vga_render(frame_rgba, &w, &h);
+            layer_mix(w, h);
             dump_frame(w, h);
         }
         return;
     }
     vga_render(frame_rgba, &w, &h);
-    if (dump_dir && frame_no % dump_every == 0) dump_frame(w, h);
+    int32_t from, to;
+    bool layered = layer_draw(&from, &to);
     int ww, wh;
     SDL_GetWindowSizeInPixels(window, &ww, &wh);
-    /* 320x200 has non-square pixels: show it at 4:3. */
-    int vw = ww, vh = ww * 3 / 4;
-    if (vh > wh) { vh = wh; vw = wh * 4 / 3; }
+    int vx, vy, vw, vh;
+    picture_place(ww, wh, &vx, &vy, &vw, &vh);
+    cursor_update();
     glViewport(0, 0, ww, wh);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
-    glViewport((ww - vw) / 2, (wh - vh) / 2, vw, vh);
+    glViewport(vx, wh - vy - vh, vw, vh);
     glBindTexture(GL_TEXTURE_2D, tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, frame_rgba);
@@ -259,6 +416,21 @@ void host_present(void) {
     glUniform2f(glGetUniformLocation(prog, "scale"), w / 640.0f, h / 480.0f);
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (from < to) {
+        glBindTexture(GL_TEXTURE_2D, layer_tex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, from, LAYER_WIDTH, to - from, GL_RGBA, GL_UNSIGNED_BYTE, layer + from * LAYER_WIDTH);
+    }
+    if (layered) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);    /* the colours are multiplied already */
+        glUniform2f(glGetUniformLocation(prog, "scale"), 1, 1);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDisable(GL_BLEND);
+    }
+    if (dump_dir && frame_no % dump_every == 0) {
+        layer_mix(w, h);
+        dump_frame(w, h);
+    }
     SDL_GL_SwapWindow(window);
 }
 
@@ -375,6 +547,43 @@ static void parse_script(const char *s) {
     free(buf);
 }
 
+/* The same for the mouse: OMF_MOUSE="ms:x:y[:button[:hold]],..." moves it to x, y (of 320 x 200) and presses a button: L, held
+   `hold` ms (default 80), R, or U and D for the wheel. Moving it while L is held drags. */
+static struct script_mouse { uint64_t at; float x, y; bool moves; enum mouse_action action; } *mouse_script;
+static int mouse_script_n, mouse_script_i;
+
+static void mouse_script_add(struct script_mouse m) {
+    int i = mouse_script_n++;
+    for (; i > 0 && mouse_script[i - 1].at > m.at; i--) mouse_script[i] = mouse_script[i - 1];
+    mouse_script[i] = m;
+}
+
+static void parse_mouse_script(const char *s) {
+    int entries = 1;
+    for (const char *p = s; *p; p++) entries += *p == ',';
+    mouse_script = calloc((size_t)entries, 2 * sizeof *mouse_script);
+    if (!mouse_script) fatal("out of memory");
+    for (; s; s = strchr(s, ','), s = s ? s + 1 : NULL) {
+        unsigned long long at;
+        unsigned hold = 80;
+        float x, y;
+        char button = 0;
+        if (sscanf(s, "%llu:%f:%f:%c:%u", &at, &x, &y, &button, &hold) < 3) continue;
+        enum mouse_action action = button == 'L' ? MOUSE_LEFT : button == 'R' ? MOUSE_RIGHT : button == 'U' ? MOUSE_WHEEL_UP
+                                 : button == 'D' ? MOUSE_WHEEL_DOWN : MOUSE_MOVE;
+        mouse_script_add((struct script_mouse){at, x, y, true, action});
+        if (action == MOUSE_LEFT) mouse_script_add((struct script_mouse){at + hold, 0, 0, false, MOUSE_LEFT_UP});
+    }
+}
+
+static void mouse_script_play(uint64_t ms) {
+    for (; mouse_script_i < mouse_script_n && mouse_script[mouse_script_i].at <= ms; mouse_script_i++) {
+        const struct script_mouse *m = &mouse_script[mouse_script_i];
+        if (m->moves) mouse_move(m->x, m->y);
+        mouse_act(m->action);
+    }
+}
+
 /* Random input for long test runs: OMF_RANDOM_KEYS="seed:KEY KEY ..." presses one of the keys
    (naming one twice makes it twice as likely) for 60-260 ms, every 150-550 ms, once the scripted
    keys are done. */
@@ -436,8 +645,10 @@ void host_pump(void) {
         key_event(script[script_i].code, script[script_i].down);
         script_i++;
     }
+    mouse_script_play(t / 1000000);
     random_play(t);
     easy_wins();
+    if (presence && !SELFTEST) presence_poll(t / 1000000);
     static uint64_t run_limit = (uint64_t)-1;
     static int init;
     if (!init) {
@@ -452,7 +663,8 @@ void host_pump(void) {
         if (e.type == SDL_EVENT_QUIT) quit_requested = 1;
         /* Host key-repeat events are dropped: the emulated keyboard does its own typematic. */
         else if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !e.key.repeat)
-            key_event(set1(e.key.scancode), e.type == SDL_EVENT_KEY_DOWN);
+            key_event(set1(e.key.scancode), e.type == SDL_EVENT_KEY_DOWN), mouse_moved_at = 0;
+        else mouse_event(&e);
     }
 }
 
@@ -482,6 +694,7 @@ int main(int argc, char **argv) {
     dump_dir = getenv("OMF_DUMP_DIR");
     if (getenv("OMF_DUMP_EVERY")) dump_every = atoi(getenv("OMF_DUMP_EVERY"));
     if (getenv("OMF_KEYS")) parse_script(getenv("OMF_KEYS"));
+    if (getenv("OMF_MOUSE")) parse_mouse_script(getenv("OMF_MOUSE"));
     if (getenv("OMF_RANDOM_KEYS")) parse_random_keys(getenv("OMF_RANDOM_KEYS"));
     if (getenv("OMF_STATS")) atexit(print_stats);
     if (getenv("OMF_TYPEMATIC")) {
@@ -535,12 +748,15 @@ int main(int argc, char **argv) {
     dos_init(".", cmdline);
 #ifdef OMF_TRACE
     run_originals = getenv("OMF_ORIGINAL") != NULL;
+    const char *keep = getenv("OMF_KEEP_MISTAKES");     /* tests that compare with the original need them */
+    keep_mistakes = keep ? atoi(keep) : getenv("OMF_SELFTEST") || getenv("OMF_SNAP");
 #endif
     io_init();
     masi_hle_init();
     fpu_init();
     video_init();
     net_driver_start();
+    presence = discord_start(!headless && !window_is_unseen());
 
     seg_load(SEG_CS, SEL_CODE);
     seg_load(SEG_DS, SEL_DATA);

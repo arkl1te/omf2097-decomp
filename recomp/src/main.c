@@ -1,6 +1,7 @@
 /* main.cpp - the start of the game, its main menu and its end, rewritten from the recompiled code; with the interrupt
  * handlers for the keyboard and the timer, and the settings. game_main() is what the C library calls. */
 #include "har.h"
+#include "presence.h"
 #include "vs.h"
 
 /* Stop with language-file message `id`, reporting the source line and file. */
@@ -452,6 +453,7 @@ static bool enter_entry(uint32_t entry) {
 
 /* Run the main menu until something else takes its place (true) or the player quits. */
 static bool main_menu_choose(void) {
+    presence_scene(SCENE_MENU);
     const gptr choice = g_main_menu_choice;
     ICOUNT(25);
     palette_fade_out(g_screen);
@@ -481,7 +483,9 @@ static bool main_menu_choose(void) {
         if (U32(g_main_menu_redraw)) screen_copy_rect(g_screen, 0, 0x8C, 0x140, 0xC8);
         wait_key_release(U32(g_controls));
         int32_t x = I16(g_menu_x), y = I16(g_menu_y);
+        menu_mouse_stays = true;                            /* two clicks too many would end the game */
         int32_t key = menu_popup(x, y, x + I16(g_menu_width), y + I16(g_menu_height), 11, 0, choice, 0x80A54 /* "" */, MENU_CALLBACK);
+        menu_mouse_stays = false;
         U8(g_demo) = 0;
         if (key == KEY_ENTER && U32(choice) != QUIT && enter_entry(U32(choice))) return true;
         if ((key == KEY_ENTER || key == KEY_ESCAPE) && U32(choice) == QUIT) return false;
@@ -495,6 +499,7 @@ static bool main_menu_choose(void) {
    command line only that is played, once; as in the original this gives the wrong player the computer's controls. */
 void main_menu_run(void) {
     enum { START_ONE_PLAYER = 1, START_TWO_PLAYERS = 2, START_TOURNAMENT = 3 };     /* g_start_with */
+    const gptr started = FIXED ? g_player2_input : g_player1_input;    /* whose controls these change */
     struct joystick_sums sums = {0, 0};
     ICOUNT(10);
     U32(g_main_menu_choice) = 0;
@@ -513,15 +518,15 @@ void main_menu_run(void) {
         if (U8(g_net_mode)) continue;
         switch (U32(g_start_with)) {
         case START_TOURNAMENT:
-            U16(g_player1_input) = INPUT_COMPUTER;
+            U16(started) = INPUT_COMPUTER;
             lab_run();
             return;
         case START_ONE_PLAYER:
-            U16(g_player1_input) = INPUT_COMPUTER;
+            U16(started) = INPUT_COMPUTER;
             melee_run();
             return;
         case START_TWO_PLAYERS:
-            U16(g_player1_input) = U16(g_player2_input_kept);
+            U16(started) = U16(g_player2_input_kept);
             melee_run();
             return;
         }

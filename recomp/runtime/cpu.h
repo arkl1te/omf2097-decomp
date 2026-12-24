@@ -1,6 +1,7 @@
 /* Runtime for the statically recompiled MASTER.DAT: guest CPU state and helpers. */
 #pragma once
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -151,6 +152,8 @@ void fn_enter(uint32_t addr);
 #define FN_ENTER(a) fn_enter(a)
 /* While the self-test runs an original, the functions it calls must be originals too. */
 extern int run_originals;
+/* Leave the original's mistakes in the hand-written code, see FIXED in src/guest.h. */
+extern int keep_mistakes;
 #define ORIGINAL_IF_CHOSEN(guest_fn) do { if (run_originals) { guest_fn(); return; } } while (0)
 #else
 #define ORIGINAL_IF_CHOSEN(guest_fn) ((void)0)
@@ -164,6 +167,16 @@ extern int run_originals;
    per loop where the work varies), or the game speeds up as hot code gets rewritten. */
 extern uint64_t icount;
 #define ICOUNT(n) (icount += (n))
+/* What is counted between these two takes no guest time, so it can't slow a fight down (they nest).
+   For the work on particles, see is_particle() in src/objects.c. */
+extern int cost_free_depth;
+void cost_free_begin(void);
+void cost_free_end(void);
+/* The same for loading (they nest), which in the original took as long as an old PC needed for it. Waits for the
+   screen's retrace, as in fades, still take their time. False if loading should be as slow as in the original. */
+bool loading_is_fast(void);
+void loading_begin(void);
+void loading_end(void);
 extern int poll_counter;
 void irq_check(void);
 extern uint32_t poll_addr;

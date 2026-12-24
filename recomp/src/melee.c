@@ -6,6 +6,8 @@
 #include <stddef.h>
 
 #include "melee.h"
+#include "mouse.h"
+#include "presence.h"
 
 static void unchoose(void) { CHOSEN(0) = CHOSEN(1) = 0; }
 
@@ -550,6 +552,7 @@ static void present(void) {
 
 /* Set up the screen: at the start and after each fight. */
 static void start_choosing(struct choosing *c) {
+    presence_scene(SCENE_CHOOSING);
     enum { FRAME_BUTTON = 5 };
     ICOUNT(150);
     wait_key_release(U32(g_controls));
@@ -568,6 +571,7 @@ static void start_choosing(struct choosing *c) {
     U8(HAR(1) + HAR_FLAGS3) |= 0x40;
     for (int side = 0; side < 2; side++) har_face(HAR(side), false);
 
+    wait_let_go();
     backdrop_replace(0x581, 0x80DAF /* "melee.cpp" */);
     draw_list_clear();
     memset(mem + g_robot_palette, 0, PALETTE_SIZE);
@@ -599,11 +603,36 @@ static void start_choosing(struct choosing *c) {
     c->last[0] = c->last[1] = -1;
 }
 
+static int32_t portrait_at(const struct mouse *m) {
+    for (int32_t i = 0; i < PORTRAITS; i++)
+        if (mouse_in(m, portrait_x(i), portrait_y(i), portrait_x(i) + PORTRAIT_WIDTH, portrait_y(i) + PORTRAIT_HEIGHT)) return i;
+    return -1;
+}
+
+/* The mouse is for the first player until that one has chosen, and then for the second. It moves the cursor to a portrait, and
+   a click chooses it, as punch does. The right button takes back what the first player has chosen, else it is Escape.
+   Returns the key. */
+static int32_t mouse_choose(const struct mouse *m, int32_t key) {
+    if (key || (m->right && !(CHOSEN(0) && !CHOSEN(1) && !by_computer(1)))) return key ? key : KEY_ESCAPE;
+    if (m->right) CHOSEN(0) = 0;
+    int side = CHOSEN(0) && !by_computer(1);
+    if (U8(g_demo) || CHOSEN(side) || !(m->moved || m->left)) return key;
+    int32_t portrait = portrait_at(m);
+    if (portrait < 0 || !U32(g_robot_files + 4 * (uint32_t)portrait)) return key;
+    if (CHOICE(side) != portrait) {
+        CHOICE(side) = (int16_t)portrait;
+        U32(g_melee_moved_at + 4 * (uint32_t)side) = (uint32_t)get_ticks();
+    }
+    if (m->left) U8(HAR(side) + HAR_BUTTONS) |= PUNCH;
+    return key;
+}
+
 /* A frame of choosing. False when the players leave. */
 static bool choosing_frame(struct choosing *c) {
     enum { KEY_ALT_G = 0x3F8, HELP_PILOTS = 4, HELP_ROBOTS = 5 };
     ICOUNT(120);
     WAIT(0) = WAIT(1) = 0;
+    struct mouse mouse = mouse_take();
     int32_t key = menu_read_players(HAR(0), HAR(1));
     for (int side = 0; side < 2; side++)
         if (!(buttons_of(side) & (PUNCH | KICK))) c->let_go_first[side] = false;
@@ -624,6 +653,7 @@ static bool choosing_frame(struct choosing *c) {
         if (!*seen) *seen = 1;
         U8(g_melee_redraw + (uint32_t)CHOICE(side)) = 1;
     }
+    key = mouse_choose(&mouse, key);
     if (key == KEY_ESCAPE && U8(g_demo)) {
         U8(g_fight_left) = 1;
         U8(g_demo) = 0;

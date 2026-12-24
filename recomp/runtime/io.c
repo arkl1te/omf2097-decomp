@@ -18,6 +18,8 @@ uint64_t now_ns(void) {
 }
 
 static uint64_t cycles_per_ms = 14500;  /* guest CPU speed limit, see cpu_throttle() */
+static int particles_cost_time;         /* OMF_PARTICLE_COST=1: no work is free, as in the original */
+static int loading_costs_time;          /* OMF_LOADING_COST=1: the same for loading */
 
 /* ---- PIT ----------------------------------------------------------------- */
 #define PIT_HZ 1193182ull
@@ -177,6 +179,24 @@ void vga_palette_get(int i, uint8_t *r, uint8_t *g, uint8_t *b) {
 
 /* Scan out the chained 256-colour frame buffer the way the CRTC would: start address,
    line offset, pixel panning and the line-compare split all come from the registers. */
+/* Fade a picture that is on the game's 320 x 200 screen in rows `top` to `bottom`, without changing the palette: its pixels are
+   shown `level`/64 of the way to palette entry `to`. `picture` has the entry of each of its pixels, -1 for those that aren't part of
+   it, and has to stay there; 0 = none. Where the screen has something else now, it isn't faded. */
+static struct { const int16_t *picture; int top, bottom, to, level; } fade;
+void vga_fade(const int16_t *picture, int top, int bottom, int to, int level) {
+    fade.picture = level ? picture : NULL;
+    fade.top = top, fade.bottom = bottom, fade.to = to, fade.level = level;
+}
+
+static uint32_t mix(uint32_t from, uint32_t to, int level) {
+    uint32_t mixed = 0xFF000000u;
+    for (int shift = 0; shift < 24; shift += 8) {
+        int a = from >> shift & 0xFF, b = to >> shift & 0xFF;
+        mixed |= (uint32_t)(a + (b - a) * level / 64) << shift;
+    }
+    return mixed;
+}
+
 void vga_render(uint8_t *rgba, int *w, int *h) {
     if (vga.mode != 0x13) { *w = 320; *h = 200; memset(rgba, 0, 320 * 200 * 4); return; }
     int width = (vga.crtc[1] + 1) * 4;
@@ -205,10 +225,20 @@ void vga_render(uint8_t *rgba, int *w, int *h) {
         }
         uint32_t *row = (uint32_t *)(rgba + (size_t)y * width * 4);
         for (int x = 0; x < width; x++) row[x] = pal[mem[VGA_BASE + ((addr + x + pan) & 0xFFFF)]];
+        if (fade.picture && width == 320 && y >= fade.top && y < fade.bottom) {
+            const int16_t *picture = fade.picture + (y - fade.top) * 320;
+            for (int x = 0; x < 320; x++)
+                if (picture[x] == mem[VGA_BASE + ((addr + x + pan) & 0xFFFF)]) row[x] = mix(row[x], pal[fade.to], fade.level);
+        }
         addr += pitch;
     }
     *w = width;
     *h = lines;
+}
+
+/* The address of the pixel in the window's corner. */
+uint32_t vga_origin(void) {
+    return VGA_BASE + (((uint32_t)vga.crtc[0x0C] << 8) | vga.crtc[0x0D]) * 4 + ((vga.attr[0x13] & 7) >> 1);
 }
 
 /* Retrace timing for port 0x3DA: 70 Hz frames with a ~1.4 ms vertical blank.
@@ -309,7 +339,17 @@ static uint8_t in8(uint16_t port) {
 #else
 #define LOG_IN(p, n, v) ((void)0)
 #endif
-uint8_t io_in8(uint16_t port) { uint8_t v = in8(port); LOG_IN(port, 1, v); return v; }
+/* What DOSBox counts for reaching a port, besides the instruction (measured): the bus of an old PC is slow, and the game sends
+   the palette and scrolls through it. Not for the wait for the retrace, which takes real time already. */
+enum { PORT_RETRACE = 0x3DA, READ_CYCLES = 14, WRITE_CYCLES = 11 };
+static void port_cost(uint16_t port, uint32_t cycles) { if (port != PORT_RETRACE) icount += cycles; }
+
+uint8_t io_in8(uint16_t port) {
+    port_cost(port, READ_CYCLES);
+    uint8_t v = in8(port);
+    LOG_IN(port, 1, v);
+    return v;
+}
 uint16_t io_in16(uint16_t port) {
     uint16_t v = (uint16_t)(in8(port) | in8(port + 1) << 8);
     LOG_IN(port, 2, v);
@@ -322,6 +362,7 @@ uint32_t io_in32(uint16_t port) {
 }
 
 void io_out8(uint16_t port, uint8_t v) {
+    port_cost(port, WRITE_CYCLES);
     if (SELFTEST) selftest_note("out", port, v, NULL, 0);
     switch (port) {
     case 0x20: case 0xA0: return;                /* EOI */
@@ -383,6 +424,11 @@ void io_out32(uint16_t port, uint32_t v) { io_out16(port, (uint16_t)v); io_out16
 void io_init(void) {
     t0 = now_ns();
     if (getenv("OMF_CYCLES")) cycles_per_ms = strtoull(getenv("OMF_CYCLES"), NULL, 10);
+    if (getenv("OMF_PARTICLE_COST")) particles_cost_time = atoi(getenv("OMF_PARTICLE_COST"));
+#ifdef OMF_TRACE
+    loading_costs_time = keep_mistakes;                 /* whole runs are compared with the original then */
+#endif
+    if (getenv("OMF_LOADING_COST")) loading_costs_time = atoi(getenv("OMF_LOADING_COST"));
     pit.next_tick_ns = t0 + pit_period_ns();
     vga_set_mode(0x03);
 }
@@ -404,14 +450,44 @@ void idle_until_next_tick(void) {
    the CPU allows (only lower speed settings add a delay), so its speed depended on the PC.
    Limit the guest to a fixed instruction rate the way DOSBox's fixed cycles do; 14500 cycles
    is the speed the OMF speedrunning community standardised on. Idle time isn't banked.
-   OMF_CYCLES overrides it (instructions per millisecond, 0 = unlimited); see cycles_per_ms. */
+   OMF_CYCLES overrides it (cycles per millisecond as in DOSBox, 0 = unlimited); see cycles_per_ms.
+
+   Not all of these cycles were the game's, so a counted instruction takes a little more than one. Measured in DOSBox-X with
+   its Sound Blaster 16 and without a joystick, playing the same recordings: the sound driver mixes music and effects on the
+   same CPU (about 5%), DOS4GW passes on timer interrupts and BIOS calls (1%), and copying a block takes 5 cycles for 4 items,
+   not one for each (2%). Always the same, also without sound: network games need the same pace on both sides. */
+#define CYCLES_PER_100_INSTRUCTIONS 108
 static uint64_t vclock, vcount;          /* guest time implied by instructions run so far */
+
+/* Work that is counted, but takes no guest time. */
+int cost_free_depth;                     /* only of the work on particles, see cell_mark() in src/screen.c */
+static int free_depth;                   /* of all */
+static uint64_t free_count, free_from;   /* its instructions so far, and where the current part began */
+
+static void free_begin(void) { if (!free_depth++) free_from = icount; }
+static void free_end(void) { if (!--free_depth) free_count += icount - free_from; }
+
+void cost_free_begin(void) {
+    if (particles_cost_time) return;
+    cost_free_depth++;
+    free_begin();
+}
+
+void cost_free_end(void) {
+    if (particles_cost_time) return;
+    cost_free_depth--;
+    free_end();
+}
+
+bool loading_is_fast(void) { return !loading_costs_time; }
+void loading_begin(void) { if (!loading_costs_time) free_begin(); }
+void loading_end(void) { if (!loading_costs_time) free_end(); }
 
 static void cpu_throttle(void) {
     if (!cycles_per_ms || SELFTEST) return;      /* a self-test needs no pace */
-    uint64_t t = now_ns();
-    vclock += (icount - vcount) * 1000000ull / cycles_per_ms;
-    vcount = icount;
+    uint64_t t = now_ns(), count = (free_depth ? free_from : icount) - free_count;
+    vclock += (count - vcount) * (CYCLES_PER_100_INSTRUCTIONS * 10000ull) / cycles_per_ms;
+    vcount = count;
     if (vclock < t) vclock = t;
     else if (vclock > t + 1000000) {
         struct timespec ts = {0, (long)(vclock - t)};

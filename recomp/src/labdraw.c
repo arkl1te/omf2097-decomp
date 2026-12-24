@@ -3,7 +3,13 @@
  * The upper part shows a pilot and the robot, or a tournament, or five rivals next to each other; it is drawn when it
  * changes and kept as the background. The panel with the menu is below (mechlab_draw_panel). lab_frame() draws what
  * is new in each frame: the texts about the selected entry, the cursor, and the pilot's name and money. */
+#include <stdio.h>
+
+#include <math.h>
+
 #include "lab.h"
+#include "mouse.h"
+#include "presence.h"
 
 enum { WIDTH = 320, TOP_HEIGHT = 129 };         /* of the upper part */
 enum { LABEL = 0xA5, VALUE = 0xA7, TITLE = 0x60, DETAIL = 0x61, INFO = 0x62 };         /* colours of texts */
@@ -81,7 +87,8 @@ static void draw_training_details(int which) {
 /* Put the line about the selected entry in g_lab_info. */
 static void update_info(void) {
     gptr pilot = U32(g_pilot1), value = 0;
-    int32_t id;
+    int32_t id = 0;
+    bool paint = FIXED && I16(g_mechlab_screen) == SCREEN_PAINT;
     ICOUNT(33);
     switch (I16(g_mechlab_screen)) {
     case SCREEN_DIFFICULTY: id = 0x211 + ENTRY; break;
@@ -90,14 +97,21 @@ static void update_info(void) {
         id = 0x219 + ENTRY;
         value = RIVAL(pilot, U8(pilot + PILOT_RANK) - 2);        /* who comes next; the record starts with the name */
         break;
+    case SCREEN_PAINT: if (paint) break; return;
+    case SCREEN_SWATCHES: id = 0x224 + 2 * (paint_swatch_button() - 1) + U8(g_lab_buying); break;
     case SCREEN_ROBOT:
+        paint = ENTRY == PAINT && paint_has_button();
         id = 0x224 + 2 * (ENTRY - 1) + U8(g_lab_buying);
         for (int u = 0; u < UPGRADES; u++)
             if (upgrades[u].entry == ENTRY && upgrades[u].part) value = upgrade_part(u);
         break;
     default: return;
     }
-    call_guest_cdecl(w_sprintf, 3, g_lab_info, lang_string(id), value);
+    if (paint) paint_info(pilot, gstr(g_lab_info), 84);
+    else if (purchase.choosing && !purchase.asking)
+        snprintf(gstr(g_lab_info), 84, "LEFT AND RIGHT CHANGE HOW MANY TO %s", purchase.upgrade ? "BUY" : "TAKE");
+    else call_guest_cdecl(w_sprintf, 3, g_lab_info, lang_string(id), value);
+    if (I16(g_mechlab_screen) == SCREEN_SWATCHES) paint_swatch_info(gstr(g_lab_info), 84);
     U8(g_lab_info_height) = (uint8_t)text_wrapped_height(U32(g_font), 0xA0, 0x8D, g_lab_info, INFO, NO_BACKGROUND, 41, 4, 6, 0);
 }
 
@@ -153,17 +167,32 @@ static void draw_pilot_texts(void) {
     if (U32(g_lab_photo) && U32(U32(g_lab_photo))) sprite_draw(U32(U32(g_lab_photo)), 0x0C, 6);
 }
 
+/* How many levels are chosen, and what they cost together. */
+static void draw_purchase_details(void) {
+    enum { X = 0xCF, Y = 0x9B, LINE = 6 };
+    snprintf(gstr(g_text_buffer), 32, purchase.upgrade ? "LEVELS:" : "COURSES:");
+    draw_text(g_text_buffer, X, Y, TITLE);
+    snprintf(gstr(g_text_buffer), 32, "%d OF %d", purchase.count, purchase.most);
+    draw_text(g_text_buffer, X, Y + LINE, DETAIL);
+    snprintf(gstr(g_text_buffer), 32, "TOTAL COST:");
+    draw_text(g_text_buffer, X, Y + 3 * LINE, TITLE);
+    draw_text(money_format(purchase_price(U32(g_pilot1), purchase.count)), X, Y + 4 * LINE, DETAIL);
+}
+
 /* The texts about the selected entry. */
 static void draw_details(void) {
     int16_t entry = ENTRY;
     ICOUNT(50);
-    if (I16(g_mechlab_screen) == SCREEN_ROBOT && U16(g_lab_details)) {
+    bool choosing = purchase.choosing && !purchase.asking;
+    if (I16(g_mechlab_screen) == SCREEN_ROBOT && U16(g_lab_details) && !choosing) {
         for (int u = 0; u < UPGRADES; u++)
             if (upgrades[u].entry == entry) draw_upgrade_details(u);
         if (entry == 10 || I16(g_lab_list_offers) == 10) draw_offers();
+        if (entry == PAINT && paint_has_button()) paint_draw_details(U32(g_pilot1));
     }
     U16(U32(g_font) + FONT_STYLE) = 0;
-    if (I16(g_mechlab_screen) == SCREEN_TRAINING && U16(g_lab_details) && entry >= 1 && entry <= ABILITIES)
+    if (choosing && U16(g_lab_details)) draw_purchase_details();
+    else if (I16(g_mechlab_screen) == SCREEN_TRAINING && U16(g_lab_details) && entry >= 1 && entry <= ABILITIES)
         draw_training_details(entry - 1);
     U16(U32(g_font) + FONT_STYLE) = 0x80;
     if (U8(g_mechlab_redraw_info)) update_info();
@@ -171,9 +200,82 @@ static void draw_details(void) {
     text_draw_wrapped(U32(g_font), 0xA0, y, g_lab_info, INFO, NO_BACKGROUND, 41, 4, 6, 0);
 }
 
+/* ---- turning the robot with the mouse ------------------------------------------------------------------ */
+
+/* The robot turns by itself, a frame of its animation in each frame of the lab. While it is dragged it follows the mouse, and
+   when it is let go it keeps the speed it had, which slowly becomes the usual one again. */
+static struct {
+    bool held, spins;
+    double frame, speed;                                 /* of the animation, and frames of it per frame of the lab */
+    float x;                                             /* the mouse, in the last frame */
+} turning;
+
+bool lab_robot_held(void) { return turning.held; }
+bool lab_robot_spins(void) { return turning.held || turning.spins; }
+
+/* Is the robot at this place? That is, in the smallest box around all pictures of its animation. */
+static bool robot_is_at(gptr button, float x, float y) {
+    int32_t x0 = WIDTH, y0 = TOP_HEIGHT, x1 = 0, y1 = 0;
+    for (uint32_t i = 0; i < U8(button + BTN_SPRITE_COUNT); i++) {
+        gptr s = button + BTN_SPRITES + i * 0x10;
+        int32_t left = I16(s + SPRITE_X), top = I16(s + SPRITE_Y), right = left + I16(s + SPRITE_WIDTH), bottom = top + I16(s + SPRITE_HEIGHT);
+        if (left < x0) x0 = left;
+        if (top < y0) y0 = top;
+        if (right > x1) x1 = right;
+        if (bottom > y1) y1 = bottom;
+    }
+    return x >= (float)x0 && x < (float)x1 && y >= (float)y0 && y < (float)y1;
+}
+
+/* After the animations have moved on: put the robot's where the mouse wants it. */
+static void robot_turn(void) {
+    const double USUAL = 1, FASTEST = 12, FRAMES_PER_PIXEL = -0.5 /* its front goes from right to left */;
+    const double SETTLES = 0.0092 /* per frame, of the difference: about 1.5 s until two thirds are gone */, NEWEST = 0.35;
+    gptr button = BUTTON(U32(g_buttons), ROBOTS + U8(g_mechlab_button));
+    if (!FIXED) return;
+    static float last_press_x, last_press_y;             /* so that a button held since somewhere else doesn't count */
+    static bool was_held;
+    bool pressed = mouse_state.held && (!was_held || mouse_state.press_x != last_press_x || mouse_state.press_y != last_press_y);
+    was_held = mouse_state.held;
+    last_press_x = mouse_state.press_x;
+    last_press_y = mouse_state.press_y;
+    if (!(U8(button + BTN_FLAGS) & 1)) {                 /* something else is shown */
+        turning.held = turning.spins = false;
+        return;
+    }
+    if (pressed && U8(g_net_mode) != 1 && robot_is_at(button, mouse_state.press_x, mouse_state.press_y)) {
+        if (!turning.spins) turning.speed = 0;
+        if (!lab_robot_spins()) turning.frame = I16(button + BTN_FRAME);
+        turning.held = true;
+        turning.x = mouse_state.press_x;
+    }
+    if (!lab_robot_spins()) return;
+
+    if (turning.held) {
+        double moved = (double)(mouse_state.x - turning.x) * FRAMES_PER_PIXEL;
+        turning.x = mouse_state.x;
+        turning.frame += moved;
+        turning.speed += (moved - turning.speed) * NEWEST;       /* the mean of the last few frames */
+        if (turning.speed > FASTEST) turning.speed = FASTEST;
+        if (turning.speed < -FASTEST) turning.speed = -FASTEST;
+        turning.held = mouse_state.held;
+        turning.spins = true;
+        host_mouse_wanted();
+    } else {
+        turning.speed += (USUAL - turning.speed) * SETTLES;
+        turning.frame += turning.speed;
+        if (fabs(turning.speed - USUAL) < 0.03) turning.spins = false;
+    }
+    double turn = I16(button + BTN_START_FRAME);         /* frames of a whole turn */
+    turning.frame -= floor(turning.frame / turn) * turn;
+    int32_t frame = (int32_t)turning.frame;
+    U16(button + BTN_FRAME) = (uint16_t)(frame < (int32_t)turn ? frame : 0);
+}
+
 /* Draw the lab. With `places`, only take over where the cursor goes for each entry of a new menu. A frame lasts
    until the timer has got to the next even tick. */
 void lab_frame(gptr places) {
+    presence_scene(SCENE_LAB);
     ICOUNT(40);
     gptr table = U32(g_anim_table);
     anim_table_new_frame(table);
@@ -192,6 +294,7 @@ void lab_frame(gptr places) {
         }
         draw_details();
         arena_update_hazards(U32(g_buttons));
+        robot_turn();
         draw_cursor();
     }
     if (places || !(U8(g_mechlab_busy) || U8(g_mechlab_busy + 1))) {
@@ -239,28 +342,56 @@ static void draw_number(int32_t x, int32_t y, int32_t label, uint32_t number, gp
     draw_text(buffer, x, y, VALUE);
 }
 
-/* The gauges of the abilities and of the upgrades with these levels. */
+/* Where the names and gauges of the upgrades are, and these below them. */
+enum { GAUGE_BELOW = 6 };
+static const struct { uint8_t upgrade, x, y; uint16_t label; } gauges[UPGRADES] = {
+    {ARM_POWER, 0x7D, 0x60, 0x247}, {LEG_POWER, 0x7D, 0x6B, 0x249}, {ARMOR, 0x7D, 0x76, 0x24A},
+    {ARM_SPEED, 0xE4, 0x60, 0x246}, {LEG_SPEED, 0xE4, 0x6B, 0x248}, {STUN_RESISTANCE, 0xE4, 0x76, 0x24B},
+};
+
+/* The gauge of what is being bought. */
+struct gauge purchase_gauge(void) {
+    if (!purchase.upgrade) return (struct gauge){0x0C, 0x66 + 11 * purchase.which, 3, 25};
+    int k = 0;
+    while (gauges[k].upgrade != purchase.which) k++;
+    return (struct gauge){gauges[k].x, gauges[k].y + GAUGE_BELOW, 8, (int32_t)upgrade_limit(purchase.which) + 1};
+}
+
+/* Highlight it: a frame, and on it the levels that are bought. */
+static void draw_purchase(gptr pilot) {
+    enum { HEIGHT = 3 };
+    struct gauge g = purchase_gauge();
+    uint32_t left = (uint32_t)g.x, top = (uint32_t)g.y, right = left + (uint32_t)(g.cells * g.cell), bottom = top + HEIGHT;
+    uint32_t cell = (uint32_t)g.cell, first = left + (uint32_t)(purchase_level(pilot) + 1) * cell;
+    screen_fill_rect(g_screen, left - 1, top - 1, right + 1, top, PURCHASE_COLOR);
+    screen_fill_rect(g_screen, left - 1, bottom, right + 1, bottom + 1, PURCHASE_COLOR);
+    screen_fill_rect(g_screen, left - 1, top, left, bottom, PURCHASE_COLOR);
+    screen_fill_rect(g_screen, right, top, right + 1, bottom, PURCHASE_COLOR);
+    for (uint32_t i = 0; i < (uint32_t)purchase.count; i++)          /* with a gap between them, to count them */
+        screen_fill_rect(g_screen, first + i * cell, top, first + (i + 1) * cell - 1, bottom, PURCHASE_COLOR);
+}
+
+/* The gauges of the abilities and of the upgrades with these levels. The name of what is being bought is brighter. */
 static void draw_gauges(gptr pilot, const uint32_t levels[UPGRADES]) {
-    static const struct { uint8_t upgrade, x, y; uint16_t label; } gauges[UPGRADES] = {
-        {ARM_POWER, 0x7D, 0x60, 0x247}, {LEG_POWER, 0x7D, 0x6B, 0x249}, {ARMOR, 0x7D, 0x76, 0x24A},
-        {ARM_SPEED, 0xE4, 0x60, 0x246}, {LEG_SPEED, 0xE4, 0x6B, 0x248}, {STUN_RESISTANCE, 0xE4, 0x76, 0x24B},
-    };
     ICOUNT(170);
     for (int a = 0; a < ABILITIES; a++) {
-        draw_message(0x243 + a, 0x0C, 0x60 + 11 * a, LABEL);
+        bool bought = purchase.choosing && !purchase.upgrade && purchase.which == a;
+        draw_message(0x243 + a, 0x0C, 0x60 + 11 * a, bought ? VALUE : LABEL);
         gauge_draw_small(0x0C, 0x66 + 11 * a, (int32_t)ability(pilot, a), 25);
     }
     for (int k = 0; k < UPGRADES; k++) {
         int u = gauges[k].upgrade;
+        uint32_t color = purchase.choosing && purchase.upgrade && purchase.which == u ? VALUE : LABEL;
         if (upgrades[u].part) {
             gptr part = upgrade_part(u);
             call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(gauges[k].label), part);
-            draw_text(g_message_buffer, gauges[k].x, gauges[k].y, LABEL);
+            draw_text(g_message_buffer, gauges[k].x, gauges[k].y, color);
         } else {
-            draw_message(gauges[k].label, gauges[k].x, gauges[k].y, LABEL);
+            draw_message(gauges[k].label, gauges[k].x, gauges[k].y, color);
         }
-        gauge_draw(gauges[k].x, gauges[k].y + 6, (int32_t)levels[u] + 1, (int32_t)upgrade_limit(u));
+        gauge_draw(gauges[k].x, gauges[k].y + GAUGE_BELOW, (int32_t)levels[u] + 1, (int32_t)upgrade_limit(u));
     }
+    if (purchase.choosing) draw_purchase(pilot);
 }
 
 /* Show a pilot in the upper part, and in the TRADE menu the selected robot, without upgrades. */
@@ -322,21 +453,37 @@ void lab_show_pilot(gptr pilot) {
 
 /* ---- the upper part: the rivals next to the one selected ---------------------------------------------- */
 
+/* The simulator shows so many pilots next to each other, of the ranking and then of those saved in files. */
+enum { SHOWN = 5, CARD_WIDTH = 62, CARDS_X = 5, CARDS_Y = 3, CARDS_END = 0x47 };
+
+/* The first one of them. */
+static int16_t first_shown(int16_t selected) {
+    int16_t first = (int16_t)(selected - 2);
+    if (first < 0) first = 0;
+    while (first > I16(U32(g_pilot1) + PILOT_RANKED) - 4 + I16(g_saved_pilots)) first--;
+    return first;
+}
+
+/* The one at a place on the screen, while `selected` is selected; -1 = none. */
+int32_t lab_opponent_at(int32_t selected, int32_t x, int32_t y) {
+    if (x < CARDS_X || x >= CARDS_X + SHOWN * CARD_WIDTH || y < CARDS_Y || y >= CARDS_END) return -1;
+    int32_t place = first_shown((int16_t)selected) + (x - CARDS_X) / CARD_WIDTH;
+    return place >= 0 && place <= I16(U32(g_pilot1) + PILOT_RANKED) + I16(g_saved_pilots) ? place : -1;
+}
+
 /* Show five pilots of the ranking around place `selected`, the player's own and those saved in files among them (after
    the rivals), and the details of the selected one. */
 void lab_show_opponents(int32_t selected_arg) {
-    enum { SHOWN = 5, CARD_WIDTH = 62, FRAME = 0xF8 };
-    int16_t selected = (int16_t)selected_arg, first = (int16_t)(selected - 2);
+    enum { FRAME = 0xF8 };
+    int16_t selected = (int16_t)selected_arg, first = first_shown(selected);
     gptr pilot = U32(g_pilot1), robot = g_lab_robot, card = stack_alloc(RIVAL_SIZE);
     ICOUNT(80);
     U8(g_lab_cant_select) = 0;
-    if (first < 0) first = 0;
-    while (first > I16(pilot + PILOT_RANKED) - 4 + I16(g_saved_pilots)) first--;
     int32_t own_place = U8(pilot + PILOT_RANK) - 1;
     bool after_own = own_place < first;                          /* the places from there on are one lower in the record */
     gmemset(U32(g_frame_buffer), 0, WIDTH * TOP_HEIGHT);
-    int32_t x = (selected - first) * CARD_WIDTH + 5;
-    screen_fill_rect(g_screen, (uint32_t)x, 3, (uint32_t)(x + CARD_WIDTH), 0x47, FRAME);
+    int32_t x = (selected - first) * CARD_WIDTH + CARDS_X;
+    screen_fill_rect(g_screen, (uint32_t)x, CARDS_Y, (uint32_t)(x + CARD_WIDTH), CARDS_END, FRAME);
 
     for (int16_t i = first; i < first + SHOWN; i++) {
         int32_t column = (int16_t)(i - first);

@@ -4,7 +4,9 @@
  * a count. Operation 1 is followed by `count` raw pixel bytes. */
 #include <stdlib.h>
 
+#include "gates.h"
 #include "guest.h"
+#include "particles.h"
 
 gptr sprite_init(gptr s) {
     ICOUNT(7);
@@ -286,7 +288,7 @@ static void mark_row(int32_t row, int32_t *x0, int32_t *x1) {
     if (row < 0 || row > 199) return;
     for (int32_t cell = row * 10 + (*x0 >> 5); cell <= row * 10 + (*x1 >> 5); cell++) {
         ICOUNT(4);
-        U8(g_dirty_cells + (uint32_t)cell) = 2;
+        cell_mark((uint32_t)cell);
     }
     *x0 = 320;
     *x1 = 0;
@@ -535,16 +537,35 @@ void sprite_draw_shadow(gptr sprite, int32_t x, int32_t y) {
     dirty_mark(I32(g_text_box + 12), I32(g_text_box + 4), I32(g_text_box + 8), I32(g_text_box));
 }
 
+/* What the entries show, for the smooth slow motion (glide.c). */
+static struct { uint16_t thing; bool new; } things[DRAW_ENTRIES];
+
+void draw_list_thing(int32_t entry, uint32_t thing, bool new) {
+    if (entry <= 0 || entry >= DRAW_ENTRIES) return;
+    things[entry].thing = (uint16_t)thing;
+    things[entry].new = new;
+}
+
 /* Draw the frame's sprites and texts in order. `before_robots` (a guest function, or 0) is
    called before entry 15, where the robots and what goes in front of them start. */
 void draw_list_draw(gptr table, uint32_t before_robots) {
-    enum { TEXT = 0x20, ADDS_LIGHT = 0x02, CASTS_SHADOW = 0x10 };
+    enum { TEXT = 0x20, ADDS_LIGHT = 0x02, CASTS_SHADOW = 0x10, PARTICLES_FROM = 29 };
     ICOUNT(13 + 13 * DRAW_ENTRIES);
     U8(g_mix_mode) = 0;
+    bool smooth = drawing_fight && particles_smooth();
+    if (smooth) particles_drawing_begin();
     for (int32_t i = 0; i < DRAW_ENTRIES; i++) {
         gptr e = DE(i), sprite;
-        if (i == 15 && before_robots) call_guest_at(before_robots, EAX, EDX, EBX, ECX);
+        if (i == 15 && before_robots) {
+            if (smooth) glide_part_begin();
+            call_guest_at(before_robots, EAX, EDX, EBX, ECX);
+            if (smooth) glide_part_end(0, false, false);
+        }
+        if (i == GATES_FROM && gates_there) gates_behind();
         if (!(sprite = U32(e + DRAW_SPRITE))) continue;
+        bool particle = drawing_fight && is_particle(sprite);
+        bool in_front = smooth && i >= PARTICLES_FROM;   /* where sparks and scrap would be themselves */
+        if (particle) cost_free_begin();
         ICOUNT(55);
         for (uint32_t k = 0; k < 5; k++) U8(g_draw_scale_x + k) = U8(e + DRAW_C52 + k);
         uint16_t mode = U16(e + DRAW_MODE);
@@ -554,27 +575,41 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
             /* nothing to draw */
         } else if (kind & TEXT) {               /* `sprite` is a string: bright with an outline */
             if (!(U8(U32(g_font) + 0x1C) & 2)) {
+                if (in_front) particles_front_begin();
+                if (smooth) glide_part_begin();
                 font_draw_text(U32(g_font), sprite, x, y + 1, 0xF8, 0xFF);
                 font_draw_text(U32(g_font), sprite, x + 1, y, 0xF8, 0xFF);
                 font_draw_text(U32(g_font), sprite, x, y, 0xE7, 0xFF);
                 U32(g_text_box + 4)++;
                 U32(g_text_box + 12)++;
+                if (smooth) glide_part_end(things[i].thing, false, in_front);
+                if (in_front) particles_front_end();
             }
         } else {
             U16(g_draw_flags) = mode;
             if ((U8(e + DRAW_EXTRA + 1) & CASTS_SHADOW) && y <= GROUND_Y) {
                 int32_t offset = I16(sprite + SPRITE_Y);
+                if (smooth) glide_part_begin();
                 sprite_draw_shadow(sprite, x, GROUND_Y + (mode & FLIP ? -offset : offset) + I32(e + 0x10) - 12);
+                if (smooth) glide_part_end(things[i].thing, true, in_front);
                 U16(g_draw_flags) = U16(e + DRAW_MODE);
                 U32(e + 0x40) = U32(g_text_box + 8);
                 U32(e + 0x44) = U32(g_text_box + 12);
             }
+            if (in_front) particles_front_begin();      /* not for its shadow */
+            if (smooth) glide_part_begin();
             sprite_draw(sprite, x, y);
+            if (smooth) glide_part_end(things[i].thing, false, in_front);
+            if (in_front) particles_front_end();
             if (kind & ADDS_LIGHT) U8(g_mix_mode) = 1;
         }
         if (kind & TEXT) dirty_mark(I32(g_text_box + 12), I32(g_text_box + 4), I32(g_text_box + 8), I32(g_text_box));
+        if (smooth && mode != 0xFF) glide_note(things[i].thing, x, y, things[i].new);
         gmemcpy(e + 0x20, g_text_box, 16);
+        if (particle) cost_free_end();
     }
+    if (smooth) particles_frame_end();
+    memset(things, 0, sizeof things);
 }
 
 /* sprite_draw_with for callers that pass its last argument on. */

@@ -42,6 +42,7 @@ effects from `SOUNDS.DAT` mixed in software, output through SDL3 audio.
 | `runtime/host.c` | LE loader, SDL3/OpenGL window, input, headless mode |
 | `runtime/masi.c` | MASI sound driver replacement: music (libopenmpt) and effects mixer |
 | `runtime/net.c` | Stand-in for the network drivers of the original (`NETIPX.EXE`, `NETARENA.EXE`), over UDP |
+| `runtime/discord.c` | Connection to the Discord app (what it shows is written in `src/presence.c`) |
 | `runtime/hooks.c` | What the host does for single functions of the game (e.g. logging its errors, finding memory overruns) |
 | `../tools/recomp/` | `analyze.py` (control-flow recovery), `translate.py` (x86 → C), `difftest.py` |
 
@@ -151,9 +152,9 @@ function that draws such a sprite (`photo_draw` or `draw_list_draw`, for example
 `g_dirty_cells`. The specs for fights leave those cells out (`X0x8728c=10`), those for the mech lab
 five rows (`=50`), as its photos stick out more.
 
-Whole fights can also differ, rarely, after a hazard of the arena has hit a robot: the original never sets the number
-of the move that does it (`hazard_hit`), so what was in memory decides which of the opponent's moves the computer
-values less from then on. The specs of the mech lab switch hazards off for that reason.
+Whole fights can also differ after a hazard of the arena has hit a robot: the original never sets the number
+of the move that does it (`hazard_hit`), so what was in memory decided which of the opponent's moves the computer
+values less from then on. In the normal build it is always none. The specs of the mech lab switch hazards off for that reason.
 
 Recordings differ in three bytes that nothing reads, behind each checksum of a robot or an arena: the original writes
 what happens to be on its stack there. So no spec of `game_main` records.
@@ -196,7 +197,9 @@ self-test ends there.
 ## Bugs fixed
 
 Add every fix here, as they are easy to miss among the changed lines of a rewrite. Bugs of the
-original game, where our code differs from it on purpose:
+original game, where our code differs from it on purpose. Where a saved self-test would notice, the fix asks `FIXED`
+(`src/guest.h`), which is always true in the normal build. In the tracing build self-tests and snapshots leave those mistakes in, so
+that they can compare with the original; `OMF_KEEP_MISTAKES` chooses it for other runs.
 
 | Bug | Fixed in |
 |---|---|
@@ -206,6 +209,21 @@ original game, where our code differs from it on purpose:
 | Rectangles, lines and grids whose width wrapped below zero overwrote all of memory | `fill_row`, `src/screen.c` |
 | After choosing a player's input device, the help bar showed a wrong text ("ALUMINUM (EASY)") for one frame | `input_menu`, `src/setup.c` |
 | With both players set to the same input device, the input menu could wrongly say that the other player already uses the chosen one | `input_menu`, `src/setup.c` |
+| Fights got slower with every spark, nut and bolt in the air, up to 4 to 5 times with `BIG` (see "Particles and slow motion" below) | `is_particle`, `src/objects.c`; `cost_free_begin`, `runtime/io.c` |
+| F9 made a fight slower only once, and F10, which should make it faster, quit the game, everywhere. Both now work once per press, from 0 to 10 | `handle_keys`, `src/fight.c`; `menu_input_poll`, `src/input.c` |
+| When a move shook the screen sideways, holes could stay in the names and bars at the top: the columns that came into view were copied before anything was drawn over the background | `columns_show`, `src/arena.c` |
+| Moves that let the player steer the robot in the air ("cx" and "cy") ignored up and down | `steer`, `src/animate.c` |
+| A robot thrown against a wall by a move such as Flail's was no longer mirrored while it bounced off | `bounce_off_wall`, `src/animate.c` |
+| The electric walls of the Power Plant never did their 20 damage. The move that does it now starts empty and is forgotten afterwards | `har_hurt`, `src/hits.c` |
+| Whether the computer liked one of its opponent's moves less after a hazard's hit depended on what was in memory | `hazard_hit`, `src/arena.c` |
+| Winning a tournament fight without a single attack could end the game with a division by zero | `comes_now`, `src/labfight.c` |
+| Conditions for hidden opponents: the one for the arena looked at the robot's field, and the one for wins ended the game for a player without a defeat, who now meets it. As with the robot, 0 means any arena, so the Stadium can't be asked for | `comes_now`, `src/labfight.c` |
+| More than ten tournament files overwrote other variables. Now there is room for 1000 | `tournament_name`, `src/lab.c` |
+| "SELECT PHOTO FOR PILOT" left out the new pilot's name | `choose_face`, `src/lab.c` |
+| `ONE_PLAYER`, `TWO_PLAYER` and `TOURN` changed the first player's controls, not the second one's | `main_menu_run`, `src/main.c` |
+| The news always said "Stadium", whatever the arena | `news_text`, `src/newsroom.c` |
+| The arrow keys changed the arena at the mechanic's, where it isn't shown | `shop_run`, `src/shop.c` |
+| The Katushai ending had no lightning in about 60% of the cases, and never when E showed it right after the start: the game's random numbers repeat after 256, and nothing else there uses any. Now it strikes every 5 to 6 seconds on average | `lasting_below`, `src/random.c`; `screen_animate`, `src/arena.c` |
 
 Bugs of our own code or runtime, where it did not do what the original did:
 
@@ -217,11 +235,171 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | Waits ended more than a timer tick late | `POLL_INTERVAL`, `runtime/io.c` |
 | The ending of the one-player game got stuck: a key press moved its text on by one letter, not one line | `str_first_line`, `src/strings.c` |
 | Fights ran 3-4% too fast, as not all code counted its instructions | `ICOUNT` in all of `src/` |
+| Fights ran 9% too fast, as only the game's own instructions were counted, not the CPU time of its sound driver, of interrupts and of ports | "CPU speed" in `runtime/io.c` |
 | Network play sent the wrong robot health (read 2 bytes too early) | `net_send_health`, `src/com.c` |
 | Registers the original keeps were changed (no visible effect known) | `get_ticks`, `src/timing.c`; `music_play`, `src/masicall.c` |
 | Arena objects of kinds 128 to 255 were not removed (no visible effect: the game only removes kind 27) | `arena_objects_disable`, `src/sprite.c` |
 | With all 200 places for arena objects taken, an object a robot touched could turn into the wrong one, when what it left behind took its own place | `arena_hit_objects`, `src/arena.c` |
 | A new menu item was marked as ready before its text was set (no visible effect known) | `menu_item_init`, `src/buttons.c` |
+
+### Particles and slow motion
+
+A fight goes as fast as the emulated CPU allows (`OMF_CYCLES`), so in the original everything that flew around made it slower, and the
+picture stuttered. Here a fight keeps its speed, whatever flies. What is left is the slow motion that the game makes on purpose, as it
+waits before each frame after the last blow (`advance_round`).
+
+**What it costs.** The work on particles is always counted, but between `cost_free_begin` and `cost_free_end` it takes no time in the
+speed limit. That covers making and moving them, passing over them in the list of objects, and drawing dust and the screen cells that
+only it has changed (`cell_mark`, `src/screen.c`). Code that does something for each object in a fight should use `object_cost` for
+what it counts, or the slowdown comes back. To check that, play one recording with and without `BIG`: each frame should take as long.
+
+**The flash of an explosion** lasts a number of frames, and in the original debris made these longer. So here each of them waits a
+little (`flash_wait`, `src/glide.c`), which makes the flash last as long as it did: about 0.17 s for a destruction, 0.7 s for
+Kreissack's.
+
+**What is seen.** The window is drawn 70 times per second and shows what is between the game's frames:
+
+- Sparks and scrap (`src/particles.c`) are drawn over the frame, on their way from where the game had them in the last one to where it
+  has them in this one, in steps of a quarter of a pixel. So they fly as fast and as far as in the game, also in slow motion. Robots
+  and menus cover them (`particles_front_begin`). Dust and debris of the arena are drawn as before.
+- After the last blow (`src/glide.c`) the frame is taken apart into its background and what each drawing has changed, and robots, their
+  shadows, objects and the shaking of the screen glide in the same way. Poses still change as often as the game has pictures for them.
+  The window is one frame behind meanwhile. The photo for the news, which is taken then, takes no time.
+
+Nothing in a fight may ever read any of this: recordings and network games must not depend on it.
+
+The gates that close at the end of the North American tournament (`src/gates.c`) are shown in a similar way: the game moves them by a
+pixel seven times per second and darkens what is behind them three times, while the window works out from the script where both are at
+this moment. They take as long as before. The endings of the other tournaments are drawn as they were.
+
+**Compared with the original** in DOSBox-X at 14500 cycles with its Sound Blaster 16, playing the same recordings: a frame of a fight
+without debris takes 20.9 ms in both. With `OMF_PARTICLE_COST=1`, four whole fights take 122.1 s here and 122.5 s there. Without it
+they are about 5% shorter, as debris costs no time.
+
+To measure that again: let the game's `SETUP.EXE` set up the Sound Blaster (it writes the port and the interrupt into `MDRV004R.MUS`,
+not only into `SOUNDCRD.INF`), as the sound driver takes 5% of the CPU, and set `joysticktype=none`. With a controller connected
+DOSBox-X has a joystick, and the game needs 8% of the CPU to read it.
+
+`OMF_PARTICLE_COST=1` brings the original's way back: particles always slow the fight down, and only its own frames are shown. `speedcheck.py` sets it.
+
+The HIT PAUSE setting still stops the robots when a move hits, and the sprites that some moves leave behind with the best
+shadows still cost time: neither has to do with particles.
+
+### Loading
+
+The original loads as fast as an old PC could, and the speed limit made ours just as slow: about 0.6 s to enter the mech lab and
+1.8 s for an arena. What is done between `loading_begin` and `loading_end` (`runtime/io.c`) is counted, but takes no time in the
+speed limit, so now both take a few hundredths of a second. The fades between the screens are as long as before. Three things
+depended on slow loading:
+
+- `voices_finish` waited up to a second for the last sound effects before each new screen. They now go on while it is loaded,
+  still for a second at most (`masi_ring_out`, `runtime/masi.c`).
+- The music gets quieter along with the progress bar. The mixer follows its volume at a limited pace, so that it still fades out.
+- A key held for long chose something on the next screen at once. `wait_let_go` (`src/input.c`) waits until it is let go, but no
+  longer than about the time loading used to take. Call it before loading, which forgets the keys that are down.
+
+`OMF_LOADING_COST=1` makes loading as slow as it was. `speedcheck.py` sets it, and self-tests and runs with `OMF_KEEP_MISTAKES=1`
+do the same.
+
+## Additions
+
+What the original doesn't have. It asks `FIXED` too, so self-tests don't see it.
+
+### Choosing colours
+
+In the original, each press of one of the robot's three colour buttons (BUY and SELL menus of the mech lab) went on to the next colour. Here
+it shows all of them as swatches (`lab_swatches`, `src/lab.c`; the rest is in `src/paint.c`): the sixteen standard colours and the pilot's own in
+the first row, the bought ones below. The robot shows the selected one. Enter (or punch) or a click takes it; Escape, kick or the
+right mouse button goes back to the one before. Two rows are seen at a time, and with more a bar on the right shows which ones.
+
+The swatches use entries of the palette that nothing else in the lab uses while they are shown (`swatch_entry`), whatever the
+robot and the photo. That is room for two shades of each colour, or four while there is only one row.
+
+### Buying colours
+
+The BUY menu of the mech lab has a PAINT button on the right (`src/paint.c`). It offers the robot colours of up to five other pilots,
+shows their photos, and paints the robot in the selected ones. The photos share their entries of the palette with the rest of the screen,
+so it is the window that fades them together with the panel (`vga_fade`, `runtime/io.c`). Once bought, the first, second and third colour of that pilot are among the swatches
+for the first, second and third colour of the robot.
+
+Each pilot's colours have three levels, bought one after the other. In the first, each colour is for the same part of the robot as with
+that pilot; the second and the third move all of them on to the next part. With all three, any of the colours can be on any part, so the
+whole robot can have the same one. The next level is on offer as soon as one is bought. Of the player's
+own portrait, the first level is there from the start and the other two can be bought. Ariel's robot has the first standard colour
+everywhere, not those of the photo, so there is only one level.
+
+Whose colours can be on offer:
+
+- The portraits for new pilots, the player's own among them.
+- Rivals that the player has beaten in their own place in a ranking, and who aren't in the present tournament, not even as hidden
+  opponents. As everybody is in the World Championship, only portraits are for sale there.
+- Champions (Raven, Jaqouline, Nicoli and Ian Tavares) and those who only come as hidden opponents (Iceman, Jazzy, Angel, Devan
+  Shell, Eva Earlong and Bethany): only once beaten in every tournament they are in. They can't be in the present one either.
+
+Who that is comes from the four tournament files and their photos, by name. Other tournaments don't count. The offers change after
+each fight of a tournament, not after one in the simulator.
+
+Each level costs $1,000K x wins / defeats x 1 (aluminum) to 4 (heavy metal). The wins and defeats are those of the pilot whose colours
+they are, as in the tournament files, added up over all of them. The portraits for new pilots, Iceman, Angel, Devan Shell and Bethany
+have no fights there and count as 1.
+
+What was bought, who was beaten and what is on offer is at the end of the pilot's `.CHR` file. The original game can load that file,
+but leaves those out when it saves it. Wins from before this was added aren't known. The texts are only in English.
+
+### Several levels at once
+
+In the mech lab, choosing power, agility or endurance, or an upgrade of the robot in the BUY menu, no longer buys one level: left and
+right first choose how many (`buy_levels`, `src/lab.c`), and holding the key goes on. As many can be chosen as the money pays for and
+as there are left. The gauge is framed in yellow and shows the levels that are added; beside the menu is the total cost. Enter (or punch)
+asks whether to pay it. NO goes back to choosing, Escape or kick to the menu. If only one level can be bought, the original's question
+comes at once, and NO goes back to the menu. A level costs what it did, and the new texts are only in English. SELL still sells one at a time.
+
+### Mouse
+
+The original has no mouse support (`src/mouse.c`, and the window's part in `runtime/host.c`).
+
+- **Menus:** moving the mouse to an entry selects it, a click chooses it and the right button is Escape, except in the main menu, where it does
+  nothing. The wheel changes a setting, up is more. While a text, the news, help or scores are shown, a click goes on, and the wheel turns pages.
+- **Choosing pilots and robots:** the mouse moves the first player's cursor until that one has chosen, and then the second player's. The right
+  button takes back what the first player has chosen. On the next screen the wheel or a click in the left or right half of the
+  arena's box changes the arena, and a click elsewhere starts the fight.
+- **Mech lab:** the hand goes to the entry that the mouse is on. The wheel scrolls through photos, tournaments, pilots and rows of colours, and a click on
+  one of the simulator's pilots selects it. The wheel or a click on the gauge changes how many levels to buy. A click also puts the
+  cursor into the name of a new pilot, and one outside accepts the name.
+- **Turning the robot:** drag it. When it is let go it keeps its speed, which returns to the usual speed and direction in some seconds
+  (`robot_turn`, `src/labdraw.c`).
+
+Fights don't use the mouse, nor do network games, as only keys are sent to the other machine. The cursor is hidden where it has no
+use, after a key press, and after five seconds without moving.
+
+A new menu that knows where its entries are should call `mouse_take` before `menu_input_read`, which otherwise returns a click as a key.
+
+### Discord
+
+While the game runs, the player's Discord profile shows what they are doing (Rich Presence), in English:
+
+    #5 in North American Open as Jaguar
+    vs. [Unranked] Killian+Electra in the Fire Pit
+
+The first line is the player's rank, tournament and robot, or the kind of game (and which opponent of a one-player game it is); the second one
+whom they fight and where, or "Preparing for next match" in the mech lab. `[Unranked]` is for hidden opponents of a tournament. The picture is of the arena or the
+main menu, elsewhere the logo; pointing at it shows the pilot, the rank, and the wins and losses.
+The time is that of the fight, elsewhere since the start of the game.
+
+It needs an application of Discord's, which gives the name after "Playing" and holds the pictures:
+
+1. Create one at <https://discord.com/developers/applications>. Its name is what Discord shows, so call it "One Must Fall: 2097".
+2. Copy its Application ID into `APPLICATION_ID` in `runtime/discord.c` and build again, or set `OMF_DISCORD_ID`. Without one nothing is sent.
+3. For the pictures, which are optional, upload those in `work/discord/` under Rich Presence, Art Assets, with the names of their files: `logo`,
+   `screen_main_menu`, `arena_stadium`, `arena_danger_room`, `arena_power_plant`, `arena_fire_pit` and `arena_desert`. They are made from
+   the game's own graphics, so they aren't in git.
+
+`src/presence.c` writes the texts. Each part of the game says that it has started with `presence_scene`; a new screen should do so too. Nothing
+there may change the game's memory, call its functions or count instructions. `runtime/discord.c` sends them from a thread of its own, at most
+every 4 seconds, so the game never waits for Discord, which can be started before or after it.
+
+The names of the player's own pilots are shown, but in network games neither player's name, only the pilots they have chosen. `OMF_DISCORD=0`
+switches all of it off. Runs without a window, and so all tests, send nothing.
 
 ## Environment variables
 
@@ -231,8 +409,11 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | `OMF_HEADLESS=1` | No window |
 | `OMF_NET=PLAYER,HOST[:PORT][,NAME[,LAG]]` | Network game with the copy on HOST, see "Network play" |
 | `OMF_NET_LOSS=N`, `OMF_NET_DELAY=MS`, `OMF_LOG_NET=1` | For tests: lose N% of the packets that arrive, keep them back, log them |
+| `OMF_DISCORD=0` | Show nothing on Discord; 1 does so even without a window, for tests |
+| `OMF_DISCORD_ID=ID`, `OMF_LOG_DISCORD=1` | Use another Discord application; log what is sent |
 | `OMF_DUMP_DIR`, `OMF_DUMP_EVERY` | Write every Nth frame (70 Hz) as PPM |
 | `OMF_KEYS="ms:KEY[:hold],..."` | Scripted key presses (`ENTER`, `ESC`, `UP`, …, or a hex set-1 scancode), held `hold` ms (default 80); they may overlap, as in Alt+R |
+| `OMF_MOUSE="ms:x:y[:button[:hold]],..."` | Scripted mouse: move it to x, y (of 320 x 200) and press `L`, held `hold` ms (default 80), `R`, or `U` and `D` for the wheel. Moves while `L` is held drag |
 | `OMF_TYPEMATIC=delay,period` | Emulated keyboard auto-repeat in ms (default `500,16`; host key-repeat is ignored) |
 | `OMF_RUN_MS` | Exit after N milliseconds |
 | `OMF_LOG_DOS=1` | Log DOS/DPMI calls |
@@ -242,10 +423,13 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | `OMF_RANDOM_KEYS="seed:KEY KEY ..."` | Keep pressing random keys from the list once `OMF_KEYS` is done |
 | `OMF_EASY_WINS=1` | Player 1 keeps full health and player 2 has almost none after player 1's first move, to reach the endings |
 | `OMF_GUARD=1` | Log writes past the end of the game's memory blocks (checked every frame) |
+| `OMF_KEEP_MISTAKES=1` | (tracing build) leave the original's mistakes in, to compare whole runs with `OMF_ORIGINAL=1`; 0 tests the fixes in a self-test |
 | `OMF_ORIGINAL=1` | (tracing build) use the original code of every rewritten function, to compare whole runs |
 | `OMF_STATS=1` | Print the sounds, songs and memory in use at exit |
 | `OMF_NO_IDLE=1` | Don't sleep while waiting for the next frame |
-| `OMF_CYCLES` | Guest CPU speed in instructions per ms, like DOSBox cycles (default 14500; 0 = unlimited). Fight speed depends on it |
+| `OMF_PARTICLE_COST=1` | Particles slow fights down and are drawn by the game, as in the original |
+| `OMF_LOADING_COST=1` | Loading takes as long as in the original |
+| `OMF_CYCLES` | Guest CPU speed in DOSBox cycles per ms (default 14500; 0 = unlimited). Fight speed depends on it |
 
 ## Debugging the translation
 

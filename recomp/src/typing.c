@@ -1,10 +1,11 @@
 /* intro.cpp, continued - a line in which the player types a text, such as a name for the high scores, rewritten from the
  * recompiled code. */
 #include "guest.h"
+#include "mouse.h"
 
 enum { GLYPH = 6 };                                     /* letters are 6 x 6 pixels, see font.c */
 enum { FONT_FIRST_COLOR = 0x00, FONT_LAST_COLOR = 0x01, FONT_TARGET = 0x18, FONT_GLYPHS = 0x704 };
-enum { CLICK_1 = 0xC8, CLICK_2 = 0xC9, MOUSE_X = 0x416, MOUSE_Y = 0x418 };     /* there is no mouse, but this was meant for one */
+enum { CLICK_1 = 0xC8, CLICK_2 = 0xC9, MOUSE_X = 0x416, MOUSE_Y = 0x418 };     /* the original has no mouse, but this was meant for one */
 
 struct typing {
     gptr font, line;                                    /* `line` is padded with spaces */
@@ -78,6 +79,10 @@ static bool click(struct typing *t) {
     ICOUNT(24);
     if (x >= t->x + t->size * GLYPH || x <= t->x || y <= t->y || y >= t->y + GLYPH) return false;
     t->cursor = (x - t->x) / GLYPH;
+    if (!FIXED) return true;
+    int32_t end = t->size;                              /* not behind the text, which is followed by spaces */
+    while (end > 0 && U8(t->line + (uint32_t)end - 1) == ' ') end--;
+    if (t->cursor > end) t->cursor = end;
     return true;
 }
 
@@ -98,7 +103,14 @@ uint32_t text_input(gptr font, gptr text, int32_t x, int32_t y, int32_t size, ui
     bool ended = false;
     while (!ended) {
         ICOUNT(60);
+        struct mouse mouse = mouse_take();
         key = (uint8_t)menu_input_read(U32(g_controls), 0);
+        if (!key && mouse.right) key = KEY_ESCAPE;
+        if (!key && mouse.left) {
+            key = CLICK_1;
+            I16(U32(g_controls) + MOUSE_X) = (int16_t)mouse.x;
+            I16(U32(g_controls) + MOUSE_Y) = (int16_t)mouse.y;
+        }
         if (callback) call_guest_at(callback, 0, 0, 0, 0);
         font_draw_text(font, line, t.x, t.y, t.color, t.background);
         cursor_draw(&t);

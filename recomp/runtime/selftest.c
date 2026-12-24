@@ -91,6 +91,7 @@ uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...);
 
 #ifdef OMF_TRACE
 int run_originals;
+int keep_mistakes;                    /* see FIXED in src/guest.h */
 #else
 static int run_originals;             /* no effect: the self-test needs the tracing build */
 #endif

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 #include "lab.h"
+#include "mouse.h"
 
 /* The highest levels are in g_robot_limits + 3..8. */
 const struct upgrade upgrades[UPGRADES] = {
@@ -265,6 +266,7 @@ void mechlab_update_enabled(void) {
         if (can) U8(e + upgrades[u].entry) = 1;
     }
     if (U32(p + PILOT_OFFERS)) U8(e + 10) = 1;
+    if (paint_has_button() && paint_offers(p)) U8(e + PAINT) = 1;
     U8(e + 11) = 1;
 }
 
@@ -276,10 +278,12 @@ void mechlab_panel_fade_out(void) {
     ICOUNT(16 + 16 * 15);
     for (int32_t level = 0; level < 64; level += 4) {
         U16(g_lab_cursor_stays) = 1;
+        paint_fade_photos(level);
         lab_frame(0);
         mechlab_present();
         palette_fade_toward((uint32_t)level, 0xA8, 0x40, 0x22);
     }
+    paint_photos_gone();
 }
 
 /* Fade the bottom panel back in. */
@@ -287,9 +291,11 @@ void mechlab_panel_fade_in(void) {
     ICOUNT(15 + 16 * 15);
     for (int32_t level = 64; level > 0; level -= 4) {
         palette_fade_toward((uint32_t)level, 0xA8, 0x40, 0x22);
+        paint_fade_photos(level);
         lab_frame(0);
         mechlab_present();
     }
+    mouse_drop();                                        /* clicks meant for the panel that was there before */
 }
 
 /* Fade the whole screen to black. */
@@ -442,8 +448,10 @@ void mechlab_draw_panel(void) {
         ICOUNT(19);
         sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
         sprite_draw(LAB_SPRITE(KITS, U8(g_robot_limits)), 0, 0);
+        if (paint_has_button()) paint_draw_button();
         mechlab_draw_disabled(ENTRIES_ROBOT, 11);
         mechlab_draw_labels();
+        if (paint_has_button()) paint_draw_label();
         break;
     case SCREEN_TRAINING:
         ICOUNT(9);
@@ -451,6 +459,8 @@ void mechlab_draw_panel(void) {
         mechlab_draw_disabled(ENTRIES_TRAINING, 4);
         mechlab_draw_labels();
         break;
+    case SCREEN_PAINT: paint_draw_offers(U32(g_pilot1)); break;
+    case SCREEN_SWATCHES: paint_draw_swatches(); break;
     case SCREEN_TRADE: {
         int16_t x = 0;
         ICOUNT(3 + 32 * 10);
@@ -499,6 +509,13 @@ void gauge_draw_small(int32_t x, int32_t y, int32_t value, int32_t count) {
 }
 
 /* ---- prices ------------------------------------------------------------------------------- */
+
+/* What level `level` of an upgrade costs, from 0 on, for the pilot's robot. */
+int32_t upgrade_price(gptr p, int u, uint32_t level) {
+    enum { BY_MODEL = 0x81FE4, BY_LEVEL = 0x82010 };
+    int32_t model = pilot_model(p) < 0 ? 0 : pilot_model(p);
+    return (int32_t)(U32(BY_MODEL + (uint32_t)model * 4) * U32(BY_LEVEL + level * 4) * upgrades[u].weight);
+}
 
 /* Work out what the next level of each upgrade costs in g_upgrade_costs (when selling, 70% of
    the current level's price) and the worth of a pilot's robot (+0x104): 85% of all it has.
@@ -697,11 +714,10 @@ static void pilot_load_rivals(gptr p, uint32_t fd, int32_t line, gptr file) {
     str_descramble(U32(p + PILOT_RIVALS), size);
 }
 
-/* The photo at the end of a pilot's file. */
+/* The photo at the end of a pilot's file. Behind it are the colours bought (paint.c). */
 static void pilot_read_photo(gptr p, uint32_t fd) {
     U32(p + PILOT_PHOTO) = 0;
     photo_slot_read(p + PILOT_PHOTO, (int32_t)fd);
-    call_guest(w_close, fd, 0, 0, 0);
 }
 
 /* Free the parts, buffers and photo of pilot `p` and read its record, parts and photo. */
@@ -713,6 +729,8 @@ static void pilot_read(gptr p, uint32_t fd, int32_t line, gptr file) {
     pilot_load_rivals(p, fd, line, file);
     pilot_rank_rivals(p);
     pilot_read_photo(p, fd);
+    if (FIXED && p == U32(g_pilot1)) paint_read(p, (int32_t)fd);
+    call_guest(w_close, fd, 0, 0, 0);
 }
 
 /* From now on photos come from the file the pilot's record names. */
@@ -772,6 +790,7 @@ void pilot_restore_rivals(gptr p) {
         robot_load(saved, (uint32_t)fd);                 /* only to get past the record */
         pilot_load_rivals(p, (uint32_t)fd, 0xF6C, 0x80D11 /* "mechlab.cpp" */);
         pilot_read_photo(p, (uint32_t)fd);
+        call_guest(w_close, (uint32_t)fd, 0, 0, 0);
     }
     robot_clear(saved);
     stack_free(PILOT_SIZE);
@@ -811,6 +830,7 @@ void pilot_save(gptr p) {
     call_guest(w_write, fd, U32(p + PILOT_RIVALS), size, 0);
     str_descramble(U32(p + PILOT_RIVALS), size);
     if (U32(p + PILOT_PHOTO)) photo_slot_write(p + PILOT_PHOTO, (int32_t)fd);
+    if (FIXED && U32(p + PILOT_PHOTO) && p == U32(g_pilot1)) paint_write((int32_t)fd);
     call_guest(w_close, fd, 0, 0, 0);
     stack_free(PATH_SIZE);
 }
@@ -852,6 +872,8 @@ void pilot_make_offers(gptr p) {
 
 /* Set up the mech lab: both robots and an empty arena with the lab's screen. */
 void mechlab_start(void) {
+    wait_let_go();
+    loading_begin();
     ICOUNT(75);
     if (U32(g_player1)) call_guest(w_operator_delete, har_free(U32(g_player1)), 0, 0, 0);
     if (U32(g_player2)) call_guest(w_operator_delete, har_free(U32(g_player2)), 0, 0, 0);
@@ -875,6 +897,7 @@ void mechlab_start(void) {
     mechlab_draw_panel();
     palette_build_luminance(g_screen);
     bios_keys_drop();
+    loading_end();
 }
 
 /* ---- C++ constructors and destructors --------------------------------------------------------------- */

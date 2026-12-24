@@ -29,6 +29,14 @@ void selftest_enter(uint32_t addr);
 #define TEST_POINT(addr) ((void)0)
 #endif
 
+/* False when the original's mistakes should stay as they are, so that the self-tests can compare with it: see
+   "Bugs fixed" in the README. The normal build always has the fixes. */
+#ifdef OMF_TRACE
+#define FIXED (!keep_mistakes)
+#else
+#define FIXED true
+#endif
+
 /* What the runtime does for the game's own functions (runtime/hooks.c). */
 void host_frame(void);
 void host_fatal_error(uint32_t text, uint32_t line, uint32_t file);

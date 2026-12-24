@@ -51,6 +51,7 @@ def play(job):
         env.pop('OMF_ORIGINAL', None)
         if code[p - 1] == 'O':
             env['OMF_ORIGINAL'] = '1'
+        env['OMF_KEEP_MISTAKES'] = '1' if 'O' in code else '0'      # or the two would play different games
         games.append(children.start([a.omf, '--dir', os.path.join(folder, 'game')], env=env, stdout=open(os.path.join(folder, 'log'), 'w'),
                                       stderr=subprocess.STDOUT))
     problems, notes = [], []

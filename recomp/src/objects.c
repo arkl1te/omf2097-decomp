@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "har.h"
+#include "particles.h"
 #include "float.h"
 #include "tags.h"
 
@@ -26,6 +27,8 @@ struct shown { uint32_t opacity, extra; int32_t forward; };
 
 static int32_t pixel(int32_t fixed) { return fixed >> 8; }
 static bool paused(void) { return U8(g_replay_flags) & 2; }
+static uint32_t thing_of(gptr o) { return GLIDE_OBJECT + (o - ARENA_OBJECT_AT(U32(g_buttons), 0)) / 0x44; }
+static bool is_new(gptr o) { return U32(o + OBJECT_AGE) <= 1; }
 static uint32_t player_of(gptr o) { return U8(o + OBJECT_LAYER) & 3; }          /* 0 = nobody's */
 static gptr har_of(uint32_t player) { return U32(g_player1 - 4 + 4 * player); }
 static bool is_mirrored(gptr o) { return U8(o + OBJECT_FLAGS) & 0x20; }
@@ -38,6 +41,41 @@ static void object_set_place(gptr o, uint32_t place) { U8(o + OBJECT_PLACE) = (u
 
 /* The robot that an object of the other one is for. */
 static gptr target_of(gptr o) { return player_of(o) == 1 ? U32(g_player2) : player_of(o) == 2 ? U32(g_player1) : 0; }
+
+/* ---- particles --------------------------------------------------------------------------------------- */
+
+/* A fight goes as fast as the emulated CPU allows, so in the original every spark, nut and bolt in the air makes it
+   slower. Here the work on them takes no guest time (cost_free_begin): making them (har_scatter,
+   arena_spawn_scrap, har_hit_wall), moving and drawing them, showing the cells that only they have changed (frame_present), and
+   passing over them in the list of objects. */
+bool drawing_fight;                     /* only in fight_frame_draw: elsewhere the numbers mean other animations */
+
+/* Whether an animation is one of a robot's sparks or scrap, or of the arena's dust and debris. `address` is
+   anywhere in it: a move, a screen animation or one of its sprites. For fights only. */
+bool is_particle(gptr address) {
+    enum { DUST = 24, DEBRIS_SMALL = 26 /* 25: large */, MOVE_SIZE = 0x230, BUTTON_SIZE = 0x1F8 };
+    for (uint32_t i = 0; i < 2; i++) {
+        uint32_t move = (address - MOVE(U32(g_player1 + 4 * i), 0)) / MOVE_SIZE;
+        if (move < MOVES) return move == MOVE_SPARKS || (move >= MOVE_SCRAP && move < MOVE_SCRAP + 3);
+    }
+    uint32_t kind = (address - (U32(g_buttons) + ANIM)) / BUTTON_SIZE;
+    return kind >= DUST && kind <= DEBRIS_SMALL;
+}
+
+/* The same for an object. Texts and sprites left behind aren't, whatever move they were made with. */
+bool object_is_particle(gptr screen, gptr o) {
+    if (!is_active(o) || U32(o + OBJECT_SPRITE) || U8(o + OBJECT_TIMING + 1) & 1) return false;
+    gptr m = U32(o + OBJECT_SCRIPT);
+    return is_particle(m ? m : BUTTON(screen, kind_of(o)) + ANIM);
+}
+
+/* Count what it costs to look at an object. */
+void object_cost(gptr screen, gptr o, uint32_t instructions) {
+    bool particle = object_is_particle(screen, o);
+    if (particle) cost_free_begin();
+    ICOUNT(instructions);
+    if (particle) cost_free_end();
+}
 
 /* ---- running its script ---------------------------------------------------------------------------- */
 
@@ -358,6 +396,7 @@ static void object_draw(gptr screen, gptr table, gptr o, const struct shown *sho
     ICOUNT(64);
     uint32_t mode = draw_flags ^ U16(o + OBJECT_DRAW_FLAGS) ^ is_mirrored(o), layer = U16(o + OBJECT_LAYER) >> 5 & 0xF;
     uint32_t entry = (uint16_t)draw_list_add(table, 2 + (U8(o + OBJECT_PLACE) & 0x3F), x, y, sprite, mode, U8(TAG_POS_X), U8(TAG_POS_Y), shown->opacity, 0xFF, 0xFF, layer, shown->extra);
+    draw_list_thing((int32_t)entry, thing_of(o), is_new(o));
     if (entry) I32(U32(g_anim_table) + entry * 0x54 + 0x10) = (int32_t)((uint32_t)U16(o + OBJECT_SHADOW) << 23) >> 23;
 }
 
@@ -380,7 +419,9 @@ static void object_frame(gptr screen, gptr table, gptr o, int32_t index, struct 
     if (U16(TAG_SHADOW_OFFSET)) U16(o + OBJECT_SHADOW) = (uint16_t)((U16(o + OBJECT_SHADOW) & 0xFE00) | (U16(TAG_SHADOW_OFFSET) & 0x1FF));
     if (tagged(TAG_BF)) shown.opacity = U8(TAG_BLEND_VALUE);
     if (tagged(TAG_MC)) U8(o + OBJECT_LAYER) |= 0x10;
-    if (is_active(o)) object_draw(screen, table, o, &shown, k->draw_flags);
+    if (!is_active(o)) return;
+    if (drawing_fight && particle_replaces(o)) particle_note((uint32_t)index, o, k->draw_flags ^ U16(o + OBJECT_DRAW_FLAGS) ^ is_mirrored(o), shown.opacity, shown.extra);
+    else object_draw(screen, table, o, &shown, k->draw_flags);
 }
 
 /* A sprite left behind (make_afterimage): it fades in up to eight steps, bits 4..6 of OBJECT_TIMING, of as many
@@ -406,8 +447,9 @@ static void afterimage_frame(gptr table, gptr o) {
 static void text_frame(gptr table, gptr o) {
     ICOUNT(31);
     arena_object_move(o);
-    draw_list_add(table, 2 + (U8(o + OBJECT_PLACE) & 0x3F), pixel(I32(o + OBJECT_X)), pixel(I32(o + OBJECT_Y)), U32(o + OBJECT_SPRITE), TEXT_SPRITE, 100, 100, 0xFF, 0xFF, 0xFF,
-                  U16(o + OBJECT_LAYER) >> 5 & 0xF, 10);
+    int32_t entry = draw_list_add(table, 2 + (U8(o + OBJECT_PLACE) & 0x3F), pixel(I32(o + OBJECT_X)), pixel(I32(o + OBJECT_Y)), U32(o + OBJECT_SPRITE), TEXT_SPRITE, 100, 100, 0xFF,
+                                  0xFF, 0xFF, U16(o + OBJECT_LAYER) >> 5 & 0xF, 10);
+    draw_list_thing(entry, thing_of(o), is_new(o));
 }
 
 /* ---- the arena's own animations ---------------------------------------------------------------------- */
@@ -450,7 +492,8 @@ static void animation_frame(gptr screen, gptr table, int32_t i) {
     if (tagged(TAG_BF)) opacity = U8(TAG_BLEND_VALUE);
     if (U8(b + BTN_STYLE) & 0x80 || (U8(b + BTN_STYLE) & 0x1F) >= LETTERS) return;
     ICOUNT(46);
-    draw_list_add(table, place, I16(b + BTN_X) + I16(TAG_OFFSET_X), I16(b + BTN_Y) + I16(TAG_OFFSET_Y), sprite_of(anim), U16(TAG_DRAW), U8(TAG_POS_X), U8(TAG_POS_Y), opacity, 0xFF, 0xFF, 12, 0);
+    int32_t entry = draw_list_add(table, place, I16(b + BTN_X) + I16(TAG_OFFSET_X), I16(b + BTN_Y) + I16(TAG_OFFSET_Y), sprite_of(anim), U16(TAG_DRAW), U8(TAG_POS_X), U8(TAG_POS_Y), opacity, 0xFF, 0xFF, 12, 0);
+    draw_list_thing(entry, GLIDE_ANIMATION + (uint32_t)i, I16(b + BTN_FRAME) <= 1);
 }
 
 /* A frame of a screen's objects and animations: move them, do what their scripts ask for, and add their sprites
@@ -467,7 +510,13 @@ void screen_collect_drawings(gptr screen, gptr table) {
             if (I16(o + OBJECT_LIFE) <= 0) arena_object_end(o);
         }
         if (!U32(o + OBJECT_SCRIPT) && !kind_of(o) && !U32(o + OBJECT_SPRITE)) U8(o + OBJECT_FLAGS) &= 0xFE;
-        if (is_active(o) && !U32(o + OBJECT_SPRITE) && !(U8(o + OBJECT_TIMING + 1) & 1)) object_frame(screen, table, o, i, &kept);
+        if (is_active(o) && !U32(o + OBJECT_SPRITE) && !(U8(o + OBJECT_TIMING + 1) & 1)) {
+            bool particle = drawing_fight && object_is_particle(screen, o);
+            if (particle) cost_free_begin();
+            if (particle && !U32(o + OBJECT_AGE)) particle_start((uint32_t)i, o);
+            object_frame(screen, table, o, i, &kept);
+            if (particle) cost_free_end();
+        }
         if (U8(o + OBJECT_TIMING + 1) & 1) afterimage_frame(table, o);
         else if (U32(o + OBJECT_SPRITE)) text_frame(table, o);
     }

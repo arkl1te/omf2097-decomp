@@ -910,7 +910,7 @@ data 0x90b30 4 g_lab_cursor           # int16 x, y
 data 0x90b36 2 g_lab_escaped          # 0xFFFF after Escape
 data 0x90b3e 2 g_lab_cursor_stays     # 1: the cursor doesn't move in the next frame
 data 0x90b42 2 g_lab_list_offers      # int16, 10: the robots on offer are always listed; never set
-data 0x90b7c 90 g_tournament_names    # ten names of 9 bytes, without .TRN
+data 0x90b7c 90 g_tournament_names    # ten names of 9 bytes, without .TRN; more are in src/lab.c
 data 0x90bd6 2 g_saved_pilots         # int16: how many there are besides the first player's
 data 0x90bd8 4 g_saved_pilot_names    # gptr: their files, 14 bytes each
 data 0x90bdc 4 g_lab_photo            # gptr to the sprite of the photo that is shown, 0 = none

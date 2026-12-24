@@ -116,7 +116,7 @@ def main():
             game = os.path.join(a.work, f'game_{variant}_{run}')
             shutil.rmtree(game, ignore_errors=True)
             shutil.copytree(a.game, game)
-            env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(a.ms), OMF_KEYS=keys,
+            env = dict(os.environ, OMF_HEADLESS='1', OMF_RUN_MS=str(a.ms), OMF_KEYS=keys, OMF_PARTICLE_COST='1', OMF_LOADING_COST='1',
                        PROF_OUT=os.path.join(a.work, f'prof_{variant}_{run}.txt'))
             set_sound(env, a.sound)
             procs.append(children.start([os.path.join(src, f'omf_{variant}'), '--dir', game], env=env,

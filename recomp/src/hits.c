@@ -126,7 +126,7 @@ uint32_t arena_object_hit(gptr arena, int32_t x_arg, int32_t y_arg, int32_t side
         gptr o = ARENA_OBJECT_AT(arena, i);
         ICOUNT(10);
         if (!(U8(o + OBJECT_FLAGS) & 1)) continue;
-        ICOUNT(4);
+        object_cost(arena, o, 4);
         if (!U32(o + OBJECT_SCRIPT) || !(U8(o + OBJECT_LAYER) & 0x10)) continue;
         ICOUNT(10);
         if ((U8(o + OBJECT_LAYER) & 3) != side + 1) continue;
@@ -211,6 +211,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
     gptr arena = U32(g_buttons);
     bool mirrored = !(facing & 1);
 
+    cost_free_begin();
     if (force < 15) {
         ICOUNT(15);
         gptr sparks = MOVE(har, MOVE_SPARKS);
@@ -279,6 +280,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
         U16(o + OBJECT_FRAME) = (uint16_t)random_below(20);
         if (U8(g_arena) != 2 && U8(g_arena) != 4) U8(o + OBJECT_FLAGS) |= 0x40;       /* arenas with walls */
     }
+    cost_free_end();
     U32(g_rand_seed_count) = U32(g_net_frame);
     random_seed(0);
 }
@@ -779,17 +781,18 @@ uint32_t har_hit(gptr har, gptr m, uint32_t first) {
 
 /* ---- the arena hurts ----------------------------------------------------------------------------- */
 
-/* Hurt robot `side` with a hit from nowhere, carried out by a temporary move. In fact this never hurts:
-   the original checks the script of the new move, which is still empty, not the one it was given. */
+/* Hurt robot `side` with a hit from nowhere, carried out by a temporary move. */
 void har_hurt(uint32_t power, gptr script, uint32_t category, uint32_t side) {
     ICOUNT(30);
-    gptr m = stack_alloc(0x238);        /* where the original keeps it: unset fields stay the same */
+    gptr m = stack_alloc(0x238), har = U32(g_player1 + 4 * (uint8_t)side);
+    if (FIXED) gmemset(m, 0, 0x230);    /* move_init leaves some fields alone */
     move_init(m);
     U8(m + MOVE_CATEGORY) = (uint8_t)category;
     U8(m + MOVE_POWER) = (uint8_t)power;
-    if (U32(m + MOVE_VICTIM)) {
+    if (script && FIXED) {
         str_assign(m + MOVE_VICTIM, script);
-        har_take_hit(U32(g_player1 + 4 * (uint8_t)side), -1, -1, (int16_t)power, (int16_t)power, m, 1);
+        har_take_hit(har, -1, -1, (int16_t)power, (int16_t)power, m, 1);
+        U32(har + HAR_HIT_BY) = 0;      /* the move is gone after this */
     }
     move_free(m);
     stack_free(0x238);
@@ -829,6 +832,7 @@ void har_hit_wall(int32_t x_arg, int32_t y_arg, uint32_t count_arg, uint32_t sid
     U16(g_shake) = 25;
 
     if (!(U8(BUTTON(arena, DUST) + BTN_STYLE) & 0x40)) return;
+    cost_free_begin();
     for (int32_t i = 0; i < count; i++) {
         ICOUNT(75);
         int32_t at_y = i * 60 / count + (int32_t)random_below((uint32_t)(60 / count + 1)) + y - 60 - 10;
@@ -839,4 +843,5 @@ void har_hit_wall(int32_t x_arg, int32_t y_arg, uint32_t count_arg, uint32_t sid
         if (!left) U16(o + OBJECT_DRAW_FLAGS) = 1;
         object_skip_frames(o, random_below(3) + 1);
     }
+    cost_free_end();
 }

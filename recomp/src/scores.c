@@ -3,6 +3,7 @@
  * g_scores holds the lists of 20 entries of 0x18 bytes (score first), 0x1E0 bytes per list;
  * the current list is the high word of g_scores_page. */
 #include "guest.h"
+#include "presence.h"
 
 #define SCORE_ENTRY(page, i) (g_scores + (uint32_t)(page) * 0x1E0 + (uint32_t)(i) * 0x18)
 
@@ -104,6 +105,7 @@ void scores_frame_draw(void) {
 /* Show the high scores until Enter, Space or Escape; the arrow keys turn the pages and Alt+R clears
    all lists. With `entry` 0..19 a name is typed into that entry of the current page first. */
 void scores_show(int32_t entry_arg) {
+    presence_scene(SCENE_SCORES);
     enum { PAGES = 4, LETTERS = 15, SC_R = 19, SC_ALT = 56 };
     int16_t entry = (int16_t)entry_arg;
     gptr font = U32(g_font), typing = g_scores_page;        /* byte: a name is being typed */

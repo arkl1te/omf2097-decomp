@@ -12,7 +12,7 @@ RUNTIME_CFLAGS = $(shell pkg-config --cflags sdl3 epoxy libopenmpt)
 
 include gen/sources.mk
 GEN_OBJS = $(addprefix $(B)/gen/,$(GEN_SRCS:.c=.o))
-RT_SRCS = cpu.c dos.c io.c host.c masi.c net.c hooks.c selftest.c
+RT_SRCS = cpu.c dos.c io.c host.c masi.c net.c discord.c hooks.c selftest.c
 RT_OBJS = $(addprefix $(B)/rt/,$(RT_SRCS:.c=.o))
 SRC_SRCS = $(notdir $(wildcard src/*.c))
 SRC_OBJS = $(addprefix $(B)/src/,$(SRC_SRCS:.c=.o))
@@ -32,7 +32,7 @@ $(B)/rt/%.o: runtime/%.c runtime/cpu.h runtime/runtime.h gen/funcs.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(RUNTIME_CFLAGS) -Ibuild -c -o $@ $<
 
-$(B)/rt/host.o: build/omf_ico.h
+$(B)/rt/host.o: build/omf_ico.h src/particles.h src/mouse.h src/presence.h
 
 build/omf_ico.h: OMF.ICO
 	@mkdir -p $(dir $@)

@@ -18,6 +18,7 @@ enum {
     BTN_SPRITES = 0x198,        /* sprites of the button's animation, 0x10 bytes each */
     BTN_SCRIPT = 0x328,         /* gptr */
     BTN_START_FRAME = 0x354,    /* int16: its last frame, or the one it starts at */
+    BTN_SLIDE_X = 0x358,        /* int16 [4]: the ticks and places a slide goes from and to, see tag_slide in anim.c */
     BTN_STYLE = 0x368,          /* bit 6: loaded, can be started */
     BTN_TEXT = 0x370,           /* gptr */
     BTN_FRAME = 0x374,          /* uint16: animation frame of the highlight */
@@ -69,6 +70,8 @@ enum {
 #define FRAME_SIZE 0xFA00                   /* 320 x 200 */
 
 void menu_item_present(gptr item);          /* buttons.c */
+extern bool menu_mouse_stays;
+extern uint32_t menu_mouse_settings;
 
 uint16_t bios_keybrd(uint8_t cmd);          /* input.c */
 void bios_keys_drop(void);
@@ -78,9 +81,24 @@ void backdrop_replace(uint32_t line, gptr file);
 void backdrop_load(gptr name);
 void scene_draw(uint32_t time, uint32_t step);
 
+/* random.c: for screen_animate, chances that don't repeat */
+extern bool lasting_chances;
+void lasting_chances_begin(void);
+void lasting_chances_end(void);
+uint32_t lasting_below(uint32_t n);
+
 void inputs_make_different(void);           /* setup.c */
 
 gptr new_object(uint32_t size, gptr (*init)(gptr));      /* main.c */
+
+extern bool drawing_fight;                  /* objects.c */
+bool is_particle(gptr address);
+bool object_is_particle(gptr screen, gptr o);
+void object_cost(gptr screen, gptr o, uint32_t instructions);
+
+void cell_mark(uint32_t cell);              /* screen.c */
+
+void wait_let_go(void);                     /* input.c */
 
 /* Forget the drawings of the last frame, for a new screen. */
 static inline void draw_list_clear(void) { memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830); }

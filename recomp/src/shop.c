@@ -2,6 +2,7 @@
  * what the fight brought, and its statistics. It looks like the screen before the fight (vs.c), with the player's robot. */
 #include "float.h"
 #include "lab.h"
+#include "presence.h"
 #include "vs.h"
 
 /* ---- damage on the robot ------------------------------------------------------------------------------------------ */
@@ -194,9 +195,9 @@ static void add_mechanics(void) {
     vs_add_worker(VS_SCIENTIST, NEAR_EDGE, y > LOW ? 0x76 : y, 0x0A, false);
 }
 
-/* Show the mechanic after a tournament fight: pay for the repair, and note what the fight brought. The arrow keys still
-   change the arena, as on the screen before a fight, though it isn't shown. */
+/* Show the mechanic after a tournament fight: pay for the repair, and note what the fight brought. */
 void shop_run(void) {
+    presence_scene(SCENE_SHOP);
     ICOUNT(61);
     lang_string(0xC9);
     U16(g_vs_unused) = 0;
@@ -247,8 +248,8 @@ void shop_run(void) {
         vs_next_frame(&w);
         int32_t key = vs_demo_key(&w, (int16_t)menu_input_read(U32(g_controls), 0xFF));
         ICOUNT(18);
-        if (key == KEY_LEFT || key == KEY_UP) vs_change_arena(&w, -1);
-        if (key == KEY_RIGHT || key == KEY_DOWN) vs_change_arena(&w, 1);
+        if (!FIXED && (key == KEY_LEFT || key == KEY_UP)) vs_change_arena(&w, -1);       /* though it isn't shown */
+        if (!FIXED && (key == KEY_RIGHT || key == KEY_DOWN)) vs_change_arena(&w, 1);
         vs_handle_key(&w, key);
     }
 }

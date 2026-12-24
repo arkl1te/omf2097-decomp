@@ -2,6 +2,7 @@
  * where it happened into the frame behind the speaker, who then says two things about the fight, and a third if there is a
  * new champion. The same screen announces hidden opponents. */
 #include "float.h"
+#include "presence.h"
 #include "vs.h"
 
 enum { WIDTH = 320, HEIGHT = 200 };
@@ -30,11 +31,19 @@ static gptr pronoun(gptr pilot, int32_t word) {
     return lang_string(0x52 + 2 * word + (U16(pilot + PILOT_RANKING) >> 9 & 3));
 }
 
+/* An arena's name to go behind `text`: "The Desert" without its article if there is one already. */
+static gptr without_article(gptr text, gptr name) {
+    const char *space = strchr(gstr(name), ' '), *before = gstr(text);
+    size_t length = space ? (size_t)(space - gstr(name)) + 1 : 0, written = strlen(before);
+    if (!length || written < length || strncasecmp(before + written - length, gstr(name), length)) return name;
+    return written == length || before[written - length - 1] == ' ' ? name + (uint32_t)length : name;
+}
+
 /* Put message `id` into g_message_buffer, for the winner or player `first` against `second`, with the names and pronouns
    for the numbers in it: ~1 and ~2 the pilots, ~3 and ~4 their robots, ~5 the arena, ~6 to ~8 "his", "him" and "he" for
-   the first player's pilot, ~9 to ~11 for the second's. As in the original the arena is always the stadium. */
+   the first player's pilot, ~9 to ~11 for the second's. */
 void news_text(int32_t id, gptr first, gptr second) {
-    enum { ROBOTS = 0x20, STADIUM = 0x39 };
+    enum { ROBOTS = 0x20, ARENAS = 0x39 };
     ICOUNT(44);
     gptr text = lang_string(id), out = g_message_buffer;
     gptr robot1 = lang_string(ROBOTS + I8(first + PILOT_MODEL)), robot2 = lang_string(ROBOTS + I8(second + PILOT_MODEL));
@@ -52,7 +61,7 @@ void news_text(int32_t id, gptr first, gptr second) {
             case 2: insert = name_title_case(second + PILOT_NAME); break;
             case 3: insert = name_title_case(robot1); break;
             case 4: insert = name_title_case(robot2); break;
-            case 5: insert = lang_string(STADIUM); break;
+            case 5: insert = without_article(out, lang_string(ARENAS + (FIXED ? U8(g_arena) : 0))); break;
             case 6: insert = pronoun(U32(g_pilot1), 0); break;
             case 7: insert = pronoun(U32(g_pilot1), 1); break;
             case 8: insert = pronoun(U32(g_pilot1), 2); break;
@@ -277,6 +286,7 @@ static int32_t next_key(uint32_t *start) {
    the news are about this pilot's challenge to the player instead. */
 void news_show(gptr first, gptr second) {
     bool challenge = U8(first + PILOT_SECRETS) & 2, champion = false;
+    presence_scene(challenge ? SCENE_CHALLENGE : SCENE_NEWS);
     uint8_t robots[0x80 * 3];
     ICOUNT(60);
     U32(g_news_unused) = 0;

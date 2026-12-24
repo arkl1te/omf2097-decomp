@@ -4,7 +4,10 @@
  * files, new tournaments, and the fights (labfight.c). All menus work alike: a cursor moves to the selected entry, the
  * directions move on from there, and pressing a button plays an animation of the cursor; the entry counts once that has
  * got to frame 7. */
+#include <stdio.h>
+
 #include "lab.h"
+#include "mouse.h"
 
 /* ---- menus --------------------------------------------------------------------------------------------- */
 
@@ -12,6 +15,12 @@ struct menu {
     uint16_t wait;              /* frames without moves */
     bool there;                 /* the cursor has got to the selected entry */
     int32_t key;                /* read last */
+    /* the mouse: */
+    bool own_mouse;             /* the menu does the rest itself: the mouse neither selects nor chooses its entries */
+    struct mouse mouse;
+    int16_t pointed;            /* the entry it has moved to or clicked on, 0 = none */
+    bool selected;              /* that one is newly selected */
+    bool clicked;               /* and chosen */
 };
 
 /* For each entry from 1 on, the one that a direction leads to, clockwise from up as the keys; 0 = none. */
@@ -80,6 +89,85 @@ static void panel_make_dark(void) {
     U8(g_lab_panel_dark) = 0;
 }
 
+/* ---- the mouse in menus ---- */
+
+/* The button and the picture in it that show an entry of the present menu. */
+static bool entry_picture(int32_t entry, int32_t *button, int32_t *n) {
+    static const struct { uint8_t screen, button, count; } menus[] = {
+        {SCREEN_MAIN, ENTRIES_MAIN, 10}, {SCREEN_ROBOT, ENTRIES_ROBOT, 11}, {SCREEN_TRAINING, ENTRIES_TRAINING, 4},
+        {SCREEN_QUESTION, ENTRIES_QUESTION, 2}, {SCREEN_SCROLL, ENTRIES_SCROLL, 3}, {SCREEN_DIFFICULTY, ENTRIES_DIFFICULTY, 4},
+    };
+    for (size_t i = 0; i < sizeof menus / sizeof menus[0]; i++) {
+        if (menus[i].screen != I16(g_mechlab_screen) || entry > menus[i].count) continue;
+        *button = menus[i].button;
+        *n = entry - 1;
+        if (menus[i].screen == SCREEN_ROBOT && (entry == COLOR2 || entry == COLOR3)) *n = COLOR3 - (entry - 1);     /* the other way round */
+        return true;
+    }
+    return false;
+}
+
+static bool entry_is_at(int32_t entry, const struct mouse *mouse) {
+    enum { OFFER = 58, PANEL_Y = 0x90, BOTTOM = 199 };
+    int32_t button, n, screen = I16(g_mechlab_screen), shift = 0;
+    if (screen == SCREEN_TRADE || screen == SCREEN_PAINT) {          /* next to each other */
+        int32_t x = I16(g_lab_places + (uint32_t)entry * 4);
+        return x && mouse_in(mouse, x - OFFER / 2, PANEL_Y, x + OFFER / 2 - 1, BOTTOM);
+    }
+    if (screen == SCREEN_ROBOT && entry == PAINT) {                  /* a copy of DONE */
+        if (!paint_has_button()) return false;
+        entry = DONE;
+        shift = PAINT_DISTANCE;
+    }
+    if (!entry_picture(entry, &button, &n)) return false;
+    gptr s = LAB_SPRITE(button, n);
+    int32_t x = I16(s + SPRITE_X) + shift, y = I16(s + SPRITE_Y);
+    return mouse_in(mouse, x, y, x + I16(s + SPRITE_WIDTH) - 1, y + I16(s + SPRITE_HEIGHT) - 1);
+}
+
+/* The entry at the mouse, 0 = none. Of those that overlap it is the one whose middle is closest. */
+static int16_t entry_at(const struct mouse *mouse) {
+    int32_t closest = INT32_MAX;
+    int16_t found = 0;
+    for (int16_t entry = 1; entry < PLACES; entry++) {
+        if (!entry_is_at(entry, mouse)) continue;
+        int32_t dx = mouse->x - I16(g_lab_places + (uint32_t)entry * 4), dy = mouse->y - I16(g_lab_places + (uint32_t)entry * 4 + 2);
+        if (dx * dx + dy * dy >= closest) continue;
+        closest = dx * dx + dy * dy;
+        found = entry;
+    }
+    return found;
+}
+
+/* Put the cursor on the selected entry at once. */
+static void cursor_jump(struct menu *m) {
+    gmemcpy(g_lab_cursor, g_lab_places + (uint32_t)ENTRY * 4, 4);
+    U32(g_lab_cursor_speed) = 0;
+    m->there = true;
+}
+
+/* An entry has been pressed, and counts in a moment. */
+static bool being_chosen(void) { return I16(cursor_frame()) >= CURSOR_PRESSED && I16(cursor_frame()) <= CURSOR_CHOOSES; }
+
+/* Moving the mouse to an entry selects it, a click chooses it, and the right button is Escape. */
+static void menu_mouse(struct menu *m) {
+    m->selected = m->clicked = false;
+    m->pointed = 0;
+    if (m->mouse.right && !m->key) m->key = KEY_ESCAPE;
+    if (lab_robot_held() || !(m->mouse.moved || m->mouse.left)) return;
+    m->pointed = entry_at(&m->mouse);
+    if (m->own_mouse || !m->pointed || being_chosen()) return;
+    if (I16(g_mechlab_screen) == SCREEN_MAIN && !U8(g_mechlab_enabled + (uint32_t)m->pointed)) return;
+    if (m->pointed != ENTRY) {
+        U16(g_lab_entry) = (uint16_t)m->pointed;
+        m->selected = true;
+        m->there = false;
+    }
+    if (!m->mouse.left) return;
+    cursor_jump(m);
+    m->clicked = true;
+}
+
 /* Read the players' input (0xFF: letters too). Returns the key to move with, 0 while moves wait: for four frames once
    the cursor has got to an entry, and for five after a button. */
 static int32_t menu_read(struct menu *m, uint32_t players) {
@@ -88,7 +176,9 @@ static int32_t menu_read(struct menu *m, uint32_t players) {
     bool there = U16(g_lab_cursor) == U16(place) && U16(g_lab_cursor + 2) == U16(place + 2);
     if (there && !m->there) m->wait = 4;
     m->there = there;
+    m->mouse = mouse_take();
     m->key = (int16_t)menu_input_read(U32(g_controls), players);
+    menu_mouse(m);
     if (!m->wait) return m->key;
     m->wait--;
     return 0;
@@ -110,7 +200,7 @@ static void menu_move(const struct menu *m, const menu_moves *moves, int32_t key
 /* True once the selected entry has been chosen. */
 static bool menu_chosen(struct menu *m) {
     ICOUNT(8);
-    if (buttons_pressed() & 1) {
+    if (buttons_pressed() & 1 || m->clicked) {
         U16(cursor_frame()) = CURSOR_PRESSED;
         m->wait = 5;
     }
@@ -176,13 +266,33 @@ static void message_box(int32_t id, int32_t y0, int32_t y1) {
 
 /* ---- choosing out of many: a tournament, a photo, a pilot -------------------------------------------- */
 
+/* The mouse there: a click on an arrow or the wheel scrolls, for which `key` becomes the one that does so, and a click on
+   SELECT chooses. One on a pilot of the simulator selects that one: then this returns its number, else -1. */
+static int32_t scroll_mouse(struct menu *m, int32_t number, int32_t *key) {
+    enum { SELECT = 1, LEFT = 2, RIGHT = 3 };
+    if (ENTRY == SELECT && m->there && being_chosen()) return -1;
+    bool arrow = m->mouse.left && (m->pointed == LEFT || m->pointed == RIGHT);
+    if (m->mouse.wheel || arrow) {
+        bool right = arrow ? m->pointed == RIGHT : m->mouse.wheel < 0;
+        U16(g_lab_entry) = SELECT;
+        *key = right ? KEY_RIGHT : KEY_LEFT;
+        return -1;
+    }
+    if (m->mouse.left && m->pointed == SELECT) {
+        U16(g_lab_entry) = SELECT;
+        cursor_jump(m);
+        m->clicked = true;
+    }
+    return m->mouse.left && !m->pointed && U8(g_mechlab_busy + 1) ? lab_opponent_at(number, m->mouse.x, m->mouse.y) : -1;
+}
+
 /* SELECT, and two arrows that scroll through the choices. `callback` is a guest function that shows a choice and keeps
    its number (int16, whose address it gets) in range. The question is in g_message_buffer. Returns the number, or -1
    after Escape. */
 int16_t lab_scroll(uint32_t callback) {
     enum { SELECT = 1, LEFT = 2, RIGHT = 3, TEXT_SIZE = 400 };
     struct before before;
-    struct menu m = {0};
+    struct menu m = {.own_mouse = true};
     bool done = false, scrolled = false, escaped = false;
     ICOUNT(90);
     gptr number = stack_alloc(4), text = stack_alloc(TEXT_SIZE);
@@ -201,6 +311,17 @@ int16_t lab_scroll(uint32_t callback) {
         if (buttons_pressed() & 2) m.key = KEY_ESCAPE;
         if (menu_escape(&m)) done = escaped = true;
         if (U8(g_mechlab_busy + 1)) palette_pulse(g_screen, 0xF8);
+        int32_t read = key, card = scroll_mouse(&m, I16(number), &key);
+        bool by_mouse = key != read;
+        if (by_mouse) scrolled = false;
+        if (card >= 0 && card != I16(number)) {
+            U16(number) = (uint16_t)card;
+            U8(g_mechlab_redraw_info) = 1;
+            if (callback) call_guest_at(callback, number, callback, 0, callback);
+            gstrcpy(g_message_buffer, text);
+            mechlab_update_enabled();
+            mechlab_draw_panel();
+        }
         if (ENTRY == SELECT && !scrolled && (to_the_right(key) || to_the_left(key))) {
             ICOUNT(24);
             U16(g_lab_entry) = to_the_right(key) ? RIGHT : LEFT;
@@ -214,6 +335,7 @@ int16_t lab_scroll(uint32_t callback) {
             gstrcpy(g_message_buffer, text);
             mechlab_update_enabled();
             mechlab_draw_panel();
+            if (by_mouse) cursor_jump(&m);
         }
         if ((ENTRY == RIGHT || ENTRY == LEFT) && m.there) {
             ICOUNT(8);
@@ -262,12 +384,27 @@ static void wrap(gptr index, gptr count) {
     if (I16(count) <= I16(index)) U16(index) = 0;
 }
 
-/* Sort g_tournament_names by the tournaments' fees. As in the original there is room for ten, which has
-   other variables behind it: here `other` and `path`. */
+/* The names of the tournaments' files. The game's own list has room for ten; the ones after that are in memory
+   allocated when an eleventh is found. */
+enum { OWN_NAMES = 10, MOST_TOURNAMENTS = 1000, FILE_NAME = 9 };
+static gptr more_names;
+
+gptr tournament_name(int32_t i) {
+    return i < OWN_NAMES ? g_tournament_names + (uint32_t)i * FILE_NAME : more_names + (uint32_t)(i - OWN_NAMES) * FILE_NAME;
+}
+
+/* Make room for name `i`. False if there are too many. */
+static bool tournament_name_fits(int32_t i) {
+    if (i == OWN_NAMES && !more_names) more_names = mem_alloc((MOST_TOURNAMENTS - OWN_NAMES) * FILE_NAME);
+    return i < OWN_NAMES || (more_names && i < MOST_TOURNAMENTS);
+}
+
+/* Sort the tournaments by their fees. */
 void tournaments_sort(int32_t count_arg) {
-    enum { FEE = 0x1E, OTHER = 0x28, PATH = 0x48, SIZE = 0x5C };
+    enum { FEE = 0x1E, OTHER = 0x04, PATH = 0x24, SIZE = 0x38 };
+    static uint32_t fees[MOST_TOURNAMENTS];
     int16_t count = (int16_t)count_arg;
-    gptr fees = stack_alloc(SIZE), other = fees + OTHER, path = fees + PATH;
+    gptr read = stack_alloc(SIZE), other = read + OTHER, path = read + PATH;
     ICOUNT(35);
     for (int16_t i = 0; i < count; i++) {
         ICOUNT(75);
@@ -279,19 +416,20 @@ void tournaments_sort(int32_t count_arg) {
             fatal_error(g_message_buffer, 0x10CB, 0x80D61 /* "mechlab.cpp" */);
         }
         call_guest(w_lseek, fd, FEE, 0, 0);
-        call_guest(w_read, fd, fees + (uint32_t)(int32_t)i * 4, 4, 0);
+        U32(read) = 0;
+        call_guest(w_read, fd, read, 4, 0);
         call_guest(w_close, fd, 0, 0, 0);
+        fees[i] = U32(read);
     }
     for (bool swapped = true; swapped;) {
         swapped = false;
         for (int32_t i = 0; i < count - 1; i++) {
-            gptr fee = fees + (uint32_t)i * 4;
             ICOUNT(12);
-            if (U32(fee) <= U32(fee + 4)) continue;
+            if (fees[i] <= fees[i + 1]) continue;
             ICOUNT(110);
-            uint32_t t = U32(fee);
-            U32(fee) = U32(fee + 4);
-            U32(fee + 4) = t;
+            uint32_t t = fees[i];
+            fees[i] = fees[i + 1];
+            fees[i + 1] = t;
             gstrcpy(other, TOURNAMENT_NAME(i));
             gstrcpy(TOURNAMENT_NAME(i), TOURNAMENT_NAME(i + 1));
             gstrcpy(TOURNAMENT_NAME(i + 1), other);
@@ -301,7 +439,7 @@ void tournaments_sort(int32_t count_arg) {
     stack_free(SIZE);
 }
 
-/* The callback for tournaments. The first call lists the files; there is room for ten. The shareware version has only
+/* The callback for tournaments. The first call lists the files. The shareware version has only
    the first tournament. */
 void choose_tournament(gptr index) {
     ICOUNT(40);
@@ -309,6 +447,7 @@ void choose_tournament(gptr index) {
         uint32_t dir = call_guest(w_opendir, 0x80D6D /* "*.trn" */, 0, 0, 0);
         if (call_guest(w_readdir, dir, 0, 0, 0)) {
             do {
+                if (!tournament_name_fits(I16(g_tournament_files))) break;
                 gptr name = TOURNAMENT_NAME(I16(g_tournament_files));
                 ICOUNT(120);
                 gmemcpy(name, dir + DIR_NAME, 9);
@@ -475,6 +614,7 @@ void lab_trade(void) {
         ICOUNT(45);
         int32_t key = menu_read(&m, 0xFE);
         if (m.key == KEY_ESCAPE || buttons_pressed() & 2) done = true;
+        if (m.selected) lab_show_pilot(U32(g_pilot1));
         if (m.there && to_the_right(key) && ENTRY < U8(g_lab_offers)) {
             U16(g_lab_entry)++;
             lab_show_pilot(U32(g_pilot1));
@@ -507,6 +647,298 @@ void lab_trade(void) {
     stack_free(PLACES_SIZE);
 }
 
+/* The robot stands still, seen from the front, unless the mouse has turned it. */
+static void robot_stand(void) {
+    if (lab_robot_spins()) return;
+    gptr frame = BUTTON(U32(g_buttons), ROBOTS + pilot_model(U32(g_pilot1))) + BTN_FRAME;
+    if (I16(frame) < 3) U16(frame) = 1;
+}
+
+/* The menu with the colours for sale (paint.c), which works as the one for robots. The robot shows the selected ones. */
+static void lab_paint(void) {
+    struct before before;
+    struct menu m = {0};
+    gptr pilot = U32(g_pilot1), places = stack_alloc(PLACES_SIZE);
+    int count = paint_offers(pilot);
+    menu_save(&before);
+    U16(g_lab_details) = 0;
+    mechlab_panel_fade_out();
+    gmemset(places, 0, PLACES_SIZE);
+    for (int i = 0; i < count; i++) {
+        U16(places + (uint32_t)(i + 1) * 4) = (uint16_t)paint_offer_x(i, count);
+        U16(places + (uint32_t)(i + 1) * 4 + 2) = 0xC0;                   /* below the faces */
+    }
+    paint_menu_begin(pilot);
+    menu_open(SCREEN_PAINT, places, 0);
+    paint_preview(pilot, 0);
+    paint_fade_photos(0);
+    U16(g_lab_last_trade) = 0;                           /* the line about the first one is new */
+
+    bool asked = false;
+    while (!asked) {
+        int32_t key = menu_read(&m, 0xFE);
+        int16_t entry = ENTRY;
+        if (m.key == KEY_ESCAPE || buttons_pressed() & 2) break;
+        if (m.there && to_the_right(key) && entry < count) entry++;
+        if (m.there && to_the_left(key) && entry > 1) entry--;
+        if (entry != ENTRY || m.selected) {
+            U16(g_lab_entry) = (uint16_t)entry;
+            paint_preview(pilot, entry - 1);
+            mechlab_draw_panel();
+        }
+        palette_pulse(g_screen, PAINT_SELECTED);
+        robot_stand();
+        if (menu_chosen(&m) && paint_can_pay(pilot, entry - 1)) {
+            asked = true;
+            char price[32];
+            snprintf(price, sizeof price, "%s", gstr(money_format(paint_price(pilot, entry - 1))));
+            snprintf(gstr(g_message_buffer), 200, "BUY LEVEL %i OF THE COLORS OF %s FOR %s?", paint_offer_level(pilot, entry - 1),
+                     paint_offer_name(pilot, entry - 1), price);
+            if ((int16_t)mechlab_ask() == 1) paint_buy(pilot, entry - 1);
+            break;
+        }
+        menu_frame(g_lab_last_trade);
+    }
+    if (!asked) mechlab_panel_fade_out();
+    paint_menu_end();
+    U8(U32(g_player1) + HAR_PRESSED) &= 0xFC;
+    menu_restore(&before);
+    lab_show_pilot(pilot);                               /* in its own colours again */
+    stack_free(PLACES_SIZE);
+}
+
+/* ---- several levels at once -------------------------------------------------------------------------------- */
+
+struct purchase purchase;
+
+int purchase_level(gptr pilot) {
+    return (int)(purchase.upgrade ? upgrade_level(pilot, purchase.which) : ability(pilot, purchase.which));
+}
+
+/* What the next `count` levels cost together. */
+int32_t purchase_price(gptr pilot, int count) {
+    uint32_t level = (uint32_t)purchase_level(pilot);
+    int32_t price = 0;
+    for (uint32_t i = 0; i < (uint32_t)count; i++)
+        price += purchase.upgrade ? upgrade_price(pilot, purchase.which, level + 1 + i) : training_price(level + i);
+    return price;
+}
+
+/* As many levels as the pilot can pay for and as there are. */
+static int purchase_most(gptr pilot) {
+    int left = (purchase.upgrade ? (int)upgrade_limit(purchase.which) : HIGHEST_ABILITY) - purchase_level(pilot), n = 0;
+    while (n < left && purchase_price(pilot, n + 1) <= I32(pilot + PILOT_MONEY)) n++;
+    return n;
+}
+
+/* Make the colour of the chosen ones yellow, `level` of 63 bright. palette_pulse would only know the lab's own colour. */
+static void yellow_set(int level) {
+    gptr yellow = stack_alloc(4);
+    U8(yellow) = U8(yellow + 1) = (uint8_t)level;
+    U8(yellow + 2) = 0;
+    set_palette_range(g_screen, PURCHASE_COLOR, 1, yellow);
+    stack_free(4);
+}
+
+/* Down to half as bright and back again, as fast as palette_pulse. */
+static void yellow_pulse(void) {
+    int phase = get_ticks() & 0x7F;
+    yellow_set(63 - (phase < 64 ? phase : 127 - phase) / 2);
+}
+
+/* Put the question whether to buy one more level of an upgrade, or with g_lab_buying off to sell the last one, in
+   g_message_buffer. */
+static void upgrade_question(int u) {
+    static const uint16_t question[UPGRADES] = {        /* to sell; to buy it is the next one */
+        [ARM_SPEED] = 0x20A, [ARM_POWER] = 0x20C, [LEG_SPEED] = 0x20A, [LEG_POWER] = 0x20C,
+        [ARMOR] = 0x210, [STUN_RESISTANCE] = 0x20E,
+    };
+    gptr price = money_format(upgrade_cost(u)), part = upgrades[u].part ? upgrade_part(u) : 0;
+    uint32_t level = upgrade_level(U32(g_pilot1), u) + 1 + U8(g_lab_buying);
+    int32_t id = question[u] + U8(g_lab_buying);
+    gptr format = lang_string(id);
+    if (part) call_guest_cdecl(w_sprintf, 5, g_message_buffer, format, level, part, price);
+    else call_guest_cdecl(w_sprintf, 4, g_message_buffer, format, level, price);
+}
+
+/* The original's question for one level, and our own for more. */
+static bool purchase_confirm(gptr pilot) {
+    char cost[32], part[24] = "";
+    int u = purchase.which;
+    snprintf(cost, sizeof cost, "%s", gstr(money_format(purchase_price(pilot, purchase.count))));
+    if (purchase.upgrade && purchase.count == 1) {
+        upgrade_question(u);
+    } else if (purchase.upgrade) {
+        static const char *const names[UPGRADES] = {
+            [ARM_SPEED] = " SPEED", [ARM_POWER] = " POWER", [LEG_SPEED] = " SPEED", [LEG_POWER] = " POWER",
+            [ARMOR] = "ARMOR PLATING", [STUN_RESISTANCE] = "STUN RESISTANCE",
+        };
+        if (upgrades[u].part) snprintf(part, sizeof part, "%s", gstr(upgrade_part(u)));
+        snprintf(gstr(g_message_buffer), 200, "BUY %d %s%s LEVELS FOR %s?", purchase.count, part, names[u], cost);
+    } else if (purchase.count == 1) {
+        gptr price = money_format(purchase_price(pilot, 1));
+        call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0x204 + u), price);
+    } else {
+        snprintf(part, sizeof part, "%s", gstr(lang_string(0x243 + u)));
+        snprintf(gstr(g_message_buffer), 200, "TAKE %d %s COURSES FOR %s?", purchase.count, part, cost);
+    }
+    yellow_set(63);                                      /* it doesn't pulse meanwhile */
+    purchase.asking = true;
+    U8(g_mechlab_redraw_info) = 1;
+    bool yes = (int16_t)mechlab_ask() == 1;
+    purchase.asking = false;
+    return yes;
+}
+
+/* Ask, and pay for the levels. True if that is done. */
+static bool purchase_ask(gptr pilot) {
+    bool yes = purchase_confirm(pilot);
+    if (yes) {
+        uint32_t level = (uint32_t)(purchase_level(pilot) + purchase.count);
+        I32(pilot + PILOT_MONEY) -= purchase_price(pilot, purchase.count);
+        if (purchase.upgrade) upgrade_set(pilot, purchase.which, level);
+        else ability_set(pilot, purchase.which, level);
+    }
+    purchase.choosing = !yes && purchase.most > 1;
+    pilot_update_prices(pilot);
+    lab_show_pilot(pilot);
+    mechlab_draw_panel();
+    U8(g_mechlab_redraw_info) = 1;
+    mechlab_panel_fade_in();
+    return yes;
+}
+
+/* The mouse there: the wheel, or a click on the gauge, changes the number, which is returned. A click on the entry that is
+   chosen buys them, and one on another entry goes back to the menu, for which `leave` is set. */
+static int purchase_mouse(struct menu *m, gptr pilot, bool *leave) {
+    enum { AROUND = 4 };
+    int count = purchase.count + m->mouse.wheel;
+    if (!m->mouse.left || being_chosen()) return count;
+    if (m->pointed == ENTRY) {
+        cursor_jump(m);
+        m->clicked = true;
+    } else if (m->pointed) {
+        *leave = true;
+    }
+    struct gauge g = purchase_gauge();
+    if (!mouse_in(&m->mouse, g.x, g.y - AROUND, g.x + g.cells * g.cell - 1, g.y + 2 + AROUND)) return count;
+    count = (m->mouse.x - g.x) / g.cell - purchase_level(pilot);
+    return count < 1 ? 1 : count > purchase.most ? purchase.most : count;
+}
+
+/* Choose how many levels to buy with left and right. Returns once they are paid for, or after Escape or kick; NO goes back to
+   choosing. */
+static void purchase_choose(gptr pilot, gptr last) {
+    struct menu m = {.there = true, .own_mouse = true};
+    bool leave = false;
+    U8(g_mechlab_redraw_info) = 1;
+    menu_frame(last);                                    /* past the press that led here */
+    while (!leave || buttons_pressed() & 2) {            /* a kick that is still held would leave the menu too */
+        int32_t key = menu_read(&m, 0xFE);
+        int count = purchase_mouse(&m, pilot, &leave) + (to_the_right(key) ? 1 : to_the_left(key) ? -1 : 0);
+        if (m.key == KEY_ESCAPE || buttons_pressed() & 2) leave = true;
+        if (!leave && count != purchase.count && count >= 1 && count <= purchase.most) {
+            purchase.count = count;
+            lab_show_pilot(pilot);
+            U8(g_mechlab_redraw_info) = 1;
+        }
+        if (!leave && menu_chosen(&m)) leave = purchase_ask(pilot);
+        yellow_pulse();
+        menu_frame(last);
+    }
+    U8(U32(g_player1) + HAR_PRESSED) &= 0xFC;
+}
+
+/* Buy levels of an upgrade or of an ability, for the selected entry of its menu. If there is only one to buy, it is asked for
+   at once. */
+static void buy_levels(bool upgrade, int which) {
+    gptr pilot = U32(g_pilot1);
+    mechlab_press_button(upgrade ? ENTRIES_ROBOT : ENTRIES_TRAINING, (uint32_t)(ENTRY - 1));
+    purchase = (struct purchase){.choosing = true, .upgrade = upgrade, .which = which, .count = 1};
+    purchase.most = purchase_most(pilot);
+    yellow_pulse();
+    if (purchase.most > 1) {
+        lab_show_pilot(pilot);
+        purchase_choose(pilot, upgrade ? g_lab_last_robot : g_lab_last_training);
+    } else {
+        purchase.asking = true;                          /* so the texts beside the menu stay as they are */
+        lab_show_pilot(pilot);
+        purchase_ask(pilot);
+    }
+    purchase.choosing = false;
+    set_palette_range(g_screen, PURCHASE_COLOR, 1, g_robot_palette + 3 * PURCHASE_COLOR);
+}
+
+/* ---- colours, buying and selling --------------------------------------------------------------------------- */
+
+/* The menu with the colours that a part of the robot can have (paint.c). The robot shows the selected one. Escape and kick
+   go back to the one it had. */
+static void lab_swatches(uint32_t which) {
+    enum { FIRST_WAIT = 10, NEXT_WAIT = 3, BELOW = 0xC0 };        /* frames before a held key goes on */
+    struct before before;
+    struct menu m = {.own_mouse = true};
+    gptr pilot = U32(g_pilot1), places = stack_alloc(PLACES_SIZE);
+    menu_save(&before);
+    U16(g_lab_details) = 0;
+    mechlab_panel_fade_out();
+    paint_swatches_begin(pilot, which);
+    gmemset(places, 0, PLACES_SIZE);
+    U16(places + 4) = (uint16_t)paint_swatch_x();        /* the cursor's only place, which moves */
+    U16(places + 4 + 2) = BELOW;
+    U8(g_mechlab_redraw_info) = 1;
+    menu_open(SCREEN_SWATCHES, places, 0);
+    yellow_pulse();
+    paint_show_swatches(pilot, true);
+
+    int32_t held = 0;
+    int wait = 0;
+    bool chosen = false;
+    for (;;) {
+        menu_read(&m, 0xFE);
+        if (m.key == KEY_ESCAPE || buttons_pressed() & 2) break;
+        int32_t key = 0;
+        if (m.key != held) key = held = m.key, wait = FIRST_WAIT;
+        else if (held && !--wait) key = held, wait = NEXT_WAIT;
+        if (!being_chosen()) {
+            int at = m.mouse.moved || m.mouse.left ? paint_swatch_at(m.mouse.x, m.mouse.y) : -1;
+            bool other = paint_swatches_move(pilot, to_the_right(key) - to_the_left(key), (key == KEY_DOWN) - (key == KEY_UP));
+            other |= paint_swatches_scroll(pilot, -m.mouse.wheel) | paint_swatches_select(pilot, at);
+            if (other) U8(g_mechlab_redraw_info) = 1;
+            U16(g_lab_places + 4) = (uint16_t)paint_swatch_x();
+            if (m.mouse.left && at >= 0) {
+                cursor_jump(&m);
+                m.clicked = true;
+            }
+        }
+        robot_stand();
+        if ((chosen = menu_chosen(&m))) break;
+        yellow_pulse();
+        menu_frame(g_lab_last_trade);
+    }
+    paint_show_swatches(pilot, false);
+    menu_frame(g_lab_last_trade);
+    paint_swatches_end(pilot, chosen);
+    set_palette_range(g_screen, PAINT_SELECTED, 1, g_robot_palette + 3 * PAINT_SELECTED);
+    mechlab_panel_fade_out();
+    U8(U32(g_player1) + HAR_PRESSED) &= 0xFC;
+    menu_restore(&before);
+    lab_show_pilot(pilot);
+    stack_free(PLACES_SIZE);
+}
+
+/* Move to PAINT, at the right end of the BUY menu, or back. True if that is where `key` leads. */
+static bool paint_move(const struct menu *m, int32_t key) {
+    enum { ARMS = 6, LEGS = 7, STUN = 9 };               /* the entries next to it */
+    if (!m->there) return false;
+    if (ENTRY == PAINT) {
+        if (to_the_left(key)) U16(g_lab_entry) = key == KEY_HOME ? ARMS : key == KEY_END ? STUN : LEGS;
+        return true;
+    }
+    if (key != KEY_RIGHT || (ENTRY != ARMS && ENTRY != LEGS && ENTRY != STUN)) return false;
+    U16(g_lab_entry) = PAINT;
+    return true;
+}
+
 /* The word DONE, down the side of a menu, and what it needs to know about the robot. */
 static void show_done(uint16_t screen, gptr pilot) {
     ICOUNT(30);
@@ -519,18 +951,13 @@ static void show_done(uint16_t screen, gptr pilot) {
 
 /* Buy the next level of an upgrade, or sell the last one. */
 static void change_upgrade(gptr pilot, int u) {
-    static const uint16_t question[UPGRADES] = {        /* to sell; to buy it is the next one */
-        [ARM_SPEED] = 0x20A, [ARM_POWER] = 0x20C, [LEG_SPEED] = 0x20A, [LEG_POWER] = 0x20C,
-        [ARMOR] = 0x210, [STUN_RESISTANCE] = 0x20E,
-    };
+    if (FIXED && U8(g_lab_buying)) {
+        buy_levels(true, u);
+        return;
+    }
     ICOUNT(37);
     mechlab_press_button(ENTRIES_ROBOT, (uint32_t)(ENTRY - 1));
-    gptr price = money_format(upgrade_cost(u)), part = upgrades[u].part ? upgrade_part(u) : 0;
-    uint32_t level = upgrade_level(U32(g_pilot1), u) + 1 + U8(g_lab_buying);
-    int32_t id = question[u] + U8(g_lab_buying);
-    gptr format = lang_string(id);
-    if (part) call_guest_cdecl(w_sprintf, 5, g_message_buffer, format, level, part, price);
-    else call_guest_cdecl(w_sprintf, 4, g_message_buffer, format, level, price);
+    upgrade_question(u);
     if (u == ARM_SPEED || u == LEG_SPEED) {              /* with the texts beside the menu, unlike mechlab_ask */
         mechlab_panel_fade_out();
         U8(g_lab_panel_dark) = 1;
@@ -557,30 +984,43 @@ void lab_upgrades(gptr pilot) {
     mechlab_panel_fade_out();
     show_done(SCREEN_ROBOT, pilot);
     menu_open(SCREEN_ROBOT, g_lab_places_robot, 0);
+    if (paint_has_button()) {
+        gptr place = g_lab_places + PAINT * 4, beside = g_lab_places + DONE * 4;
+        U16(place) = U16(beside) + PAINT_DISTANCE;
+        U16(place + 2) = U16(beside + 2);
+    }
     for (bool done = false; !done;) {
         ICOUNT(60);
         mechlab_update_enabled();
         int32_t key = menu_read(&m, 0xFE);
         if (menu_escape(&m)) done = true;
-        menu_move(&m, robot_moves, key);
-        if (ENTRY >= COLOR1 && ENTRY <= COLOR3) {        /* the robot stands still, seen from the front */
-            gptr frame = BUTTON(U32(g_buttons), ROBOTS + pilot_model(U32(g_pilot1))) + BTN_FRAME;
-            if (I16(frame) < 3) U16(frame) = 1;
-        }
+        if (!paint_has_button() || !paint_move(&m, key)) menu_move(&m, robot_moves, key);
+        if (ENTRY >= COLOR1 && ENTRY <= COLOR3) robot_stand();
         if (menu_chosen(&m)) {
             int16_t entry = ENTRY;
             ICOUNT(70);
             if (entry >= COLOR1 && entry <= COLOR3) {
                 uint32_t which = (uint32_t)(entry - COLOR1 + 2) % 3;
                 gptr color = U32(g_pilot1) + PILOT_COLORS + which;
-                if (++U8(color) >= COLORS) U8(color) = 0;
+                if (!FIXED && ++U8(color) >= COLORS) U8(color) = 0;
                 mechlab_press_button(ENTRIES_ROBOT, 2 - which);
+                if (FIXED) {
+                    lab_swatches(which);
+                    mechlab_draw_panel();
+                    mechlab_panel_fade_in();
+                }
             }
             for (int u = 0; u < UPGRADES; u++)
                 if (upgrades[u].entry == entry && U8(g_mechlab_enabled + (uint32_t)entry)) change_upgrade(pilot, u);
             if (entry == TRADE && U8(g_mechlab_enabled + TRADE)) {
                 mechlab_press_button(ENTRIES_ROBOT, TRADE - 1);
                 lab_trade();
+                pilot_update_prices(pilot);
+                mechlab_draw_panel();
+                mechlab_panel_fade_in();
+            }
+            if (entry == PAINT && paint_has_button() && U8(g_mechlab_enabled + PAINT)) {
+                lab_paint();
                 pilot_update_prices(pilot);
                 mechlab_draw_panel();
                 mechlab_panel_fade_in();
@@ -603,6 +1043,10 @@ void lab_upgrades(gptr pilot) {
 /* Pay for the next level of an ability. */
 static void train(int which) {
     gptr pilot = U32(g_pilot1);
+    if (FIXED) {
+        buy_levels(false, which);
+        return;
+    }
     ICOUNT(23);
     mechlab_press_button(ENTRIES_TRAINING, (uint32_t)which);
     if (ask(0x204 + which, money_format(training_price(ability(pilot, which))), 0, 0)) {
@@ -821,7 +1265,7 @@ void photos_of_rivals(gptr pilot) {
 
 /* Type a name of up to 16 letters into the buffer `name`. False after Escape. */
 static bool type_name(gptr name) {
-    enum { LETTERS = 16 };
+    enum { LETTERS = 16, CLICK_OUTSIDE = 0xC8 /* of the mouse, see text_input */ };
     U8(U32(g_font)) = 0xD1;
     U8(U32(g_font) + 1) = 0xE0;
     for (;;) {
@@ -831,7 +1275,7 @@ static bool type_name(gptr name) {
         frame_save(U32(g_buttons));
         uint32_t key = text_input(U32(g_font), name, 0x71, 0x3E, LETTERS, 0xA7, 0xFF, 0x45340 /* lab_draw_typing */);
         if (key == KEY_ESCAPE) return false;
-        if (key != KEY_ENTER) continue;
+        if (key != KEY_ENTER && key != CLICK_OUTSIDE) continue;
         ICOUNT(30);
         lab_show_pilot(U32(g_pilot2));
         screen_copy_rect(g_screen, 0, 0, 0x140, 0x81);
@@ -864,11 +1308,10 @@ static bool may_write_over(gptr name, gptr old) {
     return true;
 }
 
-/* Choose the photo of the pilot called `name`. As in the original the question leaves out the name, which isn't in the
-   record yet. */
+/* Choose the photo of the pilot called `name`. */
 static bool choose_face(gptr name) {
     ICOUNT(70);
-    call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xE1), U32(g_pilot2) + PILOT_NAME);
+    call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xE1), FIXED ? name : U32(g_pilot2) + PILOT_NAME);
     gmemset(U32(g_pilot2) + PILOT_COLORS, 0x10, 3);      /* the colours that come with the photo */
     gmemcpy(U32(g_pilot2) + PILOT_NAME, name, NAME_SIZE);
     int16_t photo = lab_scroll(0x45760 /* choose_photo */);
@@ -947,6 +1390,7 @@ static bool make_pilot(gptr old) {
     U16(pilot + PILOT_DIFFICULTY) = (uint16_t)((U16(pilot + PILOT_DIFFICULTY) & 0xC7FF) | (difficulty & 7) << 11);
     pilot_load_photo(pilot + PILOT_PHOTO);
     tournament_enter(U32(g_pilot1));
+    if (FIXED) paint_start(pilot);
     mechlab_draw_panel();
     return true;
 }
@@ -973,6 +1417,7 @@ static void new_pilot(void) {
 
 /* Load the pilot used last and set up the lab. */
 static void lab_open(void) {
+    loading_begin();
     ICOUNT(60);
     gmemset(U32(g_pilot1), 0, 0x1AC);
     pilot_load_named(U32(g_pilot1), g_last_pilot);
@@ -991,6 +1436,7 @@ static void lab_open(void) {
     mechlab_start();
     gptr text = lang_string(0x1DC);                      /* QUIT, down the side; it ends at the bottom */
     U16(g_lab_quit_y) = (uint16_t)(0xAD - text_wrapped_height(U32(g_font), 0x1D, I16(g_lab_quit_y), text, 0x46, 0xFF, 12, 8, 3, 0));
+    loading_end();
 }
 
 /* Show the main menu. `again`: the lab is on the screen; `shown`: with its colours, else the panel fades in. */

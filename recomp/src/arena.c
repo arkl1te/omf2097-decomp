@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "har.h"
+#include "particles.h"
 #include "tags.h"
 
 static uint32_t object_kind(gptr o) { return (uint16_t)(U16(o + OBJ_KIND) << 2) >> 8; }
@@ -177,9 +178,13 @@ void screen_animate(gptr screen, uint32_t unused, uint32_t step_arg) {
         if (!(U8(b + 0x368) & 0x40)) continue;
         ICOUNT(25);
         if (U8(b + 0x376) == 0xFF) U8(b + 0x380) |= 1;
-        if (!(U8(b + 0x380) & 1) && U16(b + 0x37A) && (int32_t)random_below(U16(b + 0x37A)) < (int32_t)step) {
-            U16(b + 0x374) = 0;
-            U8(b + 0x380) |= 1;
+        if (!(U8(b + 0x380) & 1) && U16(b + 0x37A)) {
+            uint32_t chance = random_below(U16(b + 0x37A));
+            if (lasting_chances) chance = lasting_below(U16(b + 0x37A));
+            if ((int32_t)chance < (int32_t)step) {
+                U16(b + 0x374) = 0;
+                U8(b + 0x380) |= 1;
+            }
         }
         if (!(U8(b + 0x380) & 1)) continue;
         U16(b + 0x374) += step;
@@ -319,10 +324,14 @@ int32_t arena_find_near_object(gptr arena, uint32_t player_arg) {
     for (int16_t i = 1; i < 200; i++) {
         gptr o = ARENA_OBJECT(arena, i);
         ICOUNT(14);
-        if ((U8(o + 0x6424) & 3) != owner || (ICOUNT(2), !(U8(o + OBJ_FLAGS) & 1))) continue;
+        if ((U8(o + 0x6424) & 3) != owner || (object_cost(arena, o + OBJECT_BASE, 2), !(U8(o + OBJ_FLAGS) & 1))) continue;
         gptr e = U32(o + OBJ_OWNER);
+        bool particle = object_is_particle(arena, o + OBJECT_BASE);
+        if (particle) cost_free_begin();
         ICOUNT(3);
-        if (!e || (ICOUNT(3), !U8(e + 0x1F5) && (ICOUNT(2), !U8(e + 0x1F4)))) continue;
+        bool harmless = !e || (ICOUNT(3), !U8(e + 0x1F5) && (ICOUNT(2), !U8(e + 0x1F4)));
+        if (particle) cost_free_end();
+        if (harmless) continue;
         int32_t d = (x - (int32_t)U32(o + 0x63FC)) >> 8;
         if (d < 0) d = -d;
         ICOUNT(15);
@@ -438,22 +447,27 @@ static bool object_matches(gptr o, uint32_t kind, gptr owner) {
 /* The slot for a new object of `layer`: a free one, else the last of a lower layer, else the
    oldest (+0x6420, its age) of the same layer or below. 0 = none. */
 static int32_t object_slot(gptr arena, uint32_t layer) {
+    bool particles = false;
     for (int32_t i = 1; i < ARENA_OBJECTS; i++) {
-        ICOUNT(7);
-        if (!(U8(ARENA_OBJECT(arena, i) + OBJ_FLAGS) & 1)) return i;
-    }
-    for (int32_t i = ARENA_OBJECTS - 1; i >= 1; i--) {
-        ICOUNT(13);
-        if (object_layer(ARENA_OBJECT(arena, i)) < layer) return i;
+        gptr o = ARENA_OBJECT(arena, i);
+        object_cost(arena, o + OBJECT_BASE, 7);
+        if (!(U8(o + OBJ_FLAGS) & 1)) return i;
+        particles |= object_is_particle(arena, o + OBJECT_BASE);
     }
     int32_t slot = 0, oldest = 0;
-    for (int32_t i = ARENA_OBJECTS - 1; i >= 1; i--) {
+    if (particles) cost_free_begin();                   /* without them there would be a free one */
+    for (int32_t i = ARENA_OBJECTS - 1; i >= 1 && !slot; i--) {
+        ICOUNT(13);
+        if (object_layer(ARENA_OBJECT(arena, i)) < layer) slot = i;
+    }
+    for (int32_t i = ARENA_OBJECTS - 1, lower = slot; i >= 1 && !lower; i--) {
         gptr o = ARENA_OBJECT(arena, i);
         ICOUNT(16);
         if (object_layer(o) > layer || I32(o + 0x6420) <= oldest) continue;
         slot = i;
         oldest = I32(o + 0x6420);
     }
+    if (particles) cost_free_end();
     return slot;
 }
 
@@ -518,7 +532,8 @@ int32_t arena_object_add(gptr arena, int32_t x_arg, int32_t y_arg, uint32_t kind
    anim_hit_test. The hit is carried out by a temporary move with the hazard's damage and text;
    robots with flag 0x10 of +0x941 or in state 2 are not hurt. */
 void hazard_hit(gptr button, gptr har) {
-    gptr move = stack_alloc(0x230 + 8);     /* where the original keeps it: unset fields stay the same */
+    gptr move = stack_alloc(0x230 + 8);
+    if (FIXED) gmemset(move, 0, 0x230);     /* move_init leaves some fields alone, such as its number */
     move_init(move);
     U8(move + 0x1F5) = U8(button + 0x1F0);
     U8(move + 0x1F1) = 10;
@@ -543,6 +558,7 @@ void arena_spawn_scrap(int32_t x, int32_t y, uint32_t count_arg, uint32_t width_
     int32_t count = (uint8_t)count_arg, width = (uint8_t)width_arg;
     U32(g_rand_seed_count) = U32(g_net_frame);
     random_seed(0);
+    cost_free_begin();
     for (int16_t i = 0; i < count; i++) {
         int32_t at = i * width / count + (int32_t)random_below((uint32_t)(width / count + 1)) + (int16_t)x;
         at = (int16_t)((int16_t)at - width / 2);
@@ -555,6 +571,7 @@ void arena_spawn_scrap(int32_t x, int32_t y, uint32_t count_arg, uint32_t width_
         U8(o + 0x642F) &= 0xE3;
         U16(o + 0x642E) |= (uint16_t)((bounces & 7) << 10);
     }
+    cost_free_end();
     U32(g_rand_seed_count) = U32(g_net_frame);
     random_seed(0);
 }
@@ -671,9 +688,9 @@ void arena_hit_objects(gptr arena, int32_t x_arg, int32_t y_arg, uint32_t kind_a
         gptr o = ARENA_OBJECT(arena, i), button = arena + kind * 0x1F8;
         ICOUNT(8);
         if (!(U8(o + OBJ_FLAGS) & 1)) continue;
-        ICOUNT(3);
+        object_cost(arena, o + OBJECT_BASE, 3);
         if (U32(o + OBJ_OWNER)) continue;
-        ICOUNT(7);
+        object_cost(arena, o + OBJECT_BASE, 7);
         if (object_kind(o) != kind) continue;
         ICOUNT(30);
         gptr sprite = button + 0x18C + 0x0C + (U16(button + 0x368) & 0x1Fu) * 16;
@@ -781,6 +798,32 @@ static void tint_by_place(gptr har, uint32_t first, uint32_t count) {
     palette_tint(g_screen, light, light, light, abs(level), first, count, 1);
 }
 
+/* Columns that a shake has uncovered while the frame was being drawn. A move's "bl" shakes the screen when the frame buffer
+   has only the background: the original copies that, and what isn't drawn anew in every frame, such as the names at the
+   top, keeps a hole there. So they are copied once the frame is complete. */
+static struct { int32_t from, to; } columns[8];         /* two robots, two tags, two ranges each */
+static uint32_t column_ranges;
+
+static void columns_show_later(int32_t from, int32_t to) {
+    if (from >= to || column_ranges == sizeof columns / sizeof *columns) return;
+    columns[column_ranges].from = from;
+    columns[column_ranges++].to = to;
+}
+
+/* Copy them to the screen, but nothing out of view, where it stays black. */
+static void columns_show(void) {
+    enum { LINES = 200 };
+    int32_t left = I16(g_clip), right = I16(g_clip + 4);
+    for (uint32_t i = 0; i < column_ranges; i++) {
+        int32_t from = columns[i].from > left ? columns[i].from : left, to = columns[i].to < right ? columns[i].to : right;
+        for (uint32_t row = 0; row < LINES && to > from; row++) {
+            uint32_t at = row * SCREEN_PITCH + (uint32_t)from;
+            gmemcpy(U32(g_back_buffer) + at, U32(g_frame_buffer) + at, (uint32_t)(to - from));
+        }
+    }
+    column_ranges = 0;
+}
+
 /* Draw a frame of the fight: background, both robots and all objects. The random numbers start
    from the frame number, so that both sides of a network game see the same. */
 void fight_frame_draw(void) {
@@ -789,6 +832,8 @@ void fight_frame_draw(void) {
     uint8_t mode = U8(g_arena);
     if (mode == 3) U8(g_replay_flags) &= 0xFB;
     random_seed(U32(g_net_frame) - 1);
+    drawing_fight = true;
+    if (particles_smooth()) particles_frame_begin();
     screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
     har_animate(U32(g_player1), 30);
     har_animate(U32(g_player2), 31);
@@ -804,6 +849,8 @@ void fight_frame_draw(void) {
         }
     }
     draw_list_draw(U32(g_anim_table), 0x1E5C0 /* status_draw */);
+    drawing_fight = false;
+    columns_show();
     random_seed(U32(g_net_frame) - 2);
     arena_update_hazards(U32(g_buttons));
     debug_border(0x3F, 0, 0);
@@ -902,7 +949,9 @@ void fight_photo_take(void) {
     ICOUNT(60);
     U8(U32(g_font) + 0x1C) |= 2;
     U8(g_replay_flags) |= 2;
+    particles_for_photo(true);
     fight_frame_draw();
+    particles_for_photo(false);
     palette_present(g_screen);
     anim_table_new_frame(U32(g_anim_table));
     U8(g_replay_flags) &= 0xFD;
@@ -992,13 +1041,18 @@ void arena_shake(gptr unused, int32_t x_arg, int32_t y_arg) {
         int32_t seen_from = 0, seen_to = -x;
         if (x > 0) seen_from = SCREEN_PITCH - x, seen_to = SCREEN_PITCH;
         ICOUNT(LINES * 73);
-        for (int32_t row = 0; row < LINES; row++) {
+        bool incomplete = FIXED && drawing_fight;        /* the frame has only its background yet */
+        if (incomplete) {
+            columns_show_later(first, last + 1);
+            columns_show_later(seen_from, seen_to);
+        }
+        for (int32_t row = 0; row < LINES && !incomplete; row++) {
             gptr back = U32(g_back_buffer) + (uint32_t)(row * SCREEN_PITCH), front = U32(g_frame_buffer) + (uint32_t)(row * SCREEN_PITCH);
             if (last - first + 1 > 0) gmemcpy(back + (uint32_t)first, front + (uint32_t)first, (uint32_t)(last - first + 1));
         }
         for (int32_t row = 0; row < LINES && black_to > black_from; row++)
             gmemset(U32(g_back_buffer) + (uint32_t)(row * SCREEN_PITCH + black_from), 0, (uint32_t)(black_to - black_from));
-        for (int32_t row = 0; row < LINES && seen_to > seen_from; row++)
+        for (int32_t row = 0; row < LINES && seen_to > seen_from && !incomplete; row++)
             gmemcpy(U32(g_back_buffer) + (uint32_t)(row * SCREEN_PITCH + seen_from),
                     U32(g_frame_buffer) + (uint32_t)(row * SCREEN_PITCH + seen_from), (uint32_t)(seen_to - seen_from));
         if (I16(g_clip) < 0) U16(g_clip) = 0;

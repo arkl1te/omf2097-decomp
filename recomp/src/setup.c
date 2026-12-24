@@ -86,14 +86,19 @@ static void help_for_menu(gptr choice, uint16_t base) {
 
 #define MENU_TEXT(i) (g_menu_strings + (uint32_t)(i) * MENU_TEXTS)
 
+/* The entries that show a setting: only those can be changed with the mouse's wheel. */
+static uint32_t setting_entries;
+
 /* Entry `i`: message `format`, with message `value` or the number `value` put in. */
 static void entry_message(int i, int32_t format, int32_t value) {
     ICOUNT(18);
+    setting_entries |= 1u << i;
     gptr text = lang_string((int16_t)value);
     call_guest_cdecl(w_sprintf, 3, MENU_TEXT(i), lang_string(format), text);
 }
 static void entry_number(int i, int32_t format, int32_t value) {
     ICOUNT(12);
+    setting_entries |= 1u << i;
     call_guest_cdecl(w_sprintf, 3, MENU_TEXT(i), lang_string(format), value);
 }
 
@@ -120,7 +125,10 @@ static void entry_music_volume(int i, int32_t format) {
 /* Run the menu made of g_menu_strings, with the choice in the variable `choice`. */
 static int32_t setup_menu(gptr choice, gptr title) {
     ICOUNT(22);
-    return (int16_t)menu_popup(MENU_X, MENU_Y, MENU_X + MENU_WIDTH, MENU_Y + MENU_HEIGHT, 11, 0, choice, title, DRAW_BACKGROUND);
+    menu_mouse_settings = setting_entries;
+    int16_t key = (int16_t)menu_popup(MENU_X, MENU_Y, MENU_X + MENU_WIDTH, MENU_Y + MENU_HEIGHT, 11, 0, choice, title, DRAW_BACKGROUND);
+    menu_mouse_settings = setting_entries = 0;
+    return key;
 }
 
 static bool changes(int32_t key) { return key == KEY_ENTER || key == KEY_LEFT || key == KEY_RIGHT; }
@@ -720,6 +728,7 @@ void gameplay_menu(void) {
             entry_cut(CONFIGURATION);
         }
         int32_t rounds = (int32_t)option_get(g_options2, 1, 2);
+        setting_entries |= 1u << ROUNDS;
         call_guest_cdecl(w_sprintf, 4, MENU_TEXT(ROUNDS), lang_string(0x126), rounds + 1, 2 * rounds + 1);
         if (!rounds) call_guest_cdecl(w_sprintf, 2, MENU_TEXT(ROUNDS), lang_string(0xEB));
         if (!U8(g_advanced_mode)) entry_cut(ADVANCED);

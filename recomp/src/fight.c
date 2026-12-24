@@ -7,6 +7,8 @@
  * wait_frame, show_frame). What the loop itself remembers is in struct fight; everything else is in the
  * game's memory. */
 #include "har.h"
+#include "particles.h"
+#include "presence.h"
 #include "float.h"
 
 enum { ARENA_FIRE_PIT = 3, ARENA_DESERT = 4 };
@@ -197,7 +199,8 @@ struct fight {
     /* the whole fight */
     int16_t round;                      /* from 1 */
     bool ends;                          /* leave the loop after this frame */
-    bool speed_changed;                 /* F9 or F10 have been used */
+    uint8_t speed_wait;                 /* frames until F9 and F10 count again, */
+    bool speed_held;                    /* and whether one of them was held in the last one */
     bool shows_fps;
     double started;                     /* for the frames per second */
     /* a round */
@@ -419,6 +422,7 @@ static void forbid_calling(gptr har) {
 /* Set up the fight: the opponent if it is a hidden one, both robots, the arena, and everything about them
    that changes in a fight. */
 static void prepare_fight(struct fight *f) {
+    loading_begin();
     ICOUNT(290 + FRAME_SIZE / 4 + FRAME_SIZE / 8);
     gptr pilot1 = U32(g_pilot1), pilot2 = U32(g_pilot2);
     U16(U32(g_player1) + HAR_JUMP_FLAGS) |= 4;
@@ -469,6 +473,7 @@ static void prepare_fight(struct fight *f) {
     f->started = dbl_from_uint((uint32_t)get_ticks());
     tint_robots();
 
+    particles_prepare();
     U32(g_screen + SCREEN_FRAMES) = 0;
     for (uint32_t i = 0; i < 2; i++) {
         gptr pilot = i ? pilot2 : pilot1;
@@ -485,6 +490,7 @@ static void prepare_fight(struct fight *f) {
     U8(g_net_sync + 5) = U8(g_net_sync + 6) = 0;
     U8(g_net_sync + 41) = U8(g_net_sync + 42) = 0;
     U8(g_net_sync + 4) = U8(g_net_sync + 40) = (uint8_t)(rounds_to_win() + 1);
+    loading_end();
 }
 
 /* ---- the start of a round ------------------------------------------------------------------------ */
@@ -554,6 +560,7 @@ static bool start_round(struct fight *f) {
         place_robot(i);
     }
     arena_objects_disable_all(arena);
+    particles_clear();
     round_lamps_show();
     memset(mem + g_bars_changed, 1, 6);
     voices_stop_all();
@@ -655,7 +662,7 @@ static void escape_menu(struct fight *f) {
 
 /* The keys that aren't for the robots. */
 static void handle_keys(struct fight *f) {
-    enum { KEY_F9 = 0xDB, KEY_F10 = 0xDC, KEY_PAUSE = 0x3F9, SCAN_ALT = 56, SCAN_F = 33, SCAN_T = 20, SPEED_MAX = 19, HELP_FIGHT = 9 };
+    enum { KEY_F9 = 0xDB, KEY_F10 = 0xDC, KEY_PAUSE = 0x3F9, SCAN_ALT = 56, SCAN_F = 33, SCAN_T = 20, SCAN_F9 = 67, SCAN_F10 = 68, HELP_FIGHT = 9 };
     ICOUNT(35);
     menu_cheats(U32(g_controls));
     int32_t key = I16(U32(g_controls) + 4);
@@ -666,13 +673,20 @@ static void handle_keys(struct fight *f) {
         U32(g_screen + SCREEN_FRAMES) = 0;
         f->started = dbl_from_uint((uint32_t)get_ticks());
     }
-    if ((key == KEY_F9 || key == KEY_F10) && !f->speed_changed) {
+    bool speed_key = key == KEY_F9 || key == KEY_F10, held = U8(g_key_down + SCAN_F9) || U8(g_key_down + SCAN_F10);
+    if (FIXED && held && !f->speed_held) f->speed_wait = 0;
+    f->speed_held = held;
+    if (speed_key && !f->speed_wait) {
         ICOUNT(10);
-        if (key == KEY_F10 && ++U32(g_settings_speed) > SPEED_MAX) U32(g_settings_speed) = SPEED_MAX;
+        uint32_t most = FIXED ? 10 : 19;                /* above 10 nothing gets faster */
+        if (key == KEY_F10 && ++U32(g_settings_speed) > most) U32(g_settings_speed) = most;
         if (key == KEY_F9 && U32(g_settings_speed)) U32(g_settings_speed)--;
         U16(g_game_speed) = U16(g_settings_speed);
-        f->speed_changed = true;                        /* never cleared, so F9 works once per fight; F10 quits the game first */
     }
+    /* Once per press: not for the repeats of a held key, of which one can still come after it was released. The original
+       never counts down, so there the first time is the only one. */
+    if (speed_key || (FIXED && f->speed_wait && held)) f->speed_wait = 2;
+    else if (FIXED && f->speed_wait) f->speed_wait--;
     if ((key == KEY_PAUSE || key == KEY_F1) && fighting) {
         ICOUNT(12);
         U8(g_replay_flags) |= REPLAY_PAUSED;
@@ -911,7 +925,9 @@ static void advance_end(struct fight *f) {
     ICOUNT(50);
     if (round_decided()) {
         if (!f->photo_taken && !f->photo_wait && by_computer(U32(g_player2))) {
+            loading_begin();                            /* or the robot would stop in the air for a moment */
             fight_photo_take();
+            loading_end();
             f->photo_taken = true;
         }
         f->photo_wait--;
@@ -946,6 +962,7 @@ static void border_frame_start(void) {
 }
 
 static void run_frame(struct fight *f) {
+    flash_wait();
     ICOUNT(35);
     gptr controls = U32(g_controls);
     arena_shake(U32(g_buttons), 0, 0);
@@ -1000,6 +1017,7 @@ static bool another_round(void) {
 /* Free what the fight has needed. Two new robots take the place of the old ones, as other screens use them. */
 static void clean_up(void) {
     ICOUNT(110);
+    particles_fight_ends();
     copy_palette(g_robot_palette, g_screen + SCREEN_PALETTE_WORK);
     U8(g_pause_allowed) = 0;
     for (uint32_t i = 0; i < 2; i++) {
@@ -1031,6 +1049,7 @@ static void clean_up(void) {
 
 /* Run a fight between the two pilots, in the arena chosen, until it is decided or a player leaves. */
 uint32_t fight_run(int32_t unused) {
+    presence_scene(SCENE_FIGHT);
     (void)unused;                                       /* arena_start got it, which doesn't use it either */
     struct fight f = {0};
     ICOUNT(50);

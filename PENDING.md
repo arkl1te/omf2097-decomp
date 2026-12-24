@@ -3,8 +3,8 @@
 Open tasks and decisions for the native build in [recomp/](recomp/), as of 2026-12-23. How the build
 works, how to test it and which bugs are fixed is in [recomp/README.md](recomp/README.md).
 
-This repository keeps the game as it was. Changes to how it plays, online play with rollback among them, are for a
-separate one.
+This repository keeps the game as it was, but fixes its mistakes, lets the player choose the robot's colours from swatches, buy more of them and several levels of training and upgrades at once, and can be used with the mouse. Other changes to how it plays, online play with rollback among
+them, are for a separate one.
 
 Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.txt`.
 
@@ -43,40 +43,9 @@ pieces as dead, so they are neither translated nor counted.
       original reads them again. Two mistakes of this kind turned up in `make_object` and
       `arena_hit_objects` (both fixed), and only tests aimed at those exact cases caught them.
 
-Mistakes of the original that stay as they are here; changing them is for a separate repo later:
+Mistakes of the original in network play, which stay as they are for now. The others that were listed here are fixed (see "Bugs
+fixed" in [recomp/README.md](recomp/README.md)).
 
-- [ ] **Speed keys.** F9 makes the game slower, but only the first time in each fight: `fight_run` sets a
-      counter so that a held key doesn't repeat, and never counts it down. F10 should make it faster, but it
-      quits the game at once, everywhere (`menu_input_poll`). No help text mentions either key.
-- [ ] **Steering in the air.** The scripts of some moves (one of Katana's, for example) let the player steer
-      the robot sideways and up and down, but up and down does nothing: for robots `har_animate` reads the
-      byte after the right one. It works for missiles.
-- [ ] **Bouncing off a wall.** A robot that Flail throws against a wall is no longer mirrored while it bounces
-      off, as the letter for its sprite takes the place of the "r" that mirrors it (`bounce_off_wall`).
-- [ ] **Winning without a move.** After a tournament fight that the player won without making a single move,
-      the game can stop with a division by zero: to pick a hidden opponent, `comes_now` (`recomp/src/labfight.c`)
-      divides the player's hits by the number of moves. The arena alone would have to beat the
-      opponent, so it hardly ever happens, and only three opponents ask for accuracy: Killian (WAR, 50%), Eva
-      Earlong (World, 35%) and Bethany (World, 10%).
-  - The fix is to multiply instead, `if (!moves || hits * 100 < needed * moves)` for "doesn't appear". It gives
-    the same answers otherwise. Without `!moves`, a player who never moved would count as accurate enough.
-  - The next condition, average damage, divides by the number of hits, which can be 0 as well. That
-    can't crash here, as it's a floating point division: 0 damage / 0 hits counts as too little.
-- [ ] **Conditions for hidden opponents that no shipped tournament uses.** Only tournaments made by players could
-      run into these two, both in `comes_now` too: the condition for the arena is compared with the field for the
-      robot, and the one for wins divides by the player's losses, which ends the game if there are none.
-- [ ] **More than ten tournament files.** The list of `.TRN` files has room for ten names. An eleventh overwrites the
-      variables behind it (`choose_tournament` and `tournaments_sort` in `recomp/src/lab.c`).
-- [ ] **New pilot without a name.** The question "SELECT PHOTO FOR PILOT" leaves out the name that was typed, as it
-      isn't in the pilot's record yet (`choose_face` in `recomp/src/lab.c`).
-- [ ] **Arguments that start a game at once.** `ONE_PLAYER`, `TWO_PLAYER` and `TOURN` on the command line change the
-      first player's controls where they should change the second one's (`main_menu_run` in `recomp/src/main.c`).
-      After `ONE_PLAYER` the computer has them, so no key does anything on the pilots' screen. With `TOURN` the
-      mech lab's menus still work.
-- [ ] **News about the wrong arena.** The reports after a fight always say "Stadium", wherever it was (`news_text` in
-      `recomp/src/newsroom.c`).
-- [ ] **Arena keys at the mechanic's.** On the screen with the bill the arrow keys still change the arena, though it
-      isn't shown and the next fight picks its own (`shop_run` in `recomp/src/shop.c`).
 - [ ] **Network play can stop at the start on a bad connection.** The library keeps the last 16 packets, and at the start
       it notes for slot 0 that an empty one has come, but never uses that (`start_exchange` in `recomp/src/netlib.c`).
       16 frames later slot 0 is next: if the other player's packet is late or lost just then, the empty one is taken
@@ -85,12 +54,6 @@ Mistakes of the original that stay as they are here; changing them is for a sepa
       losses in none.
 - [ ] **Too many messages in one frame.** More than 100 bytes of them end a network game with an error
       (`net_process_messages` in `recomp/src/com.c`). The photo colours alone are 144 bytes, but nothing sends them.
-- [ ] **Electric walls of the Power Plant.** The arena's file gives both walls 20 damage, for robots that are
-      knocked against them, but it is never dealt: `har_hurt` (`recomp/src/hits.c`) checks the script of the
-      temporary move it has just made, which is always empty, not the one it was given. In test fights, robots
-      hit these walls 29 times and never took damage from them. The fix is one line, `if (script)` instead of
-      `if (U32(m + MOVE_VICTIM))`. It would make fights there harder than in the original, and the code after
-      that line has never run in a real fight.
 
 ## 3. To check by playing
 
@@ -98,6 +61,22 @@ The automated tests can't judge these. Start the windowed build and:
 
 - [x] Music and sound effects, a two-player match, and the news and mechanic screens (played on 2026-12-23, no problems).
 - [ ] Finish the one-player game and read its ending. It used to get stuck on the text.
+- [ ] Fight with `BIG` 9 (hold B, I, G and 9): the fight should keep its speed, and the scrap fly smoothly.
+- [ ] Beat and destroy opponents, Kreissack among them: the slow motion and the flash should last as long as in the original, but be smooth.
+- [ ] Win the North American tournament, or press E in the mech lab with a pilot who has: the gates and the shadow behind them should
+      close smoothly, in 20 seconds.
+- [ ] Win the Katushai tournament, or press E in the mech lab with a pilot who has: lightning and thunder should come every 5 to 6 seconds
+      on average, at random.
+- [ ] Press F9 and F10 in a fight, and throw a robot against a wall of the Power Plant with hazards on (20 damage, more in the air).
+- [ ] Buy colours with the PAINT button of the BUY menu (see "Buying colours" in the README), and try them in a few tournaments:
+      do the prices feel right? They are in `paint_price` in `recomp/src/paint.c`.
+- [ ] Choose colours from the swatches (see "Choosing colours" in the README): does a held arrow key move at the right speed? `FIRST_WAIT`
+      and `NEXT_WAIT` in `lab_swatches` (`recomp/src/lab.c`) set that.
+- [ ] Use the mouse in the menus, for choosing pilots and robots, and in the mech lab (see "Mouse" in the README). Drag the robot there and let go:
+      does it turn fast enough, and return to its usual speed at the right pace? `FRAMES_PER_PIXEL` and `SETTLES` in `robot_turn`
+      (`recomp/src/labdraw.c`) set that.
+- [ ] Discord (see "Discord" in the README): create the application, enter its ID and upload the pictures, then look at the profile while playing.
+      So far only a stand-in for Discord has received the texts.
 - [ ] Play a network match between two computers. So far only two copies on one computer have played each other.
 
 ## 4. Online play with rollback (proposal, for a separate repository)
@@ -147,11 +126,9 @@ code waits for the other player in every frame instead.
 ### Main risk
 
 Hidden differences that make the two games drift apart, such as real time or leftover memory affecting
-a fight. One case is known: when a hazard of the arena hits a robot (`hazard_hit`), the number of the move
-that does it is never set, so whatever was in memory decides which of the opponent's moves the computer
-likes less from then on. Two copies on one PC stay in step in network matches (`netplay.py`), but there both
-run every frame only once; the rollback test finds most of what is left. Different processors are a
-separate risk, which the checksums and a match between two PCs would show.
+a fight. The one known case, hazards of the arena (`hazard_hit`), is fixed. Two copies on one PC stay in step in
+network matches (`netplay.py`), but there both run every frame only once; the rollback test finds most of what is left.
+Different processors are a separate risk, which the checksums and a match between two PCs would show.
 
 ## Known limits
 

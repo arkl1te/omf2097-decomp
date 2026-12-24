@@ -6,6 +6,7 @@
  * 0x10..0x80). Bits 0 and 1 are the two buttons.
  */
 #include "guest.h"
+#include "mouse.h"
 
 /* Set-1 scancodes. */
 enum {
@@ -50,8 +51,9 @@ uint16_t bios_keybrd(uint8_t cmd) {
     return AX;
 }
 
-/* Forget the keys typed so far. */
+/* Forget the keys typed so far, and clicks. */
 void bios_keys_drop(void) {
+    mouse_drop();
     while (bios_keybrd(1)) ICOUNT(18), bios_keybrd(0);
 }
 
@@ -220,7 +222,7 @@ void menu_input_poll(gptr rec) {
 
     if (KEY(SC_O) && KEY(SC_M) && KEY(SC_F)) U32(rec + MI_NEXT) = CHEAT_OMF;
     if (KEY(SC_2) && KEY(SC_0) && KEY(SC_9) && KEY(SC_7)) U32(rec + MI_NEXT) = CHEAT_2097;
-    if (KEY(SC_F10)) fatal_error(0x80e4e /* "" */, 0x75, 0x80e44 /* "mouse.cpp" */);
+    if (KEY(SC_F10) && !FIXED) fatal_error(0x80e4e /* "" */, 0x75, 0x80e44 /* "mouse.cpp" */);
     if (KEY(SC_ALT) && KEY(SC_S) && KEY(SC_F)) U32(rec + MI_NEXT) = CHEAT_ALT_S_F;
     if (KEY(SC_R) && KEY(SC_E) && KEY(SC_I) && KEY(SC_N) && NET_MODE != 1 && !U8(g_recording))
         U32(rec + MI_NEXT) = CHEAT_REIN;
@@ -311,7 +313,7 @@ static void player_menu_input(gptr rec, gptr player, int owner_on_direction) {
 }
 
 /* Read menu input from the players' controls (`players`: 0 none, 1 player 1, 100 both) and the
-   keyboard. Returns the controls' current key word. */
+   keyboard, or a click on a screen that doesn't look at the mouse itself. Returns the controls' current key word. */
 uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
     ICOUNT(76);
     uint8_t players = (uint8_t)players_arg;
@@ -330,6 +332,8 @@ uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
     apply_cheat(rec, 0x153);
     if (players) har_read_inputs(U32(g_player1));
     if (players == 100) har_read_inputs(U32(g_player2));
+    uint32_t click = mouse_key();
+    if (click && !U32(rec + MI_NEXT)) U32(rec + MI_NEXT) = click;
     return U16(U32(g_controls) + 4);
 }
 
@@ -357,6 +361,25 @@ void wait_key_release(gptr ctl) {
     }
     bios_keys_drop();
     U8(ctl + CTL_BUTTONS) &= 0xFC;
+}
+
+/* Before a new screen: wait until the key or button that led there is let go, or it would choose something at once. The
+   original has no need for this, as loading takes it long enough. So it doesn't wait for longer than that, and
+   unlike wait_key_release it isn't ended by a held key that repeats. */
+void wait_let_go(void) {
+    enum { LOADING = 60 /* ticks */ };
+    if (!loading_is_fast() || NET_MODE == 1) return;
+    uint32_t start = ticks();
+    for (;;) {
+        gptr ctl = U32(g_controls);
+        bool held = false;
+        for (int16_t sc = 0; sc < 255; sc++) held |= KEY(sc) != 0;
+        joystick_read(ctl);
+        held |= U8(ctl + CTL_JOY_A_ENABLED) && U8(ctl + CTL_JOY_A + JOY_STATE) & 3;
+        held |= U8(ctl + CTL_JOY_B_ENABLED) && U8(ctl + CTL_JOY_B + JOY_STATE) & 3;
+        if (!held || ticks() - start >= LOADING) return;
+        delay_ticks(10);
+    }
 }
 
 /* Copy the joystick calibration and game speed from the settings (speed capped at 10). */

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 
 #include "har.h"
+#include "particles.h"
 #include "float.h"
 #include "tags.h"
 
@@ -286,8 +287,7 @@ static void steer(gptr har) {
     if (har_faces_left(har)) x = flt_mul(x, -1.0f);
     I32(har + HAR_SPEED_X) += steering(I8(TAG_STEER_X), x, I32(har + HAR_FLY_X));
     U16(TAG_MOVE_X) = 0;
-    /* The original takes the byte after the one that "cy" sets, so "cy" does nothing for robots. */
-    I32(har + HAR_SPEED_Y) += steering(I8(TAG_STEER_Y + 1), y, I32(har + HAR_FLY_Y));
+    I32(har + HAR_SPEED_Y) += steering(I8(TAG_STEER_Y + !FIXED), y, I32(har + HAR_FLY_Y));
     U16(TAG_MOVE_Y) = 0;
 }
 
@@ -324,13 +324,11 @@ static void bounce_off_wall(gptr har, gptr opponent) {
     U8(har + HAR_FLAGS) &= (uint8_t)~HAR_ON_GROUND;
     I32(har + HAR_SPEED_X) = fixed_mul(PIXELS(x < WALL_LEFT ? -10 : 10), I32(har + HAR_FLY_X));
 
-    /* Its script now holds the sprite shown for 1000 ticks. As in the original the letter goes one place too
-       early: it takes the place of the "r", so the robot is no longer mirrored. (Without an "r" it would go
-       before the buffer, into g_music_loaded, but no script of the game gets here without one.) */
+    /* Its script now holds the sprite shown for 1000 ticks, still mirrored if it was. */
     gptr script = g_message_buffer;
     memset(mem + script, 0, SCRIPT_SIZE);
     if (U8(TAG_DRAW) & 1) gstrcpy(script, 0x800FB /* "r" */);
-    U8(script + (uint32_t)strlen(gstr(script)) - 1) = (uint8_t)('A' + (U16(har_move(har) + MOVE_FLAGS) & 0x1F));
+    U8(script + (uint32_t)strlen(gstr(script)) - !FIXED) = (uint8_t)('A' + (U16(har_move(har) + MOVE_FLAGS) & 0x1F));
     gstrcpy(script + (uint32_t)strlen(gstr(script)), 0x800FD /* "1000" */);
     anim_set_script(har_move(har), script);
 }
@@ -460,6 +458,7 @@ static void draw_move(gptr har, struct look *look, gptr m, int32_t x, int32_t y)
     ICOUNT(45);
     look->place = (int16_t)draw_list_add(U32(g_anim_table), look->place, pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y, sprite_shown(m),
                                          U16(TAG_DRAW) ^ har_faces_left(har), U8(TAG_POS_X), U8(TAG_POS_Y), look->opacity, 0xFF, 0xFF, 15, look->extra);
+    draw_list_thing(look->place, GLIDE_ROBOT + (uint32_t)har_side(har), false);
 }
 
 #define JUMP_LIFT 60                                    /* jumping robots are drawn this much higher */

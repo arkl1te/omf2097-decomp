@@ -1,6 +1,8 @@
 /* tend.cpp - what is shown when a player has won a tournament, rewritten from the recompiled code: the tournament's own
  * screen (.BK) with the player's robot, and its texts, one after another. */
+#include "gates.h"
 #include "har.h"
+#include "presence.h"
 
 /* In the tournament's file (.TRN). */
 enum {
@@ -67,6 +69,7 @@ static void palette_spread(void) {
 /* Show the end of the tournament that the first pilot has won. Space or Enter goes on to the next text, once the opening
    animation is over; the text fades out and in. */
 void tournament_ending_show(void) {
+    presence_scene(SCENE_TOURNAMENT_ENDING);
     enum { FIRST_ROBOT = 10 /* button of the screen */, OPENING = 150 /* ticks */, SHOWN = 64, FADE = 4 };
     enum { TEXT_COLOR = 0xF8, TEXT_WIDTH = 0x2D };
     gptr saved = stack_alloc(SETTINGS_SIZE), texts = stack_alloc(4 * TEXTS), screen = stack_alloc(16), id = stack_alloc(4);
@@ -97,6 +100,8 @@ void tournament_ending_show(void) {
         U8(BUTTON(U32(g_buttons), 0) + BTN_FLAGS) |= 1;
         U8(BUTTON(U32(g_buttons), robot) + BTN_FLAGS) |= 1;
         draw_list_clear();
+        gates_begin();
+        lasting_chances_begin();
         U16(g_timer_ticks) = 0;
         U8(g_screen_busy) |= 1;
         ticks_since_last_frame(g_screen, 0);
@@ -109,10 +114,12 @@ void tournament_ending_show(void) {
             int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFF);
             if (!world) U16(g_clip + 6) = 150;
             ending_frame_draw();
+            gates_drawn();
             U16(g_clip + 6) = 200;
             gptr text = U32(texts + 4 * part);
             int32_t height = (int16_t)text_wrapped_height(U32(g_font), 0xA0, 0xAF, text, 0xCF, 0xFF, TEXT_WIDTH, 8, 7, 0);
             text_draw_wrapped(U32(g_font), 0xA0, (int16_t)(0xAF - height / 2 - (world ? 150 : 0)), text, TEXT_COLOR, 0xFF, TEXT_WIDTH, 8, 7, 0);
+            gates_frame_end();
             frame_present();
             if (present) screen_present_all();
             anim_table_new_frame(U32(g_anim_table));
@@ -137,6 +144,8 @@ void tournament_ending_show(void) {
             }
             if (frame > OPENING && !world) palette_tint(g_screen, 0, 0, 0, SHOWN - level, TEXT_COLOR, 1, 0);
         }
+        lasting_chances_end();
+        gates_leave();
         ICOUNT(80);
         gmemcpy(g_settings_speed, saved, SETTINGS_SIZE);
         for (uint32_t i = 0; i < TEXTS; i++)

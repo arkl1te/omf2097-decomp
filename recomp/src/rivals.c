@@ -318,6 +318,7 @@ static void adjust_skill(gptr skill, uint32_t difficulty) {
    each of them gets. */
 void tournament_enter(gptr pilot) {
     enum { STARTING_MONEY = 500, WARM_UP = 60, MOST_MONEY = 10000 };
+    loading_begin();
     ICOUNT(260);
     gptr record = stack_alloc(0x1AC);
     robot_reset(record);
@@ -381,4 +382,5 @@ void tournament_enter(gptr pilot) {
     FLT(pilot + PILOT_BONUS) = flt_from_dbl(dbl_add(ranked, dbl_from_int(rounds / 15)));
     robot_clear(record);
     stack_free(0x1AC);
+    loading_end();
 }

@@ -12,6 +12,7 @@
 #include <stdlib.h>
 
 #include "guest.h"
+#include "runtime.h"
 
 /* Layout of the MASI parameter block (at the address in g_masi_block). */
 enum {
@@ -903,9 +904,19 @@ void sounds_unload(void) {
     }
 }
 
-/* Wait until the effect voices have finished (at most a second), then stop them. */
+/* The effects of a screen that is left: the original waits until they have finished (at most a second), then stops them.
+   Here they go on for as long while the next screen is loaded. */
 void voices_finish(void) {
     ICOUNT(25);
+    if (loading_is_fast()) {
+        if (sound_enabled()) masi_ring_out();
+        for (uint32_t v = 0; v < 3; v++) {
+            VOICE_CHANNEL(v) = -1;
+            U32(g_voice_priority + 4 * v) = 0;
+            U8(g_voice_fade_done + v) = 1;           /* no echoes in the next screen */
+        }
+        return;
+    }
     int32_t limit = (int16_t)get_ticks() + 100;
     bool done;
     do {

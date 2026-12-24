@@ -19,6 +19,8 @@
 #define VOICES 16
 #define FADE_IN 32           /* frames of ramp at a voice's start ... */
 #define FADE_OUT 256         /* ... and when it is stopped early (~6 ms), so cuts don't click */
+#define RING_OUT RATE        /* frames an effect may go on after its screen is gone */
+#define MUSIC_FADE (RATE * 3 / 10)      /* frames in which music gets silent, at the fastest */
 #define LIMIT 32000.0f       /* output limiter ceiling */
 #define HANDLE_MAGIC 0x4D534300u     /* "\0CSM" + id in the music handle the game keeps */
 
@@ -44,12 +46,19 @@ static struct voice {
     int active;
     int age;               /* frames played, for the fade-in */
     int fade;              /* frames left of a fade-out; 0 = none */
+    int rings;             /* nobody controls it any more, see masi_ring_out: its volume includes sfx_volume, */
+    int left;              /* and it is stopped after so many frames */
 } voices[VOICES],
   tails[VOICES];           /* stopped voices still fading out */
 
 static openmpt_module *songs[MAX_SONGS];
 static openmpt_module *playing;
 static int music_volume = 255, sfx_volume = 255;     /* 0..255, set by the game */
+/* The game turns music down along with the progress of loading, which now takes a few ms only. So it follows its
+   volume at a limited pace, and if it is stopped before it is silent, the rest of the fade is kept here. */
+static float music_level = 255;
+static int16_t music_rest[MUSIC_FADE * 2];
+static int rest_at, rest_end;                        /* frames */
 static SDL_AudioStream *stream;
 static SDL_Mutex *lock;
 static int log_masi;
@@ -77,13 +86,14 @@ static uint8_t *read_file(const char *dos_name, size_t *len) {
 
 /* ---- mixer ------------------------------------------------------------------- */
 static void mix_voice(struct voice *vc, int32_t *acc, int n) {
-    int g = vc->vol * sfx_volume / 255;                  /* 0..127 */
+    int g = vc->rings ? vc->vol : vc->vol * sfx_volume / 255;                  /* 0..127 */
     int gl = g * (124 - vc->pan) / 124, gr = g * (124 + vc->pan) / 124;   /* 0..254 */
     for (int i = 0; i < n; i++) {
         uint32_t idx = (uint32_t)(vc->pos >> 32);
         if (idx >= vc->s->len) { vc->active = 0; break; }
         int x = (int)vc->s->pcm[idx] - 128;
         if (vc->age < FADE_IN) x = x * vc->age++ / FADE_IN;
+        if (vc->left && !--vc->left) vc->fade = FADE_OUT;
         if (vc->fade) {
             x = x * vc->fade / FADE_OUT;
             if (!--vc->fade) { vc->active = 0; break; }
@@ -104,7 +114,44 @@ static void stop_voice(int ch) {
     }
     tails[t] = voices[ch];
     tails[t].fade = FADE_OUT;
+    tails[t].left = 0;
     voices[ch].active = 0;
+}
+
+void masi_ring_out(void) {
+    if (lock) SDL_LockMutex(lock);
+    for (int i = 0; i < VOICES; i++) {
+        struct voice *vc = &voices[i];
+        if (!vc->active || vc->rings) continue;
+        vc->vol = vc->vol * sfx_volume / 255;
+        vc->rings = 1;
+        vc->left = RING_OUT;
+    }
+    if (lock) SDL_UnlockMutex(lock);
+}
+
+/* The next frames of the song at its volume; at most 4096 at a time. Returns how many there were. */
+static int read_music(int16_t *to, int n) {
+    int got = (int)openmpt_module_read_interleaved_stereo(playing, RATE, (size_t)n, to);
+    for (int i = 0; i < got; i++) {
+        if (music_level > (float)music_volume) music_level -= 255.0f / MUSIC_FADE;
+        if (music_level < (float)music_volume) music_level = (float)music_volume;
+        to[2 * i] = (int16_t)((float)to[2 * i] * music_level / 255);
+        to[2 * i + 1] = (int16_t)((float)to[2 * i + 1] * music_level / 255);
+    }
+    return got;
+}
+
+static void stop_music(void) {
+    if (playing && stream && music_level > (float)music_volume) {
+        rest_at = rest_end = 0;
+        while (rest_end < MUSIC_FADE && music_level > (float)music_volume) {
+            int got = read_music(music_rest + 2 * rest_end, SDL_min(MUSIC_FADE - rest_end, 1024));
+            if (!got) break;
+            rest_end += got;
+        }
+    }
+    playing = NULL;
 }
 
 static void SDLCALL mix(void *ud, SDL_AudioStream *st, int additional, int total) {
@@ -117,8 +164,12 @@ static void SDLCALL mix(void *ud, SDL_AudioStream *st, int additional, int total
         memset(acc, 0, sizeof acc[0] * 2 * n);
         SDL_LockMutex(lock);
         if (playing) {
-            size_t got = openmpt_module_read_interleaved_stereo(playing, RATE, (size_t)n, music);
-            for (size_t i = 0; i < 2 * got; i++) acc[i] = music[i] * music_volume / 255;
+            int got = read_music(music, n);
+            for (int i = 0; i < 2 * got; i++) acc[i] = music[i];
+        }
+        for (int i = 0; i < n && rest_at < rest_end; i++, rest_at++) {
+            acc[2 * i] += music_rest[2 * rest_at];
+            acc[2 * i + 1] += music_rest[2 * rest_at + 1];
         }
         for (int v = 0; v < VOICES; v++) {
             if (voices[v].active) mix_voice(&voices[v], acc, n);
@@ -325,6 +376,7 @@ static void play_sample(void) {
         vc->pos = 0;
         vc->age = 0;
         vc->fade = 0;
+        vc->rings = vc->left = 0;
         vc->step = rate_step(RD16(desc + D_RATE));
         vc->vol = RD8(desc + D_VOL);
         vc->pan = (int8_t)RD8(desc + D_PAN);
@@ -349,7 +401,7 @@ void masi_hle_call(uint8_t fn) {
     case 0x07: {                                         /* free music */
         int id = handle_song(B + 2);
         if (id >= 0) {
-            if (playing == songs[id]) playing = NULL;
+            if (playing == songs[id]) stop_music();
             openmpt_module_destroy(songs[id]);
             songs[id] = NULL;
         }
@@ -363,12 +415,13 @@ void masi_hle_call(uint8_t fn) {
         if (id >= 0) {
             openmpt_module_set_position_seconds(songs[id], 0);
             playing = songs[id];
+            music_level = (float)music_volume;
         }
         WR8(B + 2, id >= 0 ? 0 : 1);
         if (log_masi) logmsg("masi: play song %d", id);
         break;
     }
-    case 0x10: playing = NULL; break;                    /* stop music */
+    case 0x10: stop_music(); break;                    /* stop music */
     case 0x13: play_sample(); break;
     case 0x14: if (a1 < VOICES) stop_voice(a1); break;
     case 0x15: if (a1 < VOICES) voices[a1].vol = a2 > 127 ? 127 : a2; break;

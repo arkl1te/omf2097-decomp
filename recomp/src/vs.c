@@ -2,6 +2,8 @@
  * to choose, rewritten from the recompiled code. The mechanic's screen after a tournament fight (shop.c) uses the same
  * picture, and what is shared by both is here. */
 #include "har.h"
+#include "mouse.h"
+#include "presence.h"
 #include "vs.h"
 
 /* Pick a random x within 80 pixels of `x` where the pixel 13 rows above y is dark (colour
@@ -40,11 +42,16 @@ static void speech_draw(gptr text, int32_t x, int32_t y) {
     text_draw_wrapped(U32(g_font), x, (int16_t)y, text, SAYS_COLOR, 0xFF, SAYS_WIDTH, SAYS_LINES, 6, 0);
 }
 
+/* Two players, or one in the simulator, choose the arena. */
+static bool arena_is_shown(void) { return U8(U32(g_player2) + HAR_INPUT) != INPUT_COMPUTER || U8(g_simulation); }
+
+enum { ARENA_X0 = 0x37, ARENA_Y0 = 0x96, ARENA_X1 = 0x109, ARENA_Y1 = 0xC7 };        /* the box */
+
 /* The arena's picture, name and description. */
 static void arena_draw(void) {
     enum { NAMES = 0x39, DESCRIPTIONS = 0x43, NOT_AVAILABLE = 0x1DF, POWER_PLANT = 2 };
     ICOUNT(85);
-    draw_grid_box(0x37, 0x96, 0x109, 0xC7);
+    draw_grid_box(ARENA_X0, ARENA_Y0, ARENA_X1, ARENA_Y1);
     U16(g_draw_flags) = 0;
     sprite_draw(BUTTON(U32(g_buttons), VS_ARENAS) + BTN_SPRITES + U8(g_arena) * 0x10u, 0x3B, 0x9B);
     int32_t width = 3 * (int32_t)strlen(gstr(lang_string(NAMES + U8(g_arena))));
@@ -81,7 +88,7 @@ void vs_screen_draw(void) {
     U8(g_screen_busy) |= 1;
     scene_draw(U16(g_vs_time), (uint16_t)step);
     ICOUNT(15);
-    if (U8(U32(g_player2) + HAR_INPUT) != INPUT_COMPUTER || U8(g_simulation)) {
+    if (arena_is_shown()) {
         arena_draw();
     } else if (U8(g_match_kind) != MATCH) {
         gptr quotes = U32(g_pilot2) + PILOT_QUOTES, text = U32(quotes + 4 * U8(g_language));
@@ -105,6 +112,7 @@ void vs_screen_draw(void) {
 
 /* Load a screen file in place of the current screen. */
 void vs_load(int32_t line, gptr file, gptr name) {
+    wait_let_go();                                          /* before loading, which forgets the keys that are down */
     backdrop_replace((uint32_t)line, file);
     draw_list_clear();
     backdrop_load(name);
@@ -285,6 +293,19 @@ static int arena_step(gptr har, uint32_t *held) {
     return direction == LEFT || direction == UP ? -1 : direction == RIGHT || direction == DOWN ? 1 : 0;
 }
 
+/* The mouse: the wheel, or a click in the left or right half of the arena's box, chooses the one before or after. Any other click
+   is a key, which is returned. */
+static int32_t arena_mouse(const struct mouse *m, int32_t key, int *step) {
+    *step = 0;
+    if (arena_is_shown()) {
+        bool in_box = mouse_in(m, ARENA_X0, ARENA_Y0, ARENA_X1, ARENA_Y1);
+        if (m->left && in_box) *step = m->x < (ARENA_X0 + ARENA_X1) / 2 ? -1 : 1;
+        else if (m->wheel) *step = -m->wheel;
+        if (*step) return key;
+    }
+    return key ? key : m->left ? KEY_ENTER : m->right ? KEY_ESCAPE : 0;
+}
+
 /* The last opponent doesn't fight such a beginner: say so, and end the game with what the player has reached. */
 static void refuse(void) {
     ICOUNT(50);
@@ -321,6 +342,7 @@ static void entering_draw(void) {
 /* Show the two pilots and robots before a fight, until a button is pressed; two players choose the arena here. Leaving
    sets g_fight_left. The screen is faded out first, unless it is `dark` already. */
 void vs_show(uint32_t dark) {
+    presence_scene(SCENE_VERSUS);
     enum { POWER_PLANT = 2, HOLD = 50 };
     ICOUNT(42);
     lang_string(0xC9);
@@ -329,6 +351,7 @@ void vs_show(uint32_t dark) {
     har_set_controller(U32(g_player2));
     U8(g_fight_left) = 0;
     if (!(uint16_t)dark) palette_fade_out(g_screen);
+    loading_begin();
     vs_load(0x43, 0x810FC /* "vs.cpp" */, 0x81103 /* "vs.bk" */);
 
     frame_restore(U32(g_buttons));
@@ -348,6 +371,7 @@ void vs_show(uint32_t dark) {
     vs_add_gantry(0x0F, false);
     vs_add_gantry(0x0E, true);
     add_workers();
+    loading_end();
 
     struct vs_wait w;
     uint32_t held1 = 0, held2 = 0;
@@ -356,7 +380,11 @@ void vs_show(uint32_t dark) {
     U32(U32(g_player2) + HAR_DIR_HOLD) = HOLD;
     while (!w.done) {
         vs_next_frame(&w);
+        struct mouse mouse = mouse_take();
         int32_t key = (int16_t)vs_demo_key(&w, menu_read_players(U32(g_player1), U32(g_player2)));
+        int mouse_step;
+        key = arena_mouse(&mouse, key, &mouse_step);
+        if (mouse_step) vs_change_arena(&w, mouse_step);
         int step1 = arena_step(U32(g_player1), &held1), step2 = arena_step(U32(g_player2), &held2);
         if (step1 < 0 || step2 < 0) vs_change_arena(&w, -1);
         if (step1 > 0 || step2 > 0) vs_change_arena(&w, 1);

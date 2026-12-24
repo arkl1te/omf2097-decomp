@@ -4,6 +4,7 @@
  * tags and followed by a duration in ticks, separated by '-'. Robot moves (0x230 bytes) and
  * screen buttons (0x1F8 bytes) both begin with one and add fields of their own. */
 #include "guest.h"
+#include "particles.h"
 #include "tags.h"
 
 /* Array element descriptions (size, constructor, destructor) of the C++ runtime. */
@@ -664,6 +665,7 @@ static void script_show_letter(struct script *s, uint8_t letter, int16_t elapsed
         ICOUNT(24);
         palette_tint(g_screen, black ? 0 : U8(color), black ? 0 : U8(color + 1), black ? 0 : U8(color + 2), level,
                      s->tint_first, s->tint_count, s->tint_mode);
+        if (!s->tint_mode) flash_note(level, s->tint_count);
     }
     if (s->tint_target) palette_fade_shades(g_screen, U8(g_screen + 18));
     U8(g_replay_flags) &= 0xEF;
