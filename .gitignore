@@ -19,3 +19,4 @@ __pycache__/
 
 # Claude skills, kept only on this machine
 /.claude/skills/
+CLAUDE.md
