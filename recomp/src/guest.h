@@ -29,6 +29,11 @@ void selftest_enter(uint32_t addr);
 #define TEST_POINT(addr) ((void)0)
 #endif
 
+/* What the runtime does for the game's own functions (runtime/hooks.c). */
+void host_frame(void);
+void host_fatal_error(uint32_t text, uint32_t line, uint32_t file);
+void idle_until_next_tick(void);
+
 typedef int16_t __attribute__((may_alias, aligned(1))) i16a;
 typedef int32_t __attribute__((may_alias, aligned(1))) i32a;
 
@@ -44,6 +49,7 @@ static inline void gmemcpy(gptr dst, gptr src, uint32_t n) { memmove(mem + dst, 
 /* `dst` wraps around at 4 GB like every guest address; a sum with `mem` would not. */
 static inline void gmemset(gptr dst, uint32_t value, uint32_t n) { memset(mem + dst, (uint8_t)value, n); }
 static inline void gstrcpy(gptr dst, gptr src) { gmemcpy(dst, src, (uint32_t)strlen(gstr(src)) + 1); }
+static inline void gstrcat(gptr dst, gptr src) { gstrcpy(dst + (uint32_t)strlen(gstr(dst)), src); }
 
 /* Call a (still generated) guest function with Watcom register arguments; returns EAX.
    EDX, EBX, ECX, ESI, EDI and EBP are restored afterwards, as the guest ABI expects. */

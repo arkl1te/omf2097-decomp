@@ -9,12 +9,10 @@
 #include "har.h"
 #include "float.h"
 
-enum { TOURNAMENT = 1, MATCH = 2 };                     /* g_match_kind */
 enum { ARENA_FIRE_PIT = 3, ARENA_DESERT = 4 };
 enum { FIRE = 1, ICE = 2 };                             /* g_hidden_opponent */
 enum { REPLAY_LOADING = 0x01, REPLAY_PAUSED = 0x02, REPLAY_TINTS = 0x10 };     /* g_replay_flags */
 
-#define HAR_SIZE 0xA294
 #define g_palette_kept (g_screen + SCREEN_PALETTE_KEPT)
 
 /* ---- the bars at the top ------------------------------------------------------------------------- */
@@ -131,6 +129,59 @@ void stun_bars_draw(void) {
     bars_ends(Y, ROWS, shown1, shown2, 0xE2, 0xE0);
 }
 
+/* ---- names, points and pilots ----------------------------------------------------------------------- */
+
+/* Two texts with a shadow, at the left and at the right edge, `y` from the top. */
+static void corner_texts(gptr left, gptr right, int32_t y) {
+    enum { SHADOW = 0xF8, COLOR = 0xE7, LEFT = 4, RIGHT = 316 };
+    static const struct { int8_t dx, dy; uint8_t color; } passes[] = {{1, 0, SHADOW}, {0, 1, SHADOW}, {0, 0, COLOR}};
+    for (int i = 0; i < 3; i++) {
+        ICOUNT(38);
+        int32_t dx = passes[i].dx, line = y + passes[i].dy;
+        font_draw_text(U32(g_font), left, LEFT + dx, line, passes[i].color, 0xFF);
+        font_draw_text(U32(g_font), right, RIGHT + dx - 6 * (int32_t)strlen(gstr(right)), line, passes[i].color, 0xFF);
+    }
+}
+
+/* The same for the first or second player's points; the shadows are drawn in the other order. */
+static void points_draw(bool second) {
+    enum { SHADOW = 0xF8, COLOR = 0xE7, LEFT = 4, RIGHT = 316, Y = 33 };
+    const gptr text = g_points_text;
+    ICOUNT(60);
+    number_format(text, I32(g_points + 4 * second));
+    if (!second && U8(g_demo)) return;
+    int32_t x = second ? RIGHT - 6 * (int32_t)strlen(gstr(text)) : LEFT;
+    font_draw_text(U32(g_font), text, x, Y + 1, SHADOW, 0xFF);
+    font_draw_text(U32(g_font), text, x + 1, Y, SHADOW, 0xFF);
+    font_draw_text(U32(g_font), text, x, Y, COLOR, 0xFF);
+}
+
+/* Draw everything at the top of the screen, behind the robots: the bars, in tournaments the pilots' faces, and names and
+   points. Only the first player's points are shown against the computer, and in a demo none. */
+void status_draw(void) {
+    enum { ROBOTS = 0x20 };
+    ICOUNT(120);
+    gptr pilot1 = U32(g_pilot1), pilot2 = U32(g_pilot2);
+    gptr robot1 = lang_string(ROBOTS + I8(pilot1 + PILOT_MODEL)), robot2 = lang_string(ROBOTS + I8(pilot2 + PILOT_MODEL));
+    health_bars_draw();
+    stun_bars_draw();
+    for (uint32_t i = 0; i < 2; i++)
+        if (I16(g_points_shown + 2 * i) != I32(g_points + 4 * i)) U8(g_bars_changed + i) = 1;
+    if (U32(g_fight_portraits)) {
+        ICOUNT(11);
+        U16(g_draw_flags) = 0;
+        U8(g_draw_level) = 0xFF;
+        U8(g_draw_level + 1) = U8(g_draw_level + 2) = 100;
+        sprite_draw_plain(U32(g_fight_portraits), 0, 0);
+    }
+    U16(g_points_shown) = U16(g_points);
+    U16(g_points_shown + 2) = U16(g_points + 4);
+    corner_texts(pilot1 + PILOT_NAME, pilot2 + PILOT_NAME, 19);
+    corner_texts(robot1, robot2, 26);
+    points_draw(false);
+    if (U8(U32(g_player2) + HAR_INPUT) != INPUT_COMPUTER) points_draw(true);
+}
+
 /* ---- a fight ------------------------------------------------------------------------------------- */
 
 /* Points at the end of a round. Each kind is shown for a while and then added to the score: a counter for
@@ -205,7 +256,7 @@ static void play_recording(void) {
         return;
     }
     call_guest_cdecl(w_sprintf, 3, path, lang_string(0xA8), U32(g_play_name));
-    call_guest(fatal_error, path, 0x307, 0x80888 /* "fight.cpp" */, 0);
+    fatal_error(path, 0x307, 0x80888 /* "fight.cpp" */);
 }
 
 static void start_recordings(void) {
@@ -440,7 +491,7 @@ static void prepare_fight(struct fight *f) {
 
 /* Load the voice that announces this round. The arena's sounds 3 to 9 are the numbers. */
 static void load_round_sounds(struct fight *f) {
-    enum { FIGHT = 10, ROUND = 16, NUMBERS = 22, SCREEN_SOUNDS = 0x16C, SOUND_SIZE = 0x14 };
+    enum { FIGHT = 10, ROUND = 16, NUMBERS = 22, SOUND_SIZE = 0x14 };
     ICOUNT(110);
     sample_release(g_sound_table + FIGHT * SOUND_SIZE);
     sample_release(g_sound_table + ROUND * SOUND_SIZE);

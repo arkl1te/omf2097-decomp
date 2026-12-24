@@ -73,7 +73,7 @@ void lab_simulator(void) {
         keep_colors();
         leave_lab(SCREEN_SCROLL);
         U8(g_simulation) = 1;
-        call_guest(vs_show, 1, 0, 0, 0);
+        vs_show(1);
         if (!U8(g_fight_left)) fight_run(2);
         palette_fade_out(g_screen);
         pilot_restore_rivals(U32(g_pilot1));
@@ -147,7 +147,7 @@ static void rank_result(gptr pilot, gptr rival, bool won) {
     if (won) {
         U8(pilot + PILOT_RANK)--;
         if (U8(pilot + PILOT_RANK) == 1) {
-            call_guest(tournament_ending_show, 0, 0, 0, 0);
+            tournament_ending_show();
             if (!U8(g_melee_extra)) U8(g_order_wanted) = 1;
         }
         count_win(U32(g_pilot1));
@@ -212,7 +212,7 @@ void lab_tournament_fight(void) {
         pilot_load_photo(U32(g_pilot2) + PILOT_PHOTO);
         photo_draw(0, 0, -1, 0);
         keep_colors();
-        call_guest(vs_show, 1, 0, 0, 0);
+        vs_show(1);
         if (U8(g_fight_left)) break;
 
         int32_t rank = U8(rival + RIVAL_RANK);
@@ -228,22 +228,22 @@ void lab_tournament_fight(void) {
         if (U8(U32(g_pilot2) + PILOT_FLAGS) & 2) finish = SCRAPPED;
         if (U8(U32(g_pilot2) + PILOT_FLAGS) & 4) finish = DESTROYED;
         pilot_make_offers(pilot);
-        if (!U8(g_fight_left)) call_guest(news_show, U32(g_pilot1), U32(g_pilot2), 0, 0);
+        if (!U8(g_fight_left)) news_show(U32(g_pilot1), U32(g_pilot2));
         pilot_restore_rivals(pilot);
 
         bool won = !pilot_beaten(U32(g_pilot1)) && pilot_beaten(U32(g_pilot2));
         if (!(U8(U32(g_pilot2) + PILOT_SECRETS) & 2)) rank_result(pilot, RIVAL(pilot, place), won);
         if (U8(U32(g_pilot2) + PILOT_SECRETS) & 2) hidden_result(RIVAL(pilot, number), won);
         if (U8(g_order_wanted)) run_order_program();
-        call_guest(shop_run, 0, 0, 0, 0);
+        shop_run();
         pilot_save(pilot);
 
         rival = find_hidden(pilot, won, rank, number, finish);
         if (!rival) break;
         ICOUNT(20);
         pilot_rank_rivals(pilot);
-        call_guest(news_show, U32(g_pilot2), U32(g_pilot1), 0, 0);       /* about the hidden opponent */
-        if (!(uint16_t)yes_no_box(0x50, 0x50, 0xF0, 0x82, lang_string(0x4D), 1, 1, 0x1E5E8 /* vs_frame_draw */)) break;
+        news_show(U32(g_pilot2), U32(g_pilot1));       /* about the hidden opponent */
+        if (!(uint16_t)yes_no_box(0x50, 0x50, 0xF0, 0x82, lang_string(0x4D), 1, 1, 0x1E5E8 /* news_frame_draw */)) break;
         palette_fade_out(g_screen);
     }
     palette_fade_out(g_screen);

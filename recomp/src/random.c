@@ -17,7 +17,7 @@ uint32_t random_below(uint32_t n) {
             call_guest(w_read, (uint32_t)fd, g_rand_table, 0x100, 0);
             call_guest(w_close, (uint32_t)fd, 0, 0, 0);
         } else {
-            call_guest(fatal_error, 0x80f42 /* "ERROR random.dat not found\n" */, 0x2F, 0x80f37, 0);
+            fatal_error(0x80f42 /* "ERROR random.dat not found\n" */, 0x2F, 0x80f37);
         }
         U8(g_rand_loaded) = 1;
     }

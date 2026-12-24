@@ -1,4 +1,4 @@
-/* scores.cpp - the high score lists, rewritten from the recompiled code (in progress).
+/* scores.cpp - the high score lists, rewritten from the recompiled code.
  *
  * g_scores holds the lists of 20 entries of 0x18 bytes (score first), 0x1E0 bytes per list;
  * the current list is the high word of g_scores_page. */
@@ -94,7 +94,7 @@ void scores_draw(void) {
 void scores_frame_draw(void) {
     ICOUNT(36);
     U8(g_screen_busy) |= 1;
-    uint32_t step = (uint16_t)call_guest(ticks_since_last_frame, g_screen, 10, 0, 0);
+    uint32_t step = (uint16_t)ticks_since_last_frame(g_screen, 10);
     scene_draw(step, step);
     font_draw_text(U32(g_font), lang_string(0xC5), 0x14, 0x14, 0xFD, 0xFF);
     scores_draw();
@@ -104,7 +104,7 @@ void scores_frame_draw(void) {
 /* Show the high scores until Enter, Space or Escape; the arrow keys turn the pages and Alt+R clears
    all lists. With `entry` 0..19 a name is typed into that entry of the current page first. */
 void scores_show(int32_t entry_arg) {
-    enum { PAGES = 4, SC_R = 19, SC_ALT = 56 };
+    enum { PAGES = 4, LETTERS = 15, SC_R = 19, SC_ALT = 56 };
     int16_t entry = (int16_t)entry_arg;
     gptr font = U32(g_font), typing = g_scores_page;        /* byte: a name is being typed */
     ICOUNT(140);
@@ -118,14 +118,14 @@ void scores_show(int32_t entry_arg) {
     else U8(typing) = 1;
     gmemcpy(g_palette_faded, g_robot_palette, PALETTE_SIZE);
     backdrop_load(0x80F6D /* "main.bk" */);
-    memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);
+    draw_list_clear();
     scores_frame_draw();
     scores_frame_draw();
     palette_compute_brightness(g_screen, 30, 0, 0xE0);
     gmemcpy(g_robot_palette, g_palette_faded, PALETTE_SIZE);
     screen_present_all();
     palette_fade_in(g_screen);
-    call_guest(ticks_since_last_frame, g_screen, 0, 0, 0);
+    ticks_since_last_frame(g_screen, 0);
 
     int32_t wait = 5;                                       /* frames before a key can end it */
     bool redraw = true, done = false;
@@ -152,11 +152,8 @@ void scores_show(int32_t entry_arg) {
         }
         if (U8(typing)) {
             ICOUNT(26);
-            PUSH32(0x1E5D0 /* scores_frame_draw, to draw what is behind */);
-            PUSH32(0xFF);
-            PUSH32(0xED);
-            PUSH32(15);                                     /* letters */
-            call_guest(text_input, font, SCORE_ENTRY(I16(g_scores_page + 2), entry) + 4, 0x14, (uint32_t)(0x1E + 8 * entry));
+            text_input(font, SCORE_ENTRY(I16(g_scores_page + 2), entry) + 4, 0x14, 0x1E + 8 * entry, LETTERS, 0xED, 0xFF,
+                       0x1E5D0 /* scores_frame_draw, to draw what is behind */);
             scores_clear_blank();
             scores_sort(20);
             scores_frame_draw();

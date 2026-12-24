@@ -1,4 +1,4 @@
-/* aobject.cpp - animations and their script strings, rewritten from the recompiled code (in progress).
+/* aobject.cpp - animations and their script strings, rewritten from the recompiled code.
  *
  * An animation has up to 25 sprites and a script: letters (the sprite to show) each preceded by
  * tags and followed by a duration in ticks, separated by '-'. Robot moves (0x230 bytes) and
@@ -12,6 +12,8 @@
 
 #define ANIM_X 0x000            /* int16 */
 #define ANIM_Y 0x002            /* int16 */
+#define ANIM_POINT_COUNT 0x008  /* uint16 */
+#define ANIM_SPRITE_COUNT 0x00A /* uint8 */
 #define ANIM_SPRITES 0x00C      /* 25 sprite records of 16 bytes */
 #define ANIM_SCRIPT 0x19C       /* gptr: script string */
 #define ANIM_EXTRA 0x1A0        /* 10 gptrs: alternative scripts */
@@ -134,6 +136,49 @@ void anim_set_script(gptr a, gptr script) {
         if (!used) break;
     }
     stack_free(12);
+}
+
+/* Read a string from a file into g_message_buffer: its length (int16), then the text and its end. */
+static void read_text(uint32_t fd) {
+    gptr length = stack_alloc(4);
+    ICOUNT(13);
+    call_guest(w_read, fd, length, 2, 0);
+    call_guest(w_read, fd, g_message_buffer, (uint32_t)(int32_t)I16(length) + 1, 0);
+    stack_free(4);
+}
+
+/* Read an animation from a robot's or a screen's file: collision points, its script and the alternative ones, and sprites. */
+void anim_load(gptr a, int32_t fd_arg) {
+    uint32_t fd = (uint32_t)(int32_t)(int16_t)fd_arg;
+    ICOUNT(75);
+    call_guest(w_read, fd, a, 11, 0);
+    if (U16(a + ANIM_POINT_COUNT)) {
+        ICOUNT(16);
+        uint32_t size = U16(a + ANIM_POINT_COUNT) * 4u;
+        U32(a + ANIM_POINTS) = mem_alloc(size);
+        if (!U32(a + ANIM_POINTS)) fatal_message(0xA7, 0x5B9, 0x801CD /* "aobject.cpp" */);
+        call_guest(w_read, fd, U32(a + ANIM_POINTS), size, 0);
+    }
+    read_text(fd);
+    anim_set_script(a, g_message_buffer);
+    gptr count = stack_alloc(4);                            /* uint8 */
+    call_guest(w_read, fd, count, 1, 0);
+    for (uint32_t i = 0; i < U8(count); i++) {
+        gptr slot = a + ANIM_EXTRA + 4 * i;
+        ICOUNT(50);
+        read_text(fd);
+        if (U32(slot)) call_guest(w_free, U32(slot), 0, 0, 0);
+        U32(slot) = mem_alloc((uint32_t)strlen(gstr(g_message_buffer)) + 1);
+        if (U32(slot)) gstrcpy(U32(slot), g_message_buffer);
+    }
+    stack_free(4);
+    for (uint32_t i = 0; i < U8(a + ANIM_SPRITE_COUNT); i++) {
+        gptr sprite = a + ANIM_SPRITES + i * 0x10;
+        ICOUNT(19);
+        record_read(sprite, (int32_t)fd);
+        if (!U8(sprite + SPRITE_SHARED)) U32(g_shared_headers + 4 * U8(sprite + SPRITE_FLAG_E)) = sprite;
+    }
+    U8(a + ANIM_FLAGS) |= 0x40;                             /* loaded */
 }
 
 /* Read the signed number at s and move *pos past it. The digits go through the buffer at

@@ -1,4 +1,4 @@
-/* Arena objects and the robots fighting in it, rewritten from the recompiled code (in progress).
+/* Arena objects and the robots fighting in it, rewritten from the recompiled code.
  *
  * The arena holds 200 objects of 0x44 bytes starting at +0x63FC. */
 #include <stdlib.h>
@@ -210,10 +210,10 @@ static int32_t play_sound(gptr screen, int16_t index, int32_t x, int32_t pan_wit
     }
     int32_t voice = -1;
     if (!U8(g_sound_ready)) {
-        text_sound_schedule(U8(screen + 0x16C + index));
+        text_sound_schedule(U8(screen + SCREEN_SOUNDS + index));
     } else {
         int32_t id = -1;
-        if (index < 100) id = U8(screen + 0x16C + index);
+        if (index < 100) id = U8(screen + SCREEN_SOUNDS + index);
         else if (index < 200) id = U8(U32(g_player1) + index - 0x54);
         else if (index < 300) id = U8(U32(g_player2) + index - 0xB8);
         if (id >= 0) {
@@ -254,7 +254,7 @@ int32_t har_play_sound(gptr har, int32_t index_arg, int32_t x, uint32_t volume, 
     if (!index) return -1;
     if (U8(har + 0x933) & 8) {
         U8(har + 0x933) &= 0xF7;
-        id = U8(U32(g_buttons) + 0x16C + index);
+        id = U8(U32(g_buttons) + SCREEN_SOUNDS + index);
     }
     if (!id) return -1;
     ICOUNT(68);
@@ -348,7 +348,7 @@ gptr backdrop_init(gptr o) {
     U32(g_music_wanted) = 0;
     memset(mem + ARENA_OBJECT(o, 0) + 0x63FC, 0, ARENA_OBJECTS * 0x44);
     memset(mem + o + 0x20, 0, 256);             /* marks by colour, see anim_hit_test */
-    memset(mem + o + 0x16C, 0, 30);             /* sound list */
+    memset(mem + o + SCREEN_SOUNDS, 0, 30);             /* sound list */
     memset(mem + o + 0x154, 0, 0x18);
     screen_set_scroll(g_screen, 0, 2);
     U32(o + 8) = 0;
@@ -360,7 +360,7 @@ gptr backdrop_init(gptr o) {
 
 /* Destroy a screen: let its sounds finish, end its objects, release everything it loaded. */
 gptr backdrop_free(gptr o) {
-    U32(0x8495C) = 0;
+    U32(g_screen_unused) = 0;
     if (U8(g_sound_ready)) voices_finish();
     for (int i = ARENA_OBJECTS - 1; i >= 0; i--) arena_object_end(ARENA_OBJECT(o, i) + 0x63FC);
     mem_free(U32(o + 0x14));
@@ -562,7 +562,7 @@ void arena_spawn_scrap(int32_t x, int32_t y, uint32_t count_arg, uint32_t width_
 /* In a network game or a recording, announce the checksum of the arena in use (`name` tells
    whether `arena` is it), which is also stored at its start. */
 void arena_send_checksum(gptr arena, gptr name) {
-    if (strcmp(gstr(U32(0x81D8C + 4 * (uint32_t)U8(g_arena))), gstr(name))) return;
+    if (strcmp(gstr(U32(g_arena_files + 4 * (uint32_t)U8(g_arena))), gstr(name))) return;
     if (!U8(g_net_mode) && !U8(g_recording) && !U8(g_playing)) return;
     gptr data = stack_alloc(8);
     U8(data + 4) = 3;
@@ -803,7 +803,7 @@ void fight_frame_draw(void) {
             tint_by_place(U32(g_player2), 0x30, 0x30);
         }
     }
-    draw_list_draw(U32(g_anim_table), 0x1E5C0);
+    draw_list_draw(U32(g_anim_table), 0x1E5C0 /* status_draw */);
     random_seed(U32(g_net_frame) - 2);
     arena_update_hazards(U32(g_buttons));
     debug_border(0x3F, 0, 0);
@@ -834,12 +834,12 @@ void arena_start(gptr har1, gptr har2) {
         for (uint32_t second = 0; second < 2; second++) {
             int32_t model = I16(U32(second ? g_pilot2 : g_pilot1) + 0x1A) >> 8;
             if (second) U16(g_color_shift) = 0x30;
-            call_guest(har_load, second ? har2 : har1, U32(0x81D58 + (uint32_t)model * 4), second, (uint32_t)model);
+            har_load(second ? har2 : har1, U32(g_robot_files + (uint32_t)model * 4), second, (uint32_t)model);
         }
         U8(har1 + 0x943) &= 0xBF;
         U16(g_color_shift) = 0;
         U8(har2 + 0x943) |= 0x40;                           /* the second player's */
-        backdrop_load(U32(0x81D8C + U8(g_arena) * 4u) /* "arena0.bk".. */);
+        backdrop_load(U32(g_arena_files + U8(g_arena) * 4u) /* "arena0.bk".. */);
     }
     U8(g_skip_unsaved) = 1;
     U16(0x8E498) = 320;
@@ -863,7 +863,7 @@ void arena_start(gptr har1, gptr har2) {
         screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
         draw_list_draw(U32(g_anim_table), 0);
     }
-    memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);
+    draw_list_clear();
     U16(g_draw_flags) = 0;
 }
 
@@ -890,7 +890,7 @@ void round_lamps_show(void) {
     ICOUNT(15);
     arena_objects_disable(U32(g_buttons), 0x1B, 0);
     U16(g_draw_flags) = 0;
-    U8(0x8E4C6) = 0xFF;
+    U8(g_draw_level) = 0xFF;
     round_lamps(0x70, 10, I16(g_rounds_won1));
     round_lamps(0xD0, -10, I16(g_rounds_won2));
 }

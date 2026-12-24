@@ -1,4 +1,4 @@
-/* buttons.cpp - screen buttons and menu item lists, rewritten from the recompiled code (in progress).
+/* buttons.cpp - screen buttons and menu item lists, rewritten from the recompiled code.
  *
  * A screen's button list holds 50 buttons of 0x1F8 bytes; the fields used here sit at the end of
  * each button. */

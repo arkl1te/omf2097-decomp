@@ -2520,7 +2520,7 @@ void guest_text_box_show(void) {
   S8(ESP + 0x20) = DL;                                          // 02ae3f
   if (EAX != 1) goto L_02ae69;                                  // 02ae46
   ICOUNT(2);
-  if (M8(0x905ed) != 0) goto L_02ae69;                          // 02ae4f
+  if (M8(g_net_wait_reply) != 0) goto L_02ae69;                 // 02ae4f
   ICOUNT(6);
   EAX = S32(ESP + 0xc);                                         // 02ae51
   EDX = 0;                                                      // 02ae55

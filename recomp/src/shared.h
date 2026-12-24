@@ -3,16 +3,23 @@
 
 /* A screen (g_buttons): 50 buttons of 0x1F8 bytes, then 200 arena objects of 0x44 bytes. The fields
    sit at the end of each button and object. */
+#define BACKDROP_SIZE 0x991C
 #define BUTTONS 50
+#define SCREEN_FILE_WIDTH 0x0E      /* int16, of a screen: the size of its background */
+#define SCREEN_FILE_HEIGHT 0x10
+#define SCREEN_SOUNDS 0x16C         /* uint8 [30], of a screen: the sounds it uses, by their number there */
+#define SCREEN_SKIPS 0x122          /* uint8 [50], of a screen, 1: this button isn't loaded from its file */
 #define ARENA_FLAGS 0x120           /* uint8, of a screen: bit 1 nothing in it moves; bits 3..6 hazards */
 #define BUTTON(list, i) ((list) + (uint32_t)(i) * 0x1F8)
 enum {
     BTN_X = 0x18C,              /* int16 */
     BTN_Y = 0x18E,
+    BTN_SPRITE_COUNT = 0x196,   /* uint8 */
     BTN_SPRITES = 0x198,        /* sprites of the button's animation, 0x10 bytes each */
     BTN_SCRIPT = 0x328,         /* gptr */
     BTN_START_FRAME = 0x354,    /* int16: its last frame, or the one it starts at */
-    BTN_STYLE = 0x368,          /* bit 6: can be started */
+    BTN_STYLE = 0x368,          /* bit 6: loaded, can be started */
+    BTN_TEXT = 0x370,           /* gptr */
     BTN_FRAME = 0x374,          /* uint16: animation frame of the highlight */
     BTN_KIND = 0x37A,           /* uint16: 0 = inactive */
     BTN_GROUP = 0x37C,          /* uint8: 0 = not part of a radio group */
@@ -25,6 +32,19 @@ enum {
     OBJ_KIND = 0x642A,          /* uint16, kind in bits 6..13 */
     OBJ_OWNER = 0x6430,
     OBJ_FRAME = 0x6438,         /* uint16: frame of its script */
+};
+
+/* The controls object (g_controls): two gameport joysticks. */
+enum {
+    CTL_BUTTONS = 0x432,        /* uint8, bits 0 and 1: a button of either player is pressed */
+    CTL_JOY_A = 0x438, CTL_JOY_B = 0x468,      /* joystick records (JOY_*) */
+    CTL_JOY_A_ENABLED = 0x458, CTL_JOY_A_TIMEOUTS = 0x45A,
+    CTL_JOY_B_ENABLED = 0x488, CTL_JOY_B_TIMEOUTS = 0x48A,
+};
+enum {
+    JOY_LAST_X = 0x01, JOY_LAST_Y = 0x02, JOY_MAX_X = 0x03, JOY_MAX_Y = 0x04,
+    JOY_STATE = 0x08,           /* dword: buttons in bits 0-1, direction code in bits 4-7 */
+    JOY_X = 0x0C, JOY_Y = 0x10, JOY_CENTER = 0x14, JOY_READ_TICK = 0x1C, JOY_FRESH = 0x21,
 };
 
 /* A menu item (0x18 bytes). */
@@ -61,3 +81,6 @@ void scene_draw(uint32_t time, uint32_t step);
 void inputs_make_different(void);           /* setup.c */
 
 gptr new_object(uint32_t size, gptr (*init)(gptr));      /* main.c */
+
+/* Forget the drawings of the last frame, for a new screen. */
+static inline void draw_list_clear(void) { memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830); }

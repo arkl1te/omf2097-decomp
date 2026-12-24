@@ -81,7 +81,7 @@ void load_block(gptr slot, uint32_t fd, uint32_t size) {
     if (!U32(slot) && n) fatal_message(0xA7, 0x0B, STRINGS_CPP);
     if (!n) return;
     if (call_guest(w_read, fd, U32(slot), (uint32_t)(int32_t)n, 0) != (uint32_t)(int32_t)n)
-        call_guest(fatal_error, 0x81008 /* "ERROR READING FILE\n" */, 0x0E, STRINGS_CPP + 0x0C, 0);
+        fatal_error(0x81008 /* "ERROR READING FILE\n" */, 0x0E, STRINGS_CPP + 0x0C);
 }
 
 /* A block stored as a 16-bit length followed by the data (see write_string). */
@@ -89,7 +89,7 @@ void read_block(gptr slot, uint32_t fd) {
     ICOUNT(22);
     gptr len = stack_alloc(4);
     if (call_guest(w_read, fd, len, 2, 0) == 0xFFFFFFFF)
-        call_guest(fatal_error, 0x81028 /* "ERROR READING FILE\n" */, 0x1C, STRINGS_CPP + 0x2C, 0);
+        fatal_error(0x81028 /* "ERROR READING FILE\n" */, 0x1C, STRINGS_CPP + 0x2C);
     int16_t size = I16(len);
     stack_free(4);
     load_block(slot, fd, (uint32_t)(int32_t)size);
@@ -130,7 +130,7 @@ gptr lang_string(int32_t id_arg) {
         U16(g_msg_fd) = (uint16_t)call_guest_cdecl(w_sopen, 2, name, 0x200);
         if (I16(g_msg_fd) == -1) {
             call_guest_cdecl(w_sprintf, 3, g_message_buffer, 0x81048 /* "ERROR OPPENING FILE %s" */, name);
-            call_guest(fatal_error, g_message_buffer, 0xB1, STRINGS_CPP + 0x6F, 0);
+            fatal_error(g_message_buffer, 0xB1, STRINGS_CPP + 0x6F);
         }
     }
     uint32_t fd = (uint32_t)(int32_t)I16(g_msg_fd);
@@ -357,6 +357,30 @@ void text_sound_schedule(int32_t index) {
         U16(g_text_sound_params + 2 * slot + 2) = U16(g_text_sound_b + 2 * i);
     }
     U16(g_text_sound_slot) = (uint16_t)slot;
+}
+
+/* Let the PC speaker play that sound: its tone moves from the first to the second frequency in its time. The timer interrupt
+   calls this at every tick, as a far routine (hence the code segment as argument), so it mustn't check for interrupts. */
+void text_sound_play(uint32_t code_segment) {
+    enum { SLOTS = 1 };
+    (void)code_segment;
+    icount += 90;
+    int32_t rate = (int16_t)((int32_t)(U16(g_timer_rate) * 0xB6) / 10);      /* interrupts per 10 s / 100 */
+    uint32_t now = (uint32_t)(U16(g_timer_ticks) * 100 / rate);
+    U16(g_text_sound_tone) = 0;
+    U8(g_text_sounds_on) = 0;
+    for (uint32_t slot = 0; slot < SLOTS; slot++) {
+        uint32_t start = U32(g_text_sound_start + 4 * slot);
+        gptr params = g_text_sound_params + 2 * slot;
+        int32_t from = U16(params), to = U16(params + 2), length = U16(params + 4);
+        if (now <= start || now >= start + (uint32_t)length) continue;
+        U8(g_text_sounds_on)++;
+        U16(g_text_sound_tone) = (uint16_t)((to - from) * (int32_t)(now - start) / length + from);
+    }
+    U16(g_text_sound_loop) = SLOTS;
+    U32(g_text_sound_now) = now;
+    if (U16(g_text_sound_tone)) call_guest(w_sound, U16(g_text_sound_tone), 0, 0, 0);
+    else call_guest(w_nosound, 0, 0, 0, 0);
 }
 
 /* Where to break `text` to fit `width` characters: returns the length of the first line and

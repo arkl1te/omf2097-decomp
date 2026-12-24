@@ -1,5 +1,5 @@
 /* setup.cpp - the configuration screens: gameplay, sound, players' controls, keys and joysticks,
- * rewritten from the recompiled code (in progress). */
+ * rewritten from the recompiled code. */
 #include "guest.h"
 
 /* The menus of these screens share one place. */
@@ -18,7 +18,7 @@
 void menu_screen_draw(void) {
     ICOUNT(28);
     U8(g_screen_busy) |= 1;
-    uint32_t step = call_guest(ticks_since_last_frame, g_screen, 10, 0, 0);
+    uint32_t step = ticks_since_last_frame(g_screen, 10);
     U32(g_menu_time) += step;
     scene_draw(U32(g_menu_time), step);
     U8(g_screen_busy) &= 0xFE;
@@ -144,6 +144,17 @@ static bool volume_step(gptr setting, int32_t key) {
     if (key == KEY_LEFT ? value <= 0 : value >= 10) return false;
     U8(setting) = (uint8_t)(value + (key == KEY_LEFT ? -1 : 1));
     return true;
+}
+
+static bool speed_step(int32_t key) {
+    enum { FASTEST = 10 };
+    ICOUNT(9);
+    int16_t speed = (int16_t)(U16(g_game_speed) + (key == KEY_LEFT ? -1 : 1));
+    bool possible = key == KEY_LEFT ? speed >= 0 : speed <= FASTEST;
+    if (!possible) speed = key == KEY_LEFT ? 0 : FASTEST;
+    U16(g_game_speed) = (uint16_t)speed;
+    U32(g_settings_speed) = (uint32_t)(int32_t)speed;
+    return possible;
 }
 
 /* ---- keys and joysticks ------------------------------------------------------------------------ */
@@ -408,6 +419,18 @@ void video_menu(void) {
     screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
 }
 
+/* The end of the GAMEPLAY menu and of its advanced options. */
+static void options_leave(void) {
+    ICOUNT(28);
+    help_for_menu(0, 0);
+    screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
+    anim_table_new_frame(U32(g_anim_table));
+    menu_background_draw();
+    help_bar_present();
+    anim_table_new_frame(U32(g_anim_table));
+    settings_apply();
+}
+
 /* The GAMEPLAY menu's advanced options. ENHANCE is for network games, which can't change the hit
    pause. */
 void advanced_menu(void) {
@@ -416,7 +439,7 @@ void advanced_menu(void) {
     ICOUNT(29);
     help_for_menu(choice, 0x115);
     screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
-    if (U8(g_cpu_level) > U8(g_cheat_stage)) U8(g_cheat_stage) = U8(g_cpu_level);
+    if (U8(g_cpu_level) > U8(g_cpu_level_limit)) U8(g_cpu_level_limit) = U8(g_cpu_level);
     int32_t key;
     do {
         ICOUNT(80);
@@ -424,12 +447,12 @@ void advanced_menu(void) {
         settings_apply();
         entry_message(REHIT, 0x104, MSG_OFF + (int32_t)option_get(g_options_hi, 2, 1));
         entry_message(DEF_THROWS, 0x105, MSG_OFF + (int32_t)option_get(g_options_hi, 3, 1));
-        entry_number(THROW_RANGE, 0x106, I16(0x8E5D6));
-        entry_number(JUMP_HEIGHT, 0x107, I16(0x8E5DE));
+        entry_number(THROW_RANGE, 0x106, I16(g_throw_range));
+        entry_number(JUMP_HEIGHT, 0x107, I16(g_jump_height));
         entry_number(HIT_PAUSE, 0x108, I16(g_hit_pause));
-        entry_number(VITALITY, 0x109, I16(0x8E5DC));
+        entry_number(VITALITY, 0x109, I16(g_vitality));
         entry_message(KNOCK_DOWN, 0x10A, 0x111 + (int32_t)option_get(g_options_hi, 0, 2));
-        entry_number(BLOCK_DAMAGE, 0x10B, I16(0x8E5DA));
+        entry_number(BLOCK_DAMAGE, 0x10B, I16(g_block_damage));
         entry_message(ENHANCE, 0x10C, 0x10E + (int32_t)option_get(g_options2, 3, 2));
         if (U8(g_net_mode) == 1) {
             entry_disable(HIT_PAUSE);
@@ -446,15 +469,15 @@ void advanced_menu(void) {
             switch (entry) {
             case REHIT: option_flip(g_options_hi, 2); break;
             case DEF_THROWS: option_flip(g_options_hi, 3); break;
-            case THROW_RANGE: changed = setting_step(0x8E5D6, key, 0, 300, 20); break;
-            case JUMP_HEIGHT: changed = setting_step(0x8E5DE, key, 80, 130, 5); break;
+            case THROW_RANGE: changed = setting_step(g_throw_range, key, 0, 300, 20); break;
+            case JUMP_HEIGHT: changed = setting_step(g_jump_height, key, 80, 130, 5); break;
             case HIT_PAUSE: changed = setting_step(g_hit_pause, key, 0, 10, 1); break;
-            case VITALITY: changed = setting_step(0x8E5DC, key, 80, 400, 20); break;
+            case VITALITY: changed = setting_step(g_vitality, key, 80, 400, 20); break;
             case KNOCK_DOWN:
                 option_set(g_options_hi, 0, 2, option_get(g_options_hi, 0, 2) + 1);
                 changed = true;
                 break;
-            case BLOCK_DAMAGE: changed = setting_step(0x8E5DA, key, 0, 35, 5); break;
+            case BLOCK_DAMAGE: changed = setting_step(g_block_damage, key, 0, 35, 5); break;
             case ENHANCE: {
                 uint32_t value = option_get(g_options2, 3, 2);
                 ICOUNT(7);
@@ -469,14 +492,7 @@ void advanced_menu(void) {
         bios_keys_drop();
         if (changed) menu_sound(key);
     } while (key != KEY_ESCAPE);
-    ICOUNT(28);
-    help_for_menu(0, 0);
-    screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
-    anim_table_new_frame(U32(g_anim_table));
-    menu_background_draw();
-    help_bar_present();
-    anim_table_new_frame(U32(g_anim_table));
-    settings_apply();
+    options_leave();
 }
 
 /* Save the settings at the end of a configuration menu; whether drawings go directly to the screen
@@ -522,14 +538,7 @@ void fight_menu(uint32_t background) {
             volume_step(g_music_volume_setting, key);
             sound_apply_volumes();
         }
-        if (entry == SPEED && changes(key)) {
-            ICOUNT(9);
-            int16_t speed = (int16_t)(U16(g_game_speed) + (key == KEY_LEFT ? -1 : 1));
-            if (key == KEY_LEFT && speed < 0) speed = 0;
-            if (key != KEY_LEFT && speed > 10) speed = 10;
-            U16(g_game_speed) = (uint16_t)speed;
-            U32(g_settings_speed) = (uint32_t)(int32_t)speed;
-        }
+        if (entry == SPEED && changes(key)) speed_step(key);
         if (entry == VIDEO && changes(key)) {
             video_menu();
             help_for_menu(choice, 0x13D);
@@ -665,6 +674,121 @@ void config_menu(uint32_t background) {
     anim_table_new_frame(U32(g_anim_table));
     screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
     setup_save(0x80F7C /* "setup.cfg" */);
+}
+
+/* An option of `bits` bits that Left lowers and the other keys raise, from 0 to `highest`. False: it was at the end. */
+static bool option_step(gptr word, uint32_t shift, uint32_t bits, int32_t key, uint32_t highest) {
+    uint32_t value = option_get(word, shift, bits);
+    ICOUNT(7);
+    if (key == KEY_LEFT ? !value : value >= highest) return false;
+    option_set(word, shift, bits, key == KEY_LEFT ? value - 1 : value + 1);
+    return true;
+}
+
+/* Take the last letter of an entry away as well, with the 'a' for "can be chosen". */
+static void entry_cut(int i) {
+    ICOUNT(9);
+    gptr text = MENU_TEXT(i);
+    U8(text + (uint32_t)strlen(gstr(text)) - 2) = 0;
+}
+
+/* The GAMEPLAY menu. Trying to raise the computer's level again and again allows the last but one of them. */
+void gameplay_menu(void) {
+    enum { SPEED, FIGHT_MODE, POWER_1, POWER_2, HAZARDS, CPU, ROUNDS, ADVANCED, CONFIGURATION, LEAVE };
+    enum { TRIES = 20, DEADLY = 5, POWERS = 7, MOST_ROUNDS = 3 };
+    const gptr choice = 0x9135C;
+    int16_t tries = 0;
+    ICOUNT(20);
+    help_for_menu(choice, 0x12A);
+    screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
+    if (U8(g_cpu_level) > U8(g_cpu_level_limit)) U8(g_cpu_level_limit) = U8(g_cpu_level);
+    int32_t key;
+    do {
+        ICOUNT(60);
+        load_menu_strings(0x120, 10);
+        settings_apply();
+        entry_message(SPEED, 0x120, MSG_LEVELS + U16(g_game_speed));
+        entry_message(FIGHT_MODE, 0x121, 0xDC + (int32_t)option_get(g_options, 5, 1));
+        entry_message(POWER_1, 0x122, 0x145 + (int32_t)option_get(g_options_hi, 5, 5));
+        entry_message(POWER_2, 0x123, 0x145 + (int32_t)option_get(g_options_hi, 10, 5));
+        entry_message(HAZARDS, 0x124, MSG_OFF + (int32_t)option_get(g_options, 4, 1));
+        entry_message(CPU, 0x125, 0x158 + U8(g_cpu_level));
+        if (U8(g_net_mode) == 1) {
+            entry_cut(CPU);
+            entry_cut(SPEED);
+        } else {
+            entry_cut(CONFIGURATION);
+        }
+        int32_t rounds = (int32_t)option_get(g_options2, 1, 2);
+        call_guest_cdecl(w_sprintf, 4, MENU_TEXT(ROUNDS), lang_string(0x126), rounds + 1, 2 * rounds + 1);
+        if (!rounds) call_guest_cdecl(w_sprintf, 2, MENU_TEXT(ROUNDS), lang_string(0xEB));
+        if (!U8(g_advanced_mode)) entry_cut(ADVANCED);
+
+        U16(g_help_shown) = 0;
+        key = setup_menu(choice, lang_string(0x11F));
+        uint32_t entry = U32(choice);
+        bool changed = false;
+        ICOUNT(30);
+        if (entry == LEAVE && key == KEY_ENTER) break;
+        if (changes(key)) switch (entry) {
+        case SPEED:
+            changed = speed_step(key);
+            break;
+        case FIGHT_MODE:
+            if (U8(g_melee_extra)) {
+                option_flip(g_options, 5);
+                changed = true;
+                break;
+            }
+            ICOUNT(16);
+            option_set(g_options, 5, 1, 0);
+            text_box_show(lang_string(0xF0) /* only in the full version */, 0x28, 0x2C, 0x118, 0x74);
+            menu_background_draw();
+            screen_present_all();
+            break;
+        case POWER_1: changed = option_step(g_options_hi, 5, 5, key, POWERS); break;
+        case POWER_2: changed = option_step(g_options_hi, 10, 5, key, POWERS); break;
+        case HAZARDS:
+            option_flip(g_options, 4);
+            changed = true;
+            break;
+        case CPU:
+            ICOUNT(15);
+            if (key == KEY_LEFT) {
+                if (U8(g_cpu_level)) U8(g_cpu_level)--, changed = true;
+                break;
+            }
+            if (U8(g_cpu_level) < U8(g_cpu_level_limit)) U8(g_cpu_level)++, changed = true;
+            if (++tries > TRIES) U8(g_cpu_level_limit) = DEADLY;
+            break;
+        case ROUNDS:                                         /* goes round */
+            if (!option_step(g_options2, 1, 2, key, MOST_ROUNDS)) option_set(g_options2, 1, 2, key == KEY_LEFT ? MOST_ROUNDS : 0);
+            changed = true;
+            break;
+        case ADVANCED:
+            if (key == KEY_LEFT) break;
+            advanced_menu();
+            help_for_menu(choice, 0x12A);
+            break;
+        case CONFIGURATION:                                  /* only in a network game: the others wait for who opens it */
+            if (key == KEY_LEFT) break;
+            ICOUNT(15);
+            if (U8(U32(g_controls) + 8) == U32(g_local_player)) {
+                U8(g_net_wait_reply) = 1;
+                config_menu(U32(g_menu_background));
+                net_wait_reply();
+            } else {
+                net_wait_ready();
+            }
+            net_flush_frames();
+            help_for_menu(choice, 0x12A);
+            break;
+        }
+        if (entry != CPU) tries = 0;
+        bios_keys_drop();
+        if (changed) menu_sound(key);
+    } while (key != KEY_ESCAPE);
+    options_leave();
 }
 
 /* ---- at the start ------------------------------------------------------------------------------- */

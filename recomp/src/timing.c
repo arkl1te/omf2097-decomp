@@ -23,6 +23,27 @@ int32_t get_ticks(void) {
     return t / rate;
 }
 
+/* The time a frame took, in ticks, at most `longest`; what is over is made up for in the next one. With 0 the time starts
+   anew. If no tick has passed the runtime sleeps until the next one, where the original draws another frame. */
+uint32_t ticks_since_last_frame(gptr unused, uint32_t longest_arg) {
+    (void)unused;
+    host_frame();
+    int32_t longest = (int16_t)longest_arg, now = get_ticks(), step = 0;
+    ICOUNT(20);
+    U32(g_frame_now) = (uint32_t)now;
+    if (longest) {
+        int32_t last = I32(g_frame_time);
+        if (last > now) last = now;
+        step = now - last;
+        if (step > longest) step = longest;
+        U32(g_frame_step) = (uint32_t)step;
+        now = last + step;
+    }
+    U32(g_frame_time) = (uint32_t)now;
+    if (!(uint16_t)step) idle_until_next_tick();
+    return (uint32_t)step;
+}
+
 /* A short busy wait (8000 iterations, interrupts still serviced). */
 void delay_short(void) {
     for (int32_t i = 0; i < 8000; i++) {
@@ -45,7 +66,7 @@ void delay_ticks(int32_t n) {
             if (U32(g_player2)) har_poll_input(U32(g_player2), 0);
         }
         sound_update();
-        if (U8(g_net_mode)) call_guest(f_06a89f, 0, 0, 0, 0);
+        if (U8(g_net_mode)) call_guest(net_lib_poll, 0, 0, 0, 0);
         IRQ_POLL_AT(0x55C80u);
     } while ((uint32_t)get_ticks() >= start);
 }

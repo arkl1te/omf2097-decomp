@@ -235,8 +235,8 @@ L_02ecad:
   RET();                                                        // 02ecb5
 }
 
-/* f_02ecb8 @ 0x02ecb8 */
-void f_02ecb8(void) {
+/* net_sync_init_abi @ 0x02ecb8 */
+void guest_net_sync_init(void) {
   FN_ENTER(0x2ecb8u);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 02ecb8
@@ -534,7 +534,7 @@ L_02f2c6:
   EDX = 0x8081b;                                                // 02f303 "credits.bk"
   EAX = M32(g_buttons);                                         // 02f308
   EBX = 0x4830;                                                 // 02f30d
-  CALL(screen_load, 0x2f317);                                   // 02f312
+  CALL(screen_load_abi, 0x2f317);                               // 02f312
   DL = 0x3f;                                                    // 02f317
   EAX = M32(g_anim_table);                                      // 02f319
   M8(g_brightness) = DL;                                        // 02f31e
@@ -546,7 +546,7 @@ L_02f2c6:
   EAX = g_screen;                                               // 02f337
   M8(g_screen_busy) = DH;                                       // 02f33c
   EDX = 0;                                                      // 02f342
-  CALL(ticks_since_last_frame, 0x2f349);                        // 02f344
+  CALL(ticks_since_last_frame_abi, 0x2f349);                    // 02f344
   EAX = M32(g_buttons);                                         // 02f349
   BL = M8(EAX + 0x380);                                         // 02f34e
   BL |= 1;                                                      // 02f354
@@ -565,7 +565,7 @@ L_02f36c:
   EDI = (int16_t)AX;                                            // 02f38a
   EAX = g_screen;                                               // 02f38d
   BL = 0;                                                       // 02f392
-  CALL(ticks_since_last_frame, 0x2f399);                        // 02f394
+  CALL(ticks_since_last_frame_abi, 0x2f399);                    // 02f394
   ESI = EAX;                                                    // 02f399
   if (EAX != 9) goto L_02f3a2;                                  // 02f39e
   ICOUNT(1);

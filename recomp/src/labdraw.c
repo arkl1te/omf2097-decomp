@@ -440,7 +440,7 @@ void lab_show_tournament(int32_t number) {
     uint32_t fd = (uint32_t)(int16_t)call_guest_cdecl(w_sopen, 2, path, 0x200);
     if (fd == 0xFFFFFFFF) {
         call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xA8), path);
-        call_guest(fatal_error, g_message_buffer, 0x106D, 0x80D50 /* "mechlab.cpp" */, 0);
+        fatal_error(g_message_buffer, 0x106D, 0x80D50 /* "mechlab.cpp" */);
     }
     call_guest(w_lseek, fd, FEE, 0, 0);
     call_guest(w_read, fd, g_tournament_fee, 4, 0);

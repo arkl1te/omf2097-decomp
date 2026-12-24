@@ -67,21 +67,6 @@ void har_update_move_state(gptr har, gptr other) {
     U32(har + 0x908) = U8(af + 0x4C);
 }
 
-/* A copy of `name` in g_text_buffer with each word capitalised and the rest lower case. */
-gptr name_title_case(gptr name) {
-    strcpy(gstr(g_text_buffer), gstr(name));
-    int16_t len = (int16_t)strlen(gstr(name));
-    ICOUNT(31 + 19 * len);
-    for (int16_t i = 0; i < len; i++) {
-        int8_t c = I8(g_text_buffer + i);
-        if (i == 0 || U8(g_text_buffer + i - 1) == ' ') {
-            if (c >= 'a' && c <= 'z') U8(g_text_buffer + i) = (uint8_t)(c - 0x20);
-        } else if (c >= 'A' && c <= 'Z')
-            U8(g_text_buffer + i) = (uint8_t)(c + 0x20);
-    }
-    return g_text_buffer;
-}
-
 /* Start a one-player game: everybody is still to be fought, each with another robot. The shareware version has one
    opponent less, and only the first four robots, of which the last opponent has the fourth. */
 void melee_shuffle_opponents(void) {
@@ -134,29 +119,6 @@ void net_robots_init(gptr r1, gptr r2) {
     memset(mem + r2 + 0xA6, level, 11);
 }
 
-/* ---- before and after a fight ------------------------------------------------------------------ */
-
-/* Draw the next frame of the screen that shows both pilots, with the text of g_message_buffer in a
-   box at the bottom. */
-void vs_frame_draw(void) {
-    ICOUNT(68);
-    U8(g_screen_busy) |= 1;
-    uint32_t step = call_guest(ticks_since_last_frame, g_screen, 10, 0, 0);
-    U16(g_vs_time) += (uint16_t)step;
-    scene_draw(U16(g_vs_time), step);
-    U8(g_screen_busy) &= 0xFE;
-    gptr font = U32(g_font);
-    int32_t height = (int16_t)text_wrapped_height(font, 0xA0, 0xAA, g_message_buffer, 0xCF, 0xFF, 0x20, 9, 9, 0);
-    draw_bevel_box(0x14, 0x83, 0x12C, 0xBA);
-    text_draw_wrapped8(font, 0xA0, (int16_t)(0xA0 - height / 2), g_message_buffer, 0xCF, 0xFF, 0x20, 9, 0);
-}
-
-/* Ask whether to continue after a lost fight. */
-int32_t vs_continue_box(void) {
-    ICOUNT(18);
-    return yes_no_box(0x50, 0x4B, 0xF0, 0x7D, lang_string(0xD6), 1, 1, 0x1E5E8 /* vs_frame_draw */);
-}
-
 /* Draw the picture of a pilot, with the rank in the tournament below, in column `column` of the
    ranking. `player` 1 or 2 are the players' pilots, others (0) come from the photo file. */
 void pilot_card_draw(gptr template, int32_t column, uint32_t player_arg) {
@@ -190,7 +152,7 @@ void pilot_card_draw(gptr template, int32_t column, uint32_t player_arg) {
 
 /* Enter the player in the high scores. As in the original this works on a copy, whose parts and photo are
    freed afterwards though the player's record still points to them. */
-static void enter_score(void) {
+void player_enter_score(void) {
     enum { SIZE = 0x1AC };
     ICOUNT(680);
     gptr copy = stack_alloc(SIZE);
@@ -214,7 +176,7 @@ void melee_next_opponent(void) {
             unchoose();
             U32(PILOT(0) + PILOT_MONEY) = U32(g_points);
             ending_show();
-            if (!U8(g_demo)) enter_score();
+            if (!U8(g_demo)) player_enter_score();
             melee_reset();
             U8(g_fight_left) = 1;
         } else {
@@ -249,7 +211,7 @@ static void count_wins(void) {
 
 /* The player has lost and doesn't go on. */
 static void game_over(void) {
-    if (!U8(g_demo)) enter_score();
+    if (!U8(g_demo)) player_enter_score();
     ICOUNT(20);
     unchoose();
     U8(g_fight_left) = by_computer(1) ? (U8(g_demo) ? 2 : 1) : 0;
@@ -266,7 +228,7 @@ static bool fight_opponent(void) {
         if (U8(g_fight_left) == 1) return false;
         melee_store_choices();
         net_robots_init(PILOT(0), PILOT(1));
-        call_guest(vs_show, 0, 0, 0, 0);
+        vs_show(0);
         if (U8(g_fight_left)) return false;
         U8(g_melee_fought) = 1;
         fight_run(1);
@@ -285,13 +247,13 @@ static bool fight_opponent(void) {
 
         U32(PILOT(0) + PILOT_MONEY) = U32(g_points);
         U32(g_points) = 0;
-        call_guest(news_show, PILOT(0), PILOT(1), 0, 0);
+        news_show(PILOT(0), PILOT(1));
         if (U8(g_fight_left) == 1 || !by_computer(1)) return false;
-        if (U8(g_demo) || !(uint16_t)vs_continue_box()) {
+        if (U8(g_demo) || !(uint16_t)news_continue_box()) {
             game_over();
             return false;
         }
-        enter_score();
+        player_enter_score();
         if (U8(g_fight_left) == 1) return false;
     }
 }
@@ -318,7 +280,7 @@ void melee_play(void) {
         if (!U8(g_melee_extra)) U8(g_arena) = POWER_PLANT;
         if (!fight_opponent()) return;
         U8(g_melee_to_fight + U8(PILOT(1) + PILOT_NUMBER)) = 0;
-        call_guest(news_show, PILOT(0), PILOT(1), 0, 0);
+        news_show(PILOT(0), PILOT(1));
         melee_next_opponent();                           /* and again above: it draws two, and the first is not fought */
     }
 }
@@ -607,7 +569,7 @@ static void start_choosing(struct choosing *c) {
     for (int side = 0; side < 2; side++) har_face(HAR(side), false);
 
     backdrop_replace(0x581, 0x80DAF /* "melee.cpp" */);
-    memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);
+    draw_list_clear();
     memset(mem + g_robot_palette, 0, PALETTE_SIZE);
     backdrop_load(0x80DB9 /* "melee.bk" */);
     U16(BUTTON(U32(g_buttons), FRAME_BUTTON) + BTN_FRAME) = by_computer(1) ? 11 : 1;     /* for one player or two */
@@ -647,7 +609,7 @@ static bool choosing_frame(struct choosing *c) {
         if (!(buttons_of(side) & (PUNCH | KICK))) c->let_go_first[side] = false;
     if (key == KEY_ALT_G) {
         U32(g_menu_background) = 0x1E5E0 /* melee_frame_draw */;
-        call_guest(gameplay_menu, 0, 0, 0, 0);
+        gameplay_menu();
         menu_input_read(U32(g_controls), 100);
         wait_key_release(U32(g_controls));
         melee_frame_draw();

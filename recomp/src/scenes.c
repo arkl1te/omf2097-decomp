@@ -9,14 +9,14 @@
 void backdrop_replace(uint32_t line, gptr file) {
     ICOUNT(16);
     if (U32(g_buttons)) call_guest(w_operator_delete, backdrop_free(U32(g_buttons)), 0, 0, 0);
-    gptr screen = call_guest(w_operator_new, 0x991C, 0, 0, 0);
+    gptr screen = call_guest(w_operator_new, BACKDROP_SIZE, 0, 0, 0);
     if (screen) screen = backdrop_init(screen);
     U32(g_buttons) = screen;
     if (!screen) fatal_message(0xA7, (int32_t)line, file);
 }
 
 /* Load the .BK file `name` into the current screen. */
-void backdrop_load(gptr name) { call_guest(screen_load, U32(g_buttons), name, 0, 0); }
+void backdrop_load(gptr name) { screen_load(U32(g_buttons), name); }
 
 /* Collect the drawings of the current screen and its objects and draw them into the frame buffer. */
 static void scene_draw_objects(void) {
@@ -69,7 +69,7 @@ static void film_play(bool credits) {
         ICOUNT(40);
         int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFF);
         active = false;
-        uint32_t step = call_guest(ticks_since_last_frame, g_screen, SLOW, 0, 0);
+        uint32_t step = ticks_since_last_frame(g_screen, SLOW);
         if (!credits) step = (uint16_t)step;
         time += step;
         ICOUNT(BUTTONS * (credits ? 7 : 11));
@@ -112,7 +112,7 @@ static void film_load(gptr name) {
     ICOUNT(35);
     backdrop_load(name);
     U8(g_screen + SCREEN_LEVEL) = 63;
-    memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);
+    draw_list_clear();
 }
 
 static void film_end(gptr saved) {
@@ -129,7 +129,7 @@ void intro_play(void) {
     film_load(0x80A1E /* "intro.bk" */);
     U8(BUTTON(U32(g_buttons), 25) + BTN_FLAGS) |= 1;
     U8(g_screen_busy) |= 1;
-    call_guest(ticks_since_last_frame, g_screen, 0, 0, 0);
+    ticks_since_last_frame(g_screen, 0);
     film_play(false);
     film_end(saved);
     stack_free(SETTINGS_SIZE);
@@ -142,7 +142,7 @@ void credits_play(void) {
     if (file_exists(0x80810 /* "credits.bk" */)) {
         film_load(0x8081B /* "credits.bk" */);
         U8(g_screen_busy) |= 1;
-        call_guest(ticks_since_last_frame, g_screen, 0, 0, 0);
+        ticks_since_last_frame(g_screen, 0);
         U8(BUTTON(U32(g_buttons), 0) + BTN_FLAGS) |= 1;
         film_play(true);
         ICOUNT(200);
@@ -157,7 +157,7 @@ void credits_play(void) {
 /* Draw the ending's next frame. */
 void ending_frame_draw(void) {
     ICOUNT(28);
-    uint32_t step = call_guest(ticks_since_last_frame, g_screen, 10, 0, 0);
+    uint32_t step = ticks_since_last_frame(g_screen, 10);
     U32(g_ending_step) = step;
     U32(g_ending_time) += step;
     U8(g_screen_busy) |= 1;
@@ -241,9 +241,9 @@ void ending_show(void) {
                 return;
             }
             if (id) text = str_first_line(lang_string(id));
-            memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830);
+            draw_list_clear();
             U8(g_screen_busy) |= 1;
-            call_guest(ticks_since_last_frame, g_screen, 0, 0, 0);
+            ticks_since_last_frame(g_screen, 0);
         }
         ICOUNT(70);
         int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFF);

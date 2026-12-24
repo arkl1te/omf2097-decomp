@@ -13,7 +13,7 @@ void guest_ending_frame_draw(void) {
   PUSH32(EDX);                                                  // 02f4e1
   EDX = 0xa;                                                    // 02f4e2
   EAX = g_screen;                                               // 02f4e7
-  CALL(ticks_since_last_frame, 0x2f4f1);                        // 02f4ec
+  CALL(ticks_since_last_frame_abi, 0x2f4f1);                    // 02f4ec
   EBX = 0;                                                      // 02f4f1
   M32(g_ending_step) = EAX;                                     // 02f4f3
   EDX = M32(g_ending_time);                                     // 02f4f8
@@ -161,7 +161,7 @@ L_02f651:
   ICOUNT(5);
   EDX = 0x80837;                                                // 02f6ae "end.bk"
   EAX = M32(g_buttons);                                         // 02f6b3
-  CALL(screen_load, 0x2f6bd);                                   // 02f6b8
+  CALL(screen_load_abi, 0x2f6bd);                               // 02f6b8
   EAX = 0x3e1;                                                  // 02f6bd
   goto L_02f838;                                                // 02f6c2
 L_02f6c7:
@@ -174,7 +174,7 @@ L_02f6c7:
   ICOUNT(25);
   EDX = 0x80846;                                                // 02f6e2 "end1.bk"
   EAX = M32(g_buttons);                                         // 02f6e7
-  CALL(screen_load, 0x2f6f1);                                   // 02f6ec
+  CALL(screen_load_abi, 0x2f6f1);                               // 02f6ec
   EAX = M32(g_buttons);                                         // 02f6f1
   M8(EAX + 0x770) |= 1;                                         // 02f6f6
   M8(EAX + 0x578) |= 1;                                         // 02f6fd
@@ -207,7 +207,7 @@ L_02f759:
   ICOUNT(20);
   EDX = 0x80856;                                                // 02f774 "end2.bk"
   EAX = M32(g_buttons);                                         // 02f779
-  CALL(screen_load, 0x2f783);                                   // 02f77e
+  CALL(screen_load_abi, 0x2f783);                               // 02f77e
   ESI = M32(g_buttons);                                         // 02f783
   ECX = 0xfa00;                                                 // 02f789
   EDI = M32(g_back_buffer);                                     // 02f78e
@@ -237,7 +237,7 @@ L_02f7bb:
   EDX = 0x80869;                                                // 02f7e0 "credits.bk"
   EAX = M32(g_buttons);                                         // 02f7e5
   EDI = 2;                                                      // 02f7ea
-  CALL(screen_load, 0x2f7f4);                                   // 02f7ef
+  CALL(screen_load_abi, 0x2f7f4);                               // 02f7ef
   CALL(music_unload_all_abi, 0x2f7f9);                          // 02f7f4
   CALL(sounds_unload_abi, 0x2f7fe);                             // 02f7f9
   EAX = M32(g_buttons);                                         // 02f7fe
@@ -271,7 +271,7 @@ L_02f844:
   EDX = 0;                                                      // 02f866
   M8(g_screen_busy) = CH;                                       // 02f868
   ECX = S32(ESP + 0x12c);                                       // 02f86e
-  CALL(ticks_since_last_frame, 0x2f87a);                        // 02f875
+  CALL(ticks_since_last_frame_abi, 0x2f87a);                    // 02f875
   if (ECX != 0) goto L_02fad0;                                  // 02f87c
 L_02f882:
   ICOUNT(24);

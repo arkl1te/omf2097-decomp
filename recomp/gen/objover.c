@@ -496,7 +496,7 @@ L_05e0b8:
   EBX = 0x80f00;                                                // 05e0b8 "objover.cpp"
   EDX = 0x1a6;                                                  // 05e0bd
   EAX = 0x80f0c;                                                // 05e0c2 "RAN OUT OF MEMORY!!!!!!!!!!!!"
-  CALL(fatal_error, 0x5e0cc);                                   // 05e0c7
+  CALL(fatal_error_abi, 0x5e0cc);                               // 05e0c7
 L_05e0cc:
   ICOUNT(5);
   { uint32_t a = ESP, b = 0x24; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 05e0cc

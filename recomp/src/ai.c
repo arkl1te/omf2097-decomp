@@ -18,7 +18,7 @@ enum { MOOD_WILD = 1, MOOD_JUMPS = 2, MOOD_BLOCKS = 3, MOOD_ANGRY = 4 };
 #define ATTACKS(har) (U8((har) + HAR_JUMP_FLAGS) & 0x20)        /* a chance to attack */
 
 #define OBJECT_HEIGHT 0x90E6C           /* int16: how high above the ground the object is that comes close */
-#define THROW_RANGE I16(0x8E5D6)        /* the setting, in percent */
+#define THROW_RANGE I16(g_throw_range)        /* the setting, in percent */
 #define CPU_LEVEL U8(g_cpu_level)
 
 static uint32_t mood(gptr har) { return U16(har_pilot(har) + PILOT_MOOD) & 0x0F; }

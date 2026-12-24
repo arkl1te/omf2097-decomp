@@ -960,8 +960,8 @@ L_0689ed:
   RET();                                                        // 0689f3
 }
 
-/* music_load @ 0x0689f4: (slot=EAX, ...) loads a PSM through MASI */
-void music_load(void) {
+/* music_load_abi @ 0x0689f4 */
+void guest_music_load(void) {
   FN_ENTER(0x689f4u);
   ICOUNT(10);
   PUSH32(EBX);                                                  // 0689f4
@@ -1047,7 +1047,7 @@ L_068abb:
   EDX += EAX;                                                   // 068ad4
   EAX = S32(ESP);                                               // 068ad6
   EBX = 0;                                                      // 068ad9
-  EAX = M32(EAX * 4 + 0x81cfc);                                 // 068adb
+  EAX = M32(g_music_files + EAX * 4);                           // 068adb
   CALL(masi_load_music_abi, 0x68ae7);                           // 068ae2
   ESI = EAX;                                                    // 068ae7
   if (EAX != 0) goto L_068b05;                                  // 068aeb
@@ -1063,7 +1063,7 @@ L_068b05:
   if (ESI == 0) goto L_068b41;                                  // 068b07
   ICOUNT(14);
   EAX = S32(ESP);                                               // 068b09
-  EBX = M32(EAX * 4 + 0x81cfc);                                 // 068b0c
+  EBX = M32(g_music_files + EAX * 4);                           // 068b0c
   PUSH32(EBX);                                                  // 068b13
   PUSH32(ESI);                                                  // 068b14
   EAX = 0xaa;                                                   // 068b15
@@ -1075,7 +1075,7 @@ L_068b05:
   ESP += 0x10;                                                  // 068b2f
   EBX = 0x81114;                                                // 068b32 "masicall.cpp"
   EAX = g_message_buffer;                                       // 068b37
-  CALL(fatal_error, 0x68b41);                                   // 068b3c
+  CALL(fatal_error_abi, 0x68b41);                               // 068b3c
 L_068b41:
   ICOUNT(1);
   EAX = ESI;                                                    // 068b41
@@ -1440,7 +1440,7 @@ L_068e58:
   ECX = EBX;                                                    // 068e6a
   if ((M32(g_music_wanted) & ECX) == 0) { IRQ_POLL_AT(0x68e72u); goto L_068e57; }  // 068e72
   ICOUNT(2);
-  CALL(music_load, 0x68e79);                                    // 068e74
+  CALL(music_load_abi, 0x68e79);                                // 068e74
   { IRQ_POLL_AT(0x68e79u); goto L_068e57; }                     // 068e79
 L_068e7b:
   ICOUNT(5);
@@ -1510,7 +1510,7 @@ L_068ebc:
   EBX = 0x81135;                                                // 068ecd "masicall.cpp"
   EDX = 0x185;                                                  // 068ed2
   EAX = 0x81142;                                                // 068ed7 "ERROR"
-  CALL(fatal_error, 0x68ee1);                                   // 068edc
+  CALL(fatal_error_abi, 0x68ee1);                               // 068edc
 L_068ee1:
   ICOUNT(3);
   EDX = POP32();                                                // 068ee1
@@ -1613,8 +1613,8 @@ L_068fa8:
   RET();                                                        // 068fbc
 }
 
-/* sound_card_is_ultrasound @ 0x068fc0 */
-void sound_card_is_ultrasound(void) {
+/* sound_card_is_ultrasound_abi @ 0x068fc0 */
+void guest_sound_card_is_ultrasound(void) {
   FN_ENTER(0x68fc0u);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 068fc0
@@ -1731,8 +1731,8 @@ L_0690a5:
   RET();                                                        // 0690a8
 }
 
-/* sound_init @ 0x0690ac: reads SOUNDS.DAT offsets, starts the MASI driver */
-void sound_init(void) {
+/* sound_init_abi @ 0x0690ac */
+void guest_sound_init(void) {
   FN_ENTER(0x690acu);
   ICOUNT(13);
   PUSH32(EBX);                                                  // 0690ac
@@ -1758,7 +1758,7 @@ void sound_init(void) {
   ESP += 0xc;                                                   // 0690ea
   EDX = 0x1fd;                                                  // 0690ed
   EAX = g_message_buffer;                                       // 0690f2
-  CALL(fatal_error, 0x690fc);                                   // 0690f7
+  CALL(fatal_error_abi, 0x690fc);                               // 0690f7
 L_0690fc:
   ICOUNT(13);
   EBP = g_sound_table;                                          // 0690fc
@@ -1822,7 +1822,7 @@ L_0691c0:
   if (EAX != 0xffffffffu) goto L_0691dc;                        // 0691c8
   ICOUNT(4);
   PUSH32(0x811b9);                                              // 0691ca "Sound driver not initialized..."
-  CALL(f_06cc52, 0x691d4);                                      // 0691cf
+  CALL(w_printf, 0x691d4);                                      // 0691cf
   ESP += 4;                                                     // 0691d4
   CALL(masi_fn03_abi, 0x691dc);                                 // 0691d7
 L_0691dc:
@@ -1860,8 +1860,8 @@ L_069222:
   RET();                                                        // 06922a
 }
 
-/* sound_shutdown @ 0x06922c */
-void sound_shutdown(void) {
+/* sound_shutdown_abi @ 0x06922c */
+void guest_sound_shutdown(void) {
   FN_ENTER(0x6922cu);
   ICOUNT(3);
   PUSH32(EBX);                                                  // 06922c
@@ -2269,8 +2269,8 @@ L_069673:
   RET();                                                        // 069686
 }
 
-/* sample_alloc_descriptor @ 0x069688 */
-void sample_alloc_descriptor(void) {
+/* sample_alloc_descriptor_abi @ 0x069688 */
+void guest_sample_alloc_descriptor(void) {
   FN_ENTER(0x69688u);
   ICOUNT(6);
   PUSH32(EBX);                                                  // 069688
@@ -2434,7 +2434,7 @@ void guest_sample_load(void) {
   if (S16(EBP + 0x10) == 0) goto L_0698ad;                      // 0697b3
   ICOUNT(34);
   EAX = EBP;                                                    // 0697b9
-  CALL(sample_alloc_descriptor, 0x697c0);                       // 0697bb
+  CALL(sample_alloc_descriptor_abi, 0x697c0);                   // 0697bb
   EAX = S32(EBP + 8);                                           // 0697c0
   S32(ESP) = EAX;                                               // 0697c3
   M8(EAX) = 0x18;                                               // 0697c6
@@ -2478,7 +2478,7 @@ void guest_sample_load(void) {
   ESP += 0xc;                                                   // 069845
   EBX = 0x81209;                                                // 069848 "masicall.cpp"
   EAX = g_message_buffer;                                       // 06984d
-  CALL(fatal_error, 0x69857);                                   // 069852
+  CALL(fatal_error_abi, 0x69857);                               // 069852
 L_069857:
   ICOUNT(4);
   EAX = 0;                                                      // 069857

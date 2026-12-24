@@ -72,8 +72,8 @@ L_066175:
   RET();                                                        // 06617d
 }
 
-/* vs_show @ 0x066180: (tournament=EAX): both robots and what the pilots say before a fight */
-void vs_show(void) {
+/* vs_show_abi @ 0x066180 */
+void guest_vs_show(void) {
   FN_ENTER(0x66180u);
   ICOUNT(35);
   PUSH32(EBX);                                                  // 066180
@@ -102,7 +102,7 @@ void vs_show(void) {
   ECX = 1;                                                      // 0661c4
   EBX = 1;                                                      // 0661c9
   EAX = M32(g_player1);                                         // 0661ce
-  M16(0x847ca) = SI;                                            // 0661d3
+  M16(g_vs_unused) = SI;                                        // 0661d3
   CALL(har_set_controller_abi, 0x661df);                        // 0661da
   EAX = M32(g_player2);                                         // 0661df
   S32(ESP + 0x1f4) = ECX;                                       // 0661e4
@@ -159,7 +159,7 @@ L_066273:
   CALL(w_memset, 0x66287);                                      // 066282
   EDX = 0x81103;                                                // 066287 "vs.bk"
   EAX = M32(g_buttons);                                         // 06628c
-  CALL(screen_load, 0x66296);                                   // 066291
+  CALL(screen_load_abi, 0x66296);                               // 066291
   EAX = M32(g_buttons);                                         // 066296
   CALL(frame_restore_abi, 0x662a0);                             // 06629b
   EDX = 0;                                                      // 0662a0
@@ -552,7 +552,7 @@ L_066746:
   M8(EDX + EAX * 4 + 0x642c) = BH;                              // 0667a9
 L_0667b0:
   ICOUNT(19);
-  CALL(f_01e5d8, 0x667b5);                                      // 0667b0
+  CALL(vs_screen_draw_abi, 0x667b5);                            // 0667b0
   EAX = g_screen;                                               // 0667b5
   CALL(screen_present_all_abi, 0x667bf);                        // 0667ba
   EAX = M32(g_controls);                                        // 0667bf
@@ -561,7 +561,7 @@ L_0667b0:
   EDX = 0;                                                      // 0667ce
   CALL(palette_fade_in_abi, 0x667d5);                           // 0667d0
   EAX = g_screen;                                               // 0667d5
-  CALL(ticks_since_last_frame, 0x667df);                        // 0667da
+  CALL(ticks_since_last_frame_abi, 0x667df);                    // 0667da
   CALL(get_ticks_abi, 0x667e4);                                 // 0667df
   ECX = EAX;                                                    // 0667e4
   EAX = M32(g_player1);                                         // 0667e6
@@ -575,7 +575,7 @@ L_0667b0:
   ESI = 1;                                                      // 066813
 L_066818:
   ICOUNT(8);
-  CALL(f_01e5d8, 0x6681d);                                      // 066818
+  CALL(vs_screen_draw_abi, 0x6681d);                            // 066818
   EAX = M32(g_anim_table);                                      // 06681d
   CALL(frame_present_abi, 0x66827);                             // 066822
   EAX = M32(g_anim_table);                                      // 066827
@@ -759,13 +759,13 @@ L_066a2f:
   EAX = (int16_t)BX;                                            // 066a5b
   if (EAX != 0xd3) goto L_066aa7;                               // 066a63
   ICOUNT(12);
-  CALL(f_01e5d8, 0x66a6a);                                      // 066a65
+  CALL(vs_screen_draw_abi, 0x66a6a);                            // 066a65
   EAX = g_screen;                                               // 066a6a
   EDX = 8;                                                      // 066a6f
   CALL(screen_present_all_abi, 0x66a79);                        // 066a74
-  EAX = 0x1e5d8;                                                // 066a79 &f_01e5d8
+  EAX = 0x1e5d8;                                                // 066a79 &vs_screen_draw_abi
   CALL(help_show_abi, 0x66a83);                                 // 066a7e
-  CALL(f_01e5d8, 0x66a88);                                      // 066a83
+  CALL(vs_screen_draw_abi, 0x66a88);                            // 066a83
   EAX = M32(g_anim_table);                                      // 066a88
   CALL(anim_table_new_frame_abi, 0x66a92);                      // 066a8d
   EAX = g_screen;                                               // 066a92
@@ -848,7 +848,7 @@ L_066b3a:
   CALL(lang_string_abi, 0x66bc3);                               // 066bbe
   PUSH32(EAX);                                                  // 066bc3
   PUSH32(g_message_buffer);                                     // 066bc4
-  EBP = 0x1e5d8;                                                // 066bc9 &f_01e5d8
+  EBP = 0x1e5d8;                                                // 066bc9 &vs_screen_draw_abi
   ECX = 0x118;                                                  // 066bce
   CALL(w_sprintf, 0x66bd8);                                     // 066bd3
   ESP += 0x10;                                                  // 066bd8
@@ -1566,7 +1566,7 @@ L_0677e4:
   ICOUNT(2);
   if (M8(g_melee_fought) == 0) goto L_06785c;                   // 06781a
   ICOUNT(13);
-  PUSH32(0x1e5d8);                                              // 06781c &f_01e5d8
+  PUSH32(0x1e5d8);                                              // 06781c &vs_screen_draw_abi
   PUSH32(1);                                                    // 067821
   EAX = 0xd5;                                                   // 067823
   PUSH32(1);                                                    // 067828
@@ -1609,7 +1609,7 @@ L_06785c:
   EDX = 0x3a;                                                   // 0678aa
   EAX = ESP + 0x1bc;                                            // 0678af
   CALL(menu_item_init_abi, 0x678bb);                            // 0678b6
-  CALL(f_01e5d8, 0x678c0);                                      // 0678bb
+  CALL(vs_screen_draw_abi, 0x678c0);                            // 0678bb
   DL = S8(ESP + 0x1d6);                                         // 0678c0
   DL &= 0xfc;                                                   // 0678c7
   S8(ESP + 0x1d6) = DL;                                         // 0678ca

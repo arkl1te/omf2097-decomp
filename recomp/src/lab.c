@@ -276,7 +276,7 @@ void tournaments_sort(int32_t count_arg) {
         uint32_t fd = (uint32_t)(int16_t)call_guest_cdecl(w_sopen, 2, path, 0x200);
         if (fd == 0xFFFFFFFF) {
             call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xA8), path);
-            call_guest(fatal_error, g_message_buffer, 0x10CB, 0x80D61 /* "mechlab.cpp" */, 0);
+            fatal_error(g_message_buffer, 0x10CB, 0x80D61 /* "mechlab.cpp" */);
         }
         call_guest(w_lseek, fd, FEE, 0, 0);
         call_guest(w_read, fd, fees + (uint32_t)(int32_t)i * 4, 4, 0);
@@ -829,11 +829,7 @@ static bool type_name(gptr name) {
         sprite_draw(LAB_SPRITE(PANELS, PANEL_TYPING), 0, 0);
         text_draw_wrapped(U32(g_font), 0xA1, 0x2C, lang_string(0xC1), 0x46, 0xFF, 16, 2, 6, 0);
         frame_save(U32(g_buttons));
-        PUSH32(0x45340 /* lab_draw_typing */);
-        PUSH32(0xFF);
-        PUSH32(0xA7);
-        PUSH32(LETTERS);
-        int32_t key = (int16_t)call_guest(text_input, U32(g_font), name, 0x71, 0x3E);
+        uint32_t key = text_input(U32(g_font), name, 0x71, 0x3E, LETTERS, 0xA7, 0xFF, 0x45340 /* lab_draw_typing */);
         if (key == KEY_ESCAPE) return false;
         if (key != KEY_ENTER) continue;
         ICOUNT(30);
@@ -1087,7 +1083,7 @@ void lab_run(void) {
         int32_t key = menu_read(&m, 0xFF);
         if ((m.key == 'e' || m.key == 'E') && U8(U32(g_pilot1) + PILOT_RANK) == 1) {
             pilot_save(U32(g_pilot1));
-            call_guest(tournament_ending_show, 0, 0, 0, 0);
+            tournament_ending_show();
             lab_open();
             main_open(false, false);
             continue;

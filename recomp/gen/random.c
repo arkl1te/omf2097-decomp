@@ -183,7 +183,7 @@ L_05e2f5:
   EBX = 0x80f37;                                                // 05e2f5 "random.cpp"
   EDX = 0x2f;                                                   // 05e2fa
   EAX = 0x80f42;                                                // 05e2ff "ERROR random.dat not found\n"
-  CALL(fatal_error, 0x5e309);                                   // 05e304
+  CALL(fatal_error_abi, 0x5e309);                               // 05e304
 L_05e309:
   ICOUNT(1);
   M8(g_rand_loaded) = 1;                                        // 05e309

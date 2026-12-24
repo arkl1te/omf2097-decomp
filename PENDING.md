@@ -3,21 +3,23 @@
 Open tasks and decisions for the native build in [recomp/](recomp/), as of 2026-12-23. How the build
 works, how to test it and which bugs are fixed is in [recomp/README.md](recomp/README.md).
 
-Order I recommend: run the rollback test, then decide on online play. The rest of the code can be converted at
-any time.
+Order I recommend: play the checks in section 3, run the rollback test, then decide on online play.
 
 Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.txt`.
 
 ## Status
 
-- 490 functions are hand-written C. `progress.py` shows 486 of 542 (83.2% of the instructions), as it
-  leaves out four that sit in the C library's part of the program (`str_scramble`, `str_descramble`,
-  `mem_free`, `mem_free_slot`).
-- All of them are checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
-  run show no unexplained difference. About 3% of the hand-written lines have not run in a saved check
-  (`linecover.py report` lists them).
+- **The rewrite is done.** All 528 functions of the game that can be reached without a network are hand-written C.
+  Nine more (1,017 instructions) only do something once another machine is connected; they stay as they were
+  recompiled (`gen/com.c`), and `progress.py` counts them apart.
+- All of it is checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
+  run show no unexplained difference. About 1.3% of the hand-written lines have not run in a saved
+  check: mostly the network's, running out of memory, and the end of the program (`linecover.py report`
+  lists them).
+- The C library (`gen/clib.c`) is still recompiled code too. The game calls it for files, memory, `sprintf`
+  and floating point.
 - For current numbers, run this from `recomp/`:
-  `../.venv/bin/python ../tools/recomp/progress.py 1000`
+  `../.venv/bin/python ../tools/recomp/progress.py`
 
 ## Decisions
 
@@ -26,34 +28,25 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 | Original modem/IPX network play | Skipped: too old to be worth it. Keep the generated code so the game still builds, but don't rewrite or test it. |
 | Online play with rollback | Not decided. Run the rollback test (below) first; it shows whether it can work. |
 
-## 1. Convert the rest
+## 1. What the code still needs
 
-The fight code is done, and split the way rollback needs it: `fight_run` in `recomp/src/fight.c` (the loop),
-`har_animate` in `recomp/src/animate.c` (a robot's script, then drawing the robot) and
-`screen_collect_drawings` in `recomp/src/objects.c` (the same for the arena's objects).
+- [ ] **Files that were rewritten first.** Many functions in the older files of `recomp/src` still use numbers for
+      fields (`U16(pilot + 0x108)`) that have names by now (`PILOT_HEALTH` in `har.h`).
+- [ ] **The C library.** Decide whether its calls should go to the host's own library one day (`w_sprintf`, `w_read`,
+      floating point). It would make the code read like normal C, but floating point has to round as the original does.
 
-Choosing pilots and robots and the one-player game are done too (`recomp/src/melee.c` and `pilots.c`), and so is
-the mech lab with its tournaments (`recomp/src/lab.c` the menus, `labfight.c`, `labdraw.c`, `rivals.c` and `mechlab.c`).
+The code is split the way rollback needs it: `fight_run` in `recomp/src/fight.c` (the loop), `har_animate` in
+`recomp/src/animate.c` (a robot's script, then drawing the robot) and `screen_collect_drawings` in
+`recomp/src/objects.c` (the same for the arena's objects).
 
-56 functions are left (13,928 instructions), 17 of them (2,550) for network play only. The largest are
-`vs_show` (1403), `shop_run` (1317), `har_load` (1107), `news_show` (951) and `gameplay_menu` (947). Next are the
-screens before and after fights: `vs_show`, `news_show`, `shop_run` and `tournament_ending_show`.
-
-The program also has an old copy of `screen_collect_drawings` at `0x24AC0` that nothing calls. Eight pieces of
-it used to be counted as functions; `symbols.txt` now lists them as dead, so they are neither translated nor
-counted.
+The program also has an old copy of `screen_collect_drawings` at `0x24AC0` that nothing calls. `symbols.txt` lists its
+pieces as dead, so they are neither translated nor counted.
 
 ## 2. Small tasks
 
-- [ ] Find out what the main menu's NETWORK option does in our build. It must fail cleanly, not crash
-      or hang. If it misbehaves, hide or disable it.
 - [ ] Search the older files in `recomp/src` for values kept across a call that can change them, where the
       original reads them again. Two mistakes of this kind turned up in `make_object` and
       `arena_hit_objects` (both fixed), and only tests aimed at those exact cases caught them.
-- [ ] Count network-only functions separately in `progress.py`, as otherwise it can never reach 100%.
-      `com.c` has 22 unconverted functions. The test scenarios reach four of them (`f_02b064`,
-      `f_02ba78`, `f_02d330`, `f_02db18`). Check what calls each of the other 18 before skipping it:
-      some message code is shared with recordings.
 
 Mistakes of the original that stay as they are here; changing them is for a separate repo later:
 
@@ -81,6 +74,14 @@ Mistakes of the original that stay as they are here; changing them is for a sepa
       variables behind it (`choose_tournament` and `tournaments_sort` in `recomp/src/lab.c`).
 - [ ] **New pilot without a name.** The question "SELECT PHOTO FOR PILOT" leaves out the name that was typed, as it
       isn't in the pilot's record yet (`choose_face` in `recomp/src/lab.c`).
+- [ ] **Arguments that start a game at once.** `ONE_PLAYER`, `TWO_PLAYER` and `TOURN` on the command line change the
+      first player's controls where they should change the second one's (`main_menu_run` in `recomp/src/main.c`).
+      After `ONE_PLAYER` the computer has them, so no key does anything on the pilots' screen. With `TOURN` the
+      mech lab's menus still work.
+- [ ] **News about the wrong arena.** The reports after a fight always say "Stadium", wherever it was (`news_text` in
+      `recomp/src/newsroom.c`).
+- [ ] **Arena keys at the mechanic's.** On the screen with the bill the arrow keys still change the arena, though it
+      isn't shown and the next fight picks its own (`shop_run` in `recomp/src/shop.c`).
 - [ ] **Electric walls of the Power Plant.** The arena's file gives both walls 20 damage, for robots that are
       knocked against them, but it is never dealt: `har_hurt` (`recomp/src/hits.c`) checks the script of the
       temporary move it has just made, which is always empty, not the one it was given. In test fights, robots
@@ -151,6 +152,7 @@ separate risk, which the checksums and a match between two PCs would show.
 ## Known limits
 
 - Network play is untested: the build has no modem or network support. Only single functions of the
-  network code are checked.
+  network code are checked. The game has no menu entry for it: another program (`NETARENA.EXE`) connects the
+  machines and starts the game with an argument of its own (`net_start` in `recomp/src/com.c`).
 - `sprite_draw` differs from the original on purpose, so a replay of `photo_draw` can report a mismatch
   in `g_dirty_cells`. A replay of `run_order_program` always reports one. The README explains why.

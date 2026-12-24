@@ -3,9 +3,12 @@
 #pragma once
 #include "guest.h"
 
+#define HAR_SIZE 0xA294
 #define HAR_SCRIPT_REST 0x08    /* gptr: the script of its move from the current letter on */
 #define HAR_STUN_WAIT 0x0C      /* uint16: set while a stunned robot can't be stunned again */
 #define HAR_MAY_START 0x0E      /* uint16: one bit for each category of move it may start */
+#define HAR_SOUNDS 0x10         /* uint8 [30]: the sounds its moves use, by their number there */
+#define HAR_MODEL 0x30          /* int16: robot, as in its file */
 #define HAR_BUTTONS 0x34        /* bit 0 punch, bit 1 kick, bits 4..7 direction (uint32 as queued) */
 #define HAR_PRESSED 0x38        /* uint32: the same, without what was held before */
 #define HAR_DIRECTION 0x40      /* uint8: direction as seen by the robot, 0 = none, from 1 = up clockwise */
@@ -59,8 +62,8 @@
 #define HAR_AI_FORWARD 0x8EC    /* to walk up to the opponent, */
 #define HAR_AI_BACK 0x8F0       /* and to walk away; all change with what works */
 #define HAR_AI_RECOVER 0x8F4    /* int32: ticks towards the next har_recover_moves */
-#define HAR_ARMOR_LEG 0x8F8     /* float: factors of the damage in tournaments */
-#define HAR_ARMOR_ARM 0x8FC
+#define HAR_POWER_ARMS 0x8F8    /* float: factors of the damage it does in tournaments */
+#define HAR_POWER_LEGS 0x8FC
 #define HAR_ARMOR 0x900         /* float: what the damage is divided by */
 #define HAR_HIT_FRAME 0x904     /* uint8: sprite of the move that hit it */
 #define HAR_HIT_STATE 0x905     /* uint8: and that move */
@@ -80,7 +83,7 @@
 #define HAR_COMBO 0x936         /* uint16, low 10 bits: hits of the combo so far */
 #define HAR_CHAIN_POINTS 0x938  /* uint16: the same for hits on a robot already flying */
 #define HAR_CHAIN 0x93C         /* uint8, low 7 bits */
-#define HAR_PUSHED 0x93D        /* uint8 */
+#define HAR_PUSHED 0x93D        /* uint8; bit 3: it is being loaded or only tried out */
 #define HAR_DAMAGE_PERCENT 0x93E        /* uint8, low 7 bits */
 #define HAR_RANGE 0x93E         /* uint16, bits 7..10: how far the opponent is, 0 (close) to 3 */
 #define HAR_LINKED 0x93F        /* uint8 */
@@ -104,7 +107,9 @@
 #define HAR_HIT_BY 0x96C        /* gptr: the opponent's move that hit it */
 #define HAR_MOVES 0x970
 
-enum { INPUT_COMPUTER = 5, INPUT_NETWORK = 9 };                                                         /* HAR_INPUT */
+enum { TOURNAMENT = 1, MATCH = 2 };                     /* g_match_kind: a tournament's, or any other */
+enum { INPUT_CUSTOM_1 = 1, INPUT_CUSTOM_2 = 2, INPUT_JOYSTICK_1 = 3, INPUT_JOYSTICK_2 = 4, INPUT_COMPUTER = 5, INPUT_KEYS_LEFT = 7,
+       INPUT_KEYS_RIGHT = 8, INPUT_NETWORK = 9 };                                                         /* HAR_INPUT */
 enum { HAR_THROWING = 0x10, HAR_BLOCKING = 0x20, HAR_CAN_BE_HIT = 0x40, HAR_ON_GROUND = 0x80 };        /* HAR_FLAGS */
 enum { HAR_MOVED = 0x01, HAR_BUSY = 0x02, HAR_FLYING = 0x08 };                                        /* HAR_SIDE */
 
@@ -129,7 +134,7 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define MOVE_RANGE 0x1F4        /* uint8: pixels, for throws */
 #define MOVE_POWER 0x1F5        /* uint8 */
 #define MOVE_OBJECT 0x1F6       /* uint8: move that its object goes on with; ticks for throws */
-#define MOVE_PART 0x1F7         /* uint8: the robot's part it uses, 1 and 3 legs, 2 and 4 arms */
+#define MOVE_PART 0x1F7         /* uint8: the robot's part it uses, 1 and 3 arms, 2 and 4 legs */
 #define MOVE_SCORE 0x1F8        /* uint8: points for a hit */
 #define MOVE_KEYS 0x1F9         /* input string */
 #define MOVE_VICTIM 0x210       /* gptr: script for the robot that is hit */
@@ -161,6 +166,7 @@ enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7
 #define PILOT_PHOTO_FILE 0x5B   /* char [13] */
 #define PILOT_BONUS 0x68        /* float: factor of the bonuses in its tournament */
 #define PILOT_PRIZES 0x6C       /* float: factor of the prizes, and of how fast the rivals get better */
+#define PILOT_QUOTES 0x70       /* gptr [10], one per language: what a rival says before a fight */
 #define PILOT_NUMBER 0x98       /* uint8: which of the game's own pilots, 0..10; also its photo */
 #define PILOT_DIFFICULTY 0x9A   /* uint16, bits 11..13: of its tournament, 0 (aluminum) to 3 (heavy metal); bits 1..6: the
                                    arena it fights in and 1, 0 = any */
@@ -266,4 +272,5 @@ static inline void move_link(gptr next, uint32_t from) { U8(next + MOVE_NEXT) = 
 
 void har_end_combo(gptr har);                           /* hits.c */
 void add_points(uint32_t side, int32_t points);
+void player_enter_score(void);                          /* melee.c */
 void debug_border(uint8_t r, uint8_t g, uint8_t b);     /* arena.c */

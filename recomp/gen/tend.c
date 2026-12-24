@@ -65,8 +65,8 @@ L_065815:
   RET();                                                        // 06581d
 }
 
-/* tournament_ending_show @ 0x065820: the end of the tournament that the first pilot has won */
-void tournament_ending_show(void) {
+/* tournament_ending_show_abi @ 0x065820 */
+void guest_tournament_ending_show(void) {
   FN_ENTER(0x65820u);
   ICOUNT(41);
   PUSH32(EBX);                                                  // 065820
@@ -122,7 +122,7 @@ void tournament_ending_show(void) {
   ESP += 0xc;                                                   // 0658ea
   EDX = 0x32;                                                   // 0658ed
   EAX = g_message_buffer;                                       // 0658f2
-  CALL(fatal_error, 0x658fc);                                   // 0658f7
+  CALL(fatal_error_abi, 0x658fc);                               // 0658f7
 L_0658fc:
   ICOUNT(33);
   EDX = 0x26;                                                   // 0658fc
@@ -226,7 +226,7 @@ L_065a24:
   EBX = 0xfa00;                                                 // 065a24
   DH = 0;                                                       // 065a29
   EAX = M32(g_back_buffer);                                     // 065a2b
-  M8(0x9146c) = DH;                                             // 065a30
+  M8(g_tend_unused) = DH;                                       // 065a30
   EDX = 0;                                                      // 065a36
   CALL(w_memset, 0x65a3d);                                      // 065a38
   ECX = M32(g_buttons);                                         // 065a3d
@@ -298,7 +298,7 @@ L_065ae2:
   EDX = ESP + 0x150;                                            // 065af6
   EAX = M32(g_buttons);                                         // 065afd
   BL = 0x3f;                                                    // 065b02
-  CALL(screen_load, 0x65b09);                                   // 065b04
+  CALL(screen_load_abi, 0x65b09);                               // 065b04
   M8(g_brightness) = BL;                                        // 065b09
   if (M8(g_melee_extra) != 0) goto L_065b1d;                    // 065b16
   ICOUNT(1);
@@ -582,7 +582,7 @@ L_065dfb:
   BH |= 1;                                                      // 065e68
   EDX = 0;                                                      // 065e6b
   M8(g_screen_busy) = BH;                                       // 065e6d
-  CALL(ticks_since_last_frame, 0x65e78);                        // 065e73
+  CALL(ticks_since_last_frame_abi, 0x65e78);                    // 065e73
   if (SI != 0) goto L_0660c0;                                   // 065e7b
 L_065e81:
   ICOUNT(7);

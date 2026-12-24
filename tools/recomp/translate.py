@@ -128,6 +128,11 @@ def fname(a):
     return SYMS.func.get(a) or f'f_{a:06x}'
 
 
+def original(a):
+    """C name of the generated version of a replaced function; with `hook` as well it has a wrapper in runtime/hooks.c."""
+    return ('hook_' if a in SYMS.hooked else 'guest_') + SYMS.func[a]
+
+
 RET_BITS = {'void': 0, 'uint8_t': 8, 'int8_t': 8, 'char': 8, 'uint16_t': 16, 'int16_t': 16}
 
 
@@ -136,7 +141,7 @@ def adapter(a):
     name = SYMS.func[a]
     ret, params = SYMS.replaced[a]
     if ret == 'isr':      # interrupt handler: everything preserved, returns with iretd
-        return (f'void {name}_abi(void) {{\n  ORIGINAL_IF_CHOSEN(guest_{name});\n  FN_ENTER(0x{a:x}u);\n  uint32_t saved_eax = EAX;\n  {name}();\n'
+        return (f'void {name}_abi(void) {{\n  ORIGINAL_IF_CHOSEN({original(a)});\n  FN_ENTER(0x{a:x}u);\n  uint32_t saved_eax = EAX;\n  {name}();\n'
                 f'  EAX = saved_eax;\n  cpu.ret = POP32(); cpu.cs = (uint16_t)POP32(); set_eflags(POP32());\n}}\n')
     # Arguments 5 and up are on the stack (the callee pops them), above the return address.
     if a in SYMS.stack_only:
@@ -148,7 +153,7 @@ def adapter(a):
     store = {0: f'{call};', 8: f'AL = (uint8_t){call};', 16: f'AX = (uint16_t){call};'}.get(bits, f'EAX = (uint32_t){call};')
     nstack = len(params) if a in SYMS.stack_only else max(0, len(params) - 4)
     ret_stmt = f'RET_N({4 * nstack});' if nstack else 'RET();'
-    return f'void {name}_abi(void) {{\n  ORIGINAL_IF_CHOSEN(guest_{name});\n  FN_ENTER(0x{a:x}u);\n  {store}\n  {ret_stmt}\n}}\n'
+    return f'void {name}_abi(void) {{\n  ORIGINAL_IF_CHOSEN({original(a)});\n  FN_ENTER(0x{a:x}u);\n  {store}\n  {ret_stmt}\n}}\n'
 
 
 
@@ -1238,6 +1243,8 @@ def main():
             f.write(f'void {fname(e)}(void);\n')
             if e in SYMS.hooked or e in SYMS.replaced:
                 f.write(f'void guest_{SYMS.func[e]}(void);\n')
+            if e in SYMS.hooked and e in SYMS.replaced:
+                f.write(f'void hook_{SYMS.func[e]}(void);\n')
         f.write('\n/* Hand-written replacements (src/) */\n')
         for e, (ret, params) in sorted(SYMS.replaced.items()):
             plist = ', '.join(f'{t} {n}' for t, n in params) or 'void'
@@ -1266,7 +1273,7 @@ def main():
         f.write('const struct replaced_fn replaced_fns[] = {\n')
         for e, (ret, params) in sorted(SYMS.replaced.items()):
             if ret != 'isr':
-                f.write(f'  {{0x{e:x}u, guest_{SYMS.func[e]}, {fname(e)}, {RET_BITS.get(ret, 32)}, "{SYMS.func[e]}", {int(e in SYMS.stack_only)}}},\n')
+                f.write(f'  {{0x{e:x}u, {original(e)}, {fname(e)}, {RET_BITS.get(ret, 32)}, "{SYMS.func[e]}", {int(e in SYMS.stack_only)}}},\n')
         f.write('};\n')
         f.write(f'const unsigned replaced_fn_count = {sum(1 for r, _ in SYMS.replaced.values() if r != "isr")};\n')
         f.write('const struct replaced_fn replaced_isrs[] = {    /* interrupt handlers */\n')

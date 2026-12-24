@@ -1829,7 +1829,7 @@ L_030fbb:
   ESP += 0xc;                                                   // 030fdc
   EDX = 0x307;                                                  // 030fdf
   EAX = g_message_buffer;                                       // 030fe4
-  CALL(fatal_error, 0x30fee);                                   // 030fe9
+  CALL(fatal_error_abi, 0x30fee);                               // 030fe9
 L_030fee:
   ICOUNT(12);
   CALL(net_end_frame_abi, 0x30ff3);                             // 030fee
@@ -3101,7 +3101,7 @@ L_0321ba:
   ICOUNT(9);
   CH = 1;                                                       // 032213
   EAX = 0x1e5c8;                                                // 032215 &fight_frame_draw_abi
-  M8(0x905ed) = CH;                                             // 03221a
+  M8(g_net_wait_reply) = CH;                                    // 03221a
   CALL(fight_menu_abi, 0x32225);                                // 032220
   CALL(net_wait_reply_abi, 0x3222a);                            // 032225
   EAX = 0;                                                      // 03222a

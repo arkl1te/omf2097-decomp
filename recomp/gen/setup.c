@@ -18,7 +18,7 @@ L_063874:
   { uint16_t a = AX, b = AX; uint16_t r = (uint16_t)(a & b); cpu.cf = 0; cpu.of = 0; cpu.zf = (r == 0); cpu.sf = (r >> 15) & 1;  }  // 063879
   if (!cpu.zf) { IRQ_POLL_AT(0x6387cu); goto L_063870; }        // 06387c
   ICOUNT(1);
-  { sound_card_is_ultrasound(); return; }                       // 06387e
+  { sound_card_is_ultrasound_abi(); return; }                   // 06387e
 }
 
 /* inputs_check_abi @ 0x063884 */
@@ -64,7 +64,7 @@ L_0638e2:
   ICOUNT(17);
   EDX = 0x80f9e;                                                // 0638e2 "main.bk"
   EAX = M32(g_buttons);                                         // 0638e7
-  CALL(screen_load, 0x638f1);                                   // 0638ec
+  CALL(screen_load_abi, 0x638f1);                               // 0638ec
   EAX = M32(g_buttons);                                         // 0638f1
   CALL(frame_restore_abi, 0x638fb);                             // 0638f6
   EDX = 0;                                                      // 0638fb

@@ -247,6 +247,13 @@ void arena_start_abi(void) {
   RET();
 }
 
+void har_load_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_har_load);
+  FN_ENTER(0x1b2d0u);
+  har_load((gptr)EAX, (gptr)EDX, (uint32_t)EBX, (uint32_t)ECX);
+  RET();
+}
+
 void har_prepare_moves_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_har_prepare_moves);
   FN_ENTER(0x1d6f8u);
@@ -296,6 +303,13 @@ void move_init_abi(void) {
   RET();
 }
 
+void status_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_status_draw);
+  FN_ENTER(0x1e5c0u);
+  status_draw();
+  RET();
+}
+
 void fight_frame_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_fight_frame_draw);
   FN_ENTER(0x1e5c8u);
@@ -310,6 +324,13 @@ void scores_frame_draw_abi(void) {
   RET();
 }
 
+void vs_screen_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_vs_screen_draw);
+  FN_ENTER(0x1e5d8u);
+  vs_screen_draw();
+  RET();
+}
+
 void melee_frame_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_melee_frame_draw);
   FN_ENTER(0x1e5e0u);
@@ -317,10 +338,10 @@ void melee_frame_draw_abi(void) {
   RET();
 }
 
-void vs_frame_draw_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_vs_frame_draw);
+void news_frame_draw_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_news_frame_draw);
   FN_ENTER(0x1e5e8u);
-  vs_frame_draw();
+  news_frame_draw();
   RET();
 }
 
@@ -342,6 +363,20 @@ void mechlab_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_mechlab_draw);
   FN_ENTER(0x1e610u);
   mechlab_draw();
+  RET();
+}
+
+void damage_shade_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_damage_shade);
+  FN_ENTER(0x1e618u);
+  damage_shade((gptr)EAX, (gptr)EDX, (uint32_t)EBX);
+  RET();
+}
+
+void damage_shade_reversed_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_damage_shade_reversed);
+  FN_ENTER(0x1e678u);
+  damage_shade_reversed((gptr)EAX, (gptr)EDX, (uint32_t)EBX);
   RET();
 }
 
@@ -377,6 +412,13 @@ void anim_run_script_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_anim_run_script);
   FN_ENTER(0x1ed60u);
   anim_run_script((gptr)EAX, (int32_t)EDX);
+  RET();
+}
+
+void anim_load_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_anim_load);
+  FN_ENTER(0x21090u);
+  anim_load((gptr)EAX, (int32_t)EDX);
   RET();
 }
 
@@ -576,6 +618,13 @@ void backdrop_free_abi(void) {
   RET();
 }
 
+void screen_load_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_screen_load);
+  FN_ENTER(0x281b0u);
+  screen_load((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
 void buttons_unhighlight_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_buttons_unhighlight);
   FN_ENTER(0x29184u);
@@ -772,10 +821,24 @@ void text_box_show_abi(void) {
   RET_N(4);
 }
 
+void com_construct_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_com_construct);
+  FN_ENTER(0x2b064u);
+  com_construct();
+  RET();
+}
+
 void netmsg_slot_clear_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_netmsg_slot_clear);
   FN_ENTER(0x2b088u);
   netmsg_slot_clear((gptr)EAX);
+  RET();
+}
+
+void recorder_exit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_recorder_exit);
+  FN_ENTER(0x2b090u);
+  EAX = (uint32_t)recorder_exit((gptr)EAX);
   RET();
 }
 
@@ -814,10 +877,24 @@ void recording_close_abi(void) {
   RET();
 }
 
+void recording_play_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_recording_play);
+  FN_ENTER(0x2bde8u);
+  recording_play((gptr)EAX);
+  RET();
+}
+
 void net_record_message_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_net_record_message);
   FN_ENTER(0x2be68u);
   net_record_message((gptr)EAX, (gptr)EDX);
+  RET();
+}
+
+void netmsg_process_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_netmsg_process);
+  FN_ENTER(0x2c31cu);
+  netmsg_process((gptr)EAX);
   RET();
 }
 
@@ -842,10 +919,31 @@ void netmsg_record_abi(void) {
   RET();
 }
 
+void netmsg_read_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_netmsg_read);
+  FN_ENTER(0x2d10cu);
+  EAX = (uint32_t)netmsg_read((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
 void event_send_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_event_send);
   FN_ENTER(0x2d1f4u);
   event_send((uint32_t)EAX, (uint32_t)EDX, (gptr)EBX);
+  RET();
+}
+
+void net_leave_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_leave);
+  FN_ENTER(0x2d2e8u);
+  net_leave();
+  RET();
+}
+
+void net_start_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_start);
+  FN_ENTER(0x2d330u);
+  net_start();
   RET();
 }
 
@@ -860,6 +958,13 @@ void net_screen_close_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_net_screen_close);
   FN_ENTER(0x2d428u);
   EAX = (uint32_t)net_screen_close((gptr)EAX);
+  RET();
+}
+
+void net_receive_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_receive);
+  FN_ENTER(0x2db18u);
+  net_receive();
   RET();
 }
 
@@ -909,6 +1014,13 @@ void netmsg_store_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_netmsg_store);
   FN_ENTER(0x2ebdcu);
   netmsg_store((gptr)EAX);
+  RET();
+}
+
+void net_sync_init_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_sync_init);
+  FN_ENTER(0x2ecb8u);
+  EAX = (uint32_t)net_sync_init((gptr)EAX);
   RET();
 }
 
@@ -1192,6 +1304,13 @@ void text_draw_shaded_abi(void) {
   RET_N(8);
 }
 
+void text_input_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_text_input);
+  FN_ENTER(0x36eb8u);
+  EAX = (uint32_t)text_input((gptr)EAX, (gptr)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4), (uint32_t)S32(ESP + 8), (uint32_t)S32(ESP + 12), (uint32_t)S32(ESP + 16));
+  RET_N(16);
+}
+
 void help_show_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_help_show);
   FN_ENTER(0x37b80u);
@@ -1259,10 +1378,45 @@ void timer_uninstall_abi(void) {
   RET();
 }
 
+void main_construct_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_main_construct);
+  FN_ENTER(0x38340u);
+  main_construct();
+  RET();
+}
+
+void read_setup_ini_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_read_setup_ini);
+  FN_ENTER(0x383c8u);
+  read_setup_ini();
+  RET();
+}
+
+void main_menu_run_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_main_menu_run);
+  FN_ENTER(0x384ecu);
+  main_menu_run();
+  RET();
+}
+
+void game_main_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_game_main);
+  FN_ENTER(0x38df4u);
+  EAX = (uint32_t)game_main((int32_t)EAX, (gptr)EDX);
+  RET();
+}
+
 void fatal_message_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_fatal_message);
   FN_ENTER(0x39518u);
   fatal_message((int32_t)EAX, (int32_t)EDX, (gptr)EBX);
+  RET();
+}
+
+void fatal_error_abi(void) {
+  ORIGINAL_IF_CHOSEN(hook_fatal_error);
+  FN_ENTER(0x39524u);
+  fatal_error((gptr)EAX, (uint32_t)EDX, (gptr)EBX);
   RET();
 }
 
@@ -1840,10 +1994,10 @@ void melee_next_opponent_abi(void) {
   RET();
 }
 
-void vs_continue_box_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_vs_continue_box);
+void news_continue_box_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_news_continue_box);
   FN_ENTER(0x4b3dcu);
-  EAX = (uint32_t)vs_continue_box();
+  EAX = (uint32_t)news_continue_box();
   RET();
 }
 
@@ -2085,6 +2239,13 @@ void settings_set_defaults_abi(void) {
   RET();
 }
 
+void settings_load_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_settings_load);
+  FN_ENTER(0x56478u);
+  settings_load((gptr)EAX);
+  RET();
+}
+
 void settings_save_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_settings_save);
   FN_ENTER(0x56700u);
@@ -2190,6 +2351,13 @@ void palette_noop_abi(void) {
   RET();
 }
 
+void ticks_since_last_frame_abi(void) {
+  ORIGINAL_IF_CHOSEN(hook_ticks_since_last_frame);
+  FN_ENTER(0x57370u);
+  EAX = (uint32_t)ticks_since_last_frame((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
 void anim_recolor_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_anim_recolor);
   FN_ENTER(0x573c8u);
@@ -2292,6 +2460,20 @@ void name_title_case_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_name_title_case);
   FN_ENTER(0x58a88u);
   EAX = (uint32_t)name_title_case((gptr)EAX);
+  RET();
+}
+
+void news_text_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_news_text);
+  FN_ENTER(0x58b4cu);
+  news_text((int32_t)EAX, (gptr)EDX, (gptr)EBX);
+  RET();
+}
+
+void news_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_news_show);
+  FN_ENTER(0x58f30u);
+  news_show((gptr)EAX, (gptr)EDX);
   RET();
 }
 
@@ -2404,6 +2586,13 @@ void sprite_draw_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_sprite_draw);
   FN_ENTER(0x5aa3cu);
   sprite_draw((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
+  RET();
+}
+
+void sprite_draw_plain_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sprite_draw_plain);
+  FN_ENTER(0x5b8c8u);
+  sprite_draw_plain((gptr)EAX, (int32_t)EDX, (int32_t)EBX);
   RET();
 }
 
@@ -2841,6 +3030,13 @@ void advanced_menu_abi(void) {
   RET();
 }
 
+void gameplay_menu_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_gameplay_menu);
+  FN_ENTER(0x6157cu);
+  gameplay_menu();
+  RET();
+}
+
 void joystick_menu_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_joystick_menu);
   FN_ENTER(0x62598u);
@@ -2890,11 +3086,32 @@ void inputs_check_abi(void) {
   RET();
 }
 
+void repair_cost_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_repair_cost);
+  FN_ENTER(0x63a90u);
+  EAX = (uint32_t)repair_cost((gptr)EAX);
+  RET();
+}
+
+void shop_run_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_shop_run);
+  FN_ENTER(0x63bc8u);
+  shop_run();
+  RET();
+}
+
 void text_sound_schedule_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_text_sound_schedule);
   FN_ENTER(0x64fe8u);
   text_sound_schedule((int32_t)EAX);
   RET();
+}
+
+void text_sound_play_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_text_sound_play);
+  FN_ENTER(0x6510cu);
+  text_sound_play((uint32_t)S32(ESP + 4));
+  RET_N(4);
 }
 
 void load_block_abi(void) {
@@ -2967,10 +3184,24 @@ void str_visible_length_abi(void) {
   RET();
 }
 
+void tournament_ending_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_tournament_ending_show);
+  FN_ENTER(0x65820u);
+  tournament_ending_show();
+  RET();
+}
+
 void vs_random_dark_x_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_vs_random_dark_x);
   FN_ENTER(0x66100u);
   EAX = (uint32_t)vs_random_dark_x((int32_t)EAX, (int32_t)EDX);
+  RET();
+}
+
+void vs_show_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_vs_show);
+  FN_ENTER(0x66180u);
+  vs_show((uint32_t)EAX);
   RET();
 }
 
@@ -3041,6 +3272,13 @@ void voice_is_playing_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_voice_is_playing);
   FN_ENTER(0x689b8u);
   EAX = (uint32_t)voice_is_playing((uint32_t)EAX);
+  RET();
+}
+
+void music_load_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_music_load);
+  FN_ENTER(0x689f4u);
+  EAX = (uint32_t)music_load((uint32_t)EAX);
   RET();
 }
 
@@ -3121,6 +3359,13 @@ void sound_card_is_none_abi(void) {
   RET();
 }
 
+void sound_card_is_ultrasound_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sound_card_is_ultrasound);
+  FN_ENTER(0x68fc0u);
+  EAX = (uint32_t)sound_card_is_ultrasound();
+  RET();
+}
+
 void sample_reserve_buffers_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_sample_reserve_buffers);
   FN_ENTER(0x69020u);
@@ -3132,6 +3377,20 @@ void voice_samples_release_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_voice_samples_release);
   FN_ENTER(0x69068u);
   voice_samples_release();
+  RET();
+}
+
+void sound_init_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sound_init);
+  FN_ENTER(0x690acu);
+  EAX = (uint32_t)sound_init();
+  RET();
+}
+
+void sound_shutdown_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sound_shutdown);
+  FN_ENTER(0x6922cu);
+  sound_shutdown();
   RET();
 }
 
@@ -3181,6 +3440,13 @@ void sample_release_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_sample_release);
   FN_ENTER(0x69648u);
   sample_release((gptr)EAX);
+  RET();
+}
+
+void sample_alloc_descriptor_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_sample_alloc_descriptor);
+  FN_ENTER(0x69688u);
+  sample_alloc_descriptor((gptr)EAX);
   RET();
 }
 

@@ -275,8 +275,7 @@ static uint8_t in8(uint16_t port) {
         vga.attr_flip = 0;
         IRQ_POLL();
 #ifdef OMF_TRACE
-        static unsigned test_reads;
-        if (SELFTEST) return ++test_reads & 2 ? 0x09 : 0x00;       /* nobody looks: don't wait for real frames */
+        if (SELFTEST) return selftest_retrace() ? 0x09 : 0x00;     /* nobody looks: don't wait for real frames */
 #endif
         uint8_t st = vga_status();
         /* A tight retrace-wait loop: sleep instead of spinning, but wake for the next timer tick. */

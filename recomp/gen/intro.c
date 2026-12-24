@@ -5,8 +5,8 @@
 #include "funcs.h"
 #include "symbols.h"
 
-/* text_input @ 0x036eb8: (font, text, x, y, letters, colour, background, callback): types a text */
-void text_input(void) {
+/* text_input_abi @ 0x036eb8 */
+void guest_text_input(void) {
   FN_ENTER(0x36eb8u);
   ICOUNT(26);
   PUSH32(ESI);                                                  // 036eb8
@@ -1096,7 +1096,7 @@ L_037f6d:
   EDX = 0x80a1e;                                                // 037f98 "intro.bk"
   EAX = M32(g_buttons);                                         // 037f9d
   EBX = 0x4830;                                                 // 037fa2
-  CALL(screen_load, 0x37fac);                                   // 037fa7
+  CALL(screen_load_abi, 0x37fac);                               // 037fa7
   DL = 0x3f;                                                    // 037fac
   EAX = M32(g_anim_table);                                      // 037fae
   M8(g_brightness) = DL;                                        // 037fb3
@@ -1111,7 +1111,7 @@ L_037f6d:
   BL |= 1;                                                      // 037fe1
   EDX = 0;                                                      // 037fe4
   M8(g_screen_busy) = BL;                                       // 037fe6
-  CALL(ticks_since_last_frame, 0x37ff1);                        // 037fec
+  CALL(ticks_since_last_frame_abi, 0x37ff1);                    // 037fec
   if (SI != 0) goto L_038130;                                   // 037ff4
 L_037ffa:
   ICOUNT(2);
@@ -1126,7 +1126,7 @@ L_037ffa:
   S32(ESP + 0x130) = EDX;                                       // 038021
   EDX = 9;                                                      // 038028
   BL = 0;                                                       // 03802d
-  CALL(ticks_since_last_frame, 0x38034);                        // 03802f
+  CALL(ticks_since_last_frame_abi, 0x38034);                    // 03802f
   ESI = EAX;                                                    // 038034
   EAX &= 0xffff;                                                // 038036
   if (EAX != 9) goto L_038042;                                  // 03803e

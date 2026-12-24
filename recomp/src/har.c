@@ -1,5 +1,5 @@
 /* Robots (HARs) in a fight: movement, input and the values of their moves, rewritten from the
- * recompiled code (in progress). Positions and speeds are 24.8 fixed point. */
+ * recompiled code. Positions and speeds are 24.8 fixed point. */
 #include "har.h"
 #include "tags.h"
 #include "float.h"
@@ -281,7 +281,7 @@ void har_prepare_moves(gptr har) {
         bool mode_script = enhanced && U32(extra + 4 * hyper) && strlen(gstr(U32(extra + 4 * hyper))) > 1;
         if (U8(g_match_kind) == 2 && mode_script) anim_set_script(m, U32(extra + 4 * hyper));
         if (U8(g_match_kind) != 2 && (part == 1 || part == 2)) {
-            uint32_t level = part == 1 ? U16(pilot + 0x1C) >> 10 & 0x1F : U16(pilot + 0x1E) & 0x1F;      /* leg, arm speed */
+            uint32_t level = part == 1 ? U16(pilot + 0x1C) >> 10 & 0x1F : U16(pilot + 0x1E) & 0x1F;      /* arm, leg speed */
             if (U32(extra + 4 * level)) anim_set_script(m, U32(extra + 4 * level));
         }
         if (U8(g_match_kind) == 1 && mode_script) anim_set_script(m, U32(extra + 4 * hyper));
@@ -485,7 +485,7 @@ void har_control(gptr har) {
     static const uint8_t mirrored[9] = {0, 1, 8, 7, 6, 5, 4, 3, 2};
     ICOUNT(70);
     /* The setting JUMP HEIGHT, in percent, as a factor; it changes how far a jump goes. */
-    int32_t across = dbl_to_fixed(dbl_mul(dbl_from_int(I16(0x8E5DE)), 0.01));
+    int32_t across = dbl_to_fixed(dbl_mul(dbl_from_int(I16(g_jump_height)), 0.01));
     if (U8(g_replay_flags) & 2) return;
     uint32_t direction = U8(har + HAR_BUTTONS) >> 4;
     bool left = har_faces_left(har);

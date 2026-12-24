@@ -226,8 +226,6 @@ void second_colors_copy_reversed(uint32_t unused, uint32_t count, gptr src, gptr
 #define DRAW_SURFACE 0x8E48Cu           /* gptr: pixels drawn into */
 #define DRAW_PITCH 0x8E498u             /* int16: bytes per row */
 #define DRAW_CLIP 0x8E49Cu              /* int16 x0, y0, x1, y1 */
-#define DRAW_SCALE_X 0x8E4C4u           /* percent; only 100 is supported, others take the slow path */
-#define DRAW_LEVEL 0x8E4C6u             /* opacity: 0xFF solid, less = dithered */
 #define REMAP_TABLES 0x8BF7Bu           /* 256 bytes each, numbered from 1 */
 #define REMAP_SHADOW 0x8C37Bu           /* the table g_remap_table normally points to */
 #define GROUND_Y 190                    /* shadows are flattened towards this row */
@@ -242,7 +240,7 @@ struct drawing {
     int32_t x, y;                       /* the sprite's origin corner on the screen */
     int32_t pitch, clip_x0, clip_y0, clip_x1, clip_y1;
     uint32_t level;
-    bool plain;                         /* unscaled, solid: copy the pixels */
+    bool plain;                         /* not scaled, solid: copy the pixels */
     bool row_shown;                     /* shadows show one source row in four */
     uint32_t forward, reversed;         /* guest functions that draw a run (sprite_draw_with) */
 };
@@ -253,7 +251,7 @@ static void text_box_y(int32_t top, int32_t bottom) { U32(g_text_box + 8) = (uin
 static struct drawing drawing_begin(gptr sprite, int32_t x, int32_t y) {
     struct drawing d = {.sprite = sprite, .pixels = U32(DRAW_SURFACE), .flags = U16(g_draw_flags), .x = x, .y = y,
                         .pitch = I16(DRAW_PITCH), .clip_x0 = I16(DRAW_CLIP), .clip_y0 = I16(DRAW_CLIP + 2),
-                        .clip_x1 = I16(DRAW_CLIP + 4), .clip_y1 = I16(DRAW_CLIP + 6), .level = U8(DRAW_LEVEL)};
+                        .clip_x1 = I16(DRAW_CLIP + 4), .clip_y1 = I16(DRAW_CLIP + 6), .level = U8(g_draw_level)};
     return d;
 }
 
@@ -327,8 +325,10 @@ static void draw_custom_run(struct drawing *d, gptr dst, gptr src, uint32_t coun
 
 /* The screen row of row `n` of the sprite. */
 static int32_t sprite_row(const struct drawing *d, int32_t n) {
-    if (U8(g_draw_scale) != 100) n = scaled(n);
-    else if (d->flags & SHADOW) n >>= 2;
+    if (!d->plain) {
+        if (U8(g_draw_scale) != 100) n = scaled(n);
+        else if (d->flags & SHADOW) n >>= 2;
+    }
     return d->flags & FLIP ? d->y - n : d->y + n;
 }
 
@@ -392,16 +392,35 @@ void sprite_draw_with(gptr sprite, int32_t x, int32_t y, uint32_t forward, uint3
     draw_runs(&d, draw_custom_run);
 }
 
+/* Variables with the drawing's limits, which only the assembly parts of the original use. */
+static void note_limits(const struct drawing *d) {
+    U32(0x90EFC) = (uint32_t)d->clip_x1;
+    U32(0x90F00) = (uint32_t)d->clip_y1;
+    U32(0x90EF4) = (uint32_t)d->clip_x0;
+    U32(0x90EF8) = (uint32_t)d->clip_y0;
+    U32(0x90F04) = (uint32_t)d->pitch;
+}
+
+/* The vertical place of a sprite that is only copied. */
+static void place_y_plain(struct drawing *d) {
+    int32_t height = I16(d->sprite + SPRITE_HEIGHT);
+    d->plain = true;
+    d->pitch = 320;
+    if (d->flags & FLIP) {
+        d->y -= I16(d->sprite + SPRITE_Y);
+        text_box_y(d->y - height, d->y + 1);
+    } else {
+        d->y += I16(d->sprite + SPRITE_Y);
+        text_box_y(d->y, d->y + height + 1);
+    }
+}
+
 /* Draw a sprite at (x, y) as g_draw_flags says. The box it covers is left in g_text_box. */
 void sprite_draw(gptr sprite, int32_t x, int32_t y) {
     ICOUNT(116);
     if (!U16(sprite + SPRITE_WIDTH)) return;
     struct drawing d = drawing_begin(sprite, x, y);
-    U32(0x90EFC) = (uint32_t)d.clip_x1;
-    U32(0x90F00) = (uint32_t)d.clip_y1;
-    U32(0x90EF4) = (uint32_t)d.clip_x0;
-    U32(0x90EF8) = (uint32_t)d.clip_y0;
-    U32(0x90F04) = (uint32_t)d.pitch;
+    note_limits(&d);
     if (d.flags & REMAP_MASK) {
         U32(g_remap_table) = REMAP_TABLES + ((d.flags & REMAP_MASK) >> 5) * 256;
         sprite_draw_with(sprite, x, y, 0x5A158 /* remap_bytes */, 0x5A158);
@@ -409,19 +428,10 @@ void sprite_draw(gptr sprite, int32_t x, int32_t y) {
         return;
     }
     place_x(&d);
-    int32_t height = I16(sprite + SPRITE_HEIGHT);
-    if (!(d.flags & ~(uint32_t)(MIRROR | FLIP)) && d.level == 0xFF && U8(DRAW_SCALE_X) == 100 && U8(g_draw_scale) == 100) {
-        d.plain = true;
-        d.pitch = 320;
-        if (d.flags & FLIP) {
-            d.y -= I16(sprite + SPRITE_Y);
-            text_box_y(d.y - height, d.y + 1);
-        } else {
-            d.y += I16(sprite + SPRITE_Y);
-            text_box_y(d.y, d.y + height + 1);
-        }
+    if (!(d.flags & ~(uint32_t)(MIRROR | FLIP)) && d.level == 0xFF && U8(g_draw_scale_x) == 100 && U8(g_draw_scale) == 100) {
+        place_y_plain(&d);
     } else if (d.flags & SHADOW) {
-        int32_t quarter = height >> 2, shown = scaled(quarter);
+        int32_t quarter = I16(sprite + SPRITE_HEIGHT) >> 2, shown = scaled(quarter);
         if (d.flags & FLIP) {
             d.y += shown - quarter;
             text_box_y(d.y - shown, d.y + 1);
@@ -432,6 +442,16 @@ void sprite_draw(gptr sprite, int32_t x, int32_t y) {
     } else {
         place_y(&d);
     }
+    draw_runs(&d, draw_run);
+}
+
+/* Draw a sprite without any effects but mirroring. */
+void sprite_draw_plain(gptr sprite, int32_t x, int32_t y) {
+    struct drawing d = drawing_begin(sprite, x, y);
+    ICOUNT(60);
+    note_limits(&d);
+    place_x(&d);
+    place_y_plain(&d);
     draw_runs(&d, draw_run);
 }
 
@@ -526,7 +546,7 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
         if (i == 15 && before_robots) call_guest_at(before_robots, EAX, EDX, EBX, ECX);
         if (!(sprite = U32(e + DRAW_SPRITE))) continue;
         ICOUNT(55);
-        for (uint32_t k = 0; k < 5; k++) U8(DRAW_SCALE_X + k) = U8(e + DRAW_C52 + k);
+        for (uint32_t k = 0; k < 5; k++) U8(g_draw_scale_x + k) = U8(e + DRAW_C52 + k);
         uint16_t mode = U16(e + DRAW_MODE);
         uint8_t kind = U8(e + DRAW_MODE + 1);
         int32_t x = I32(e + DRAW_X), y = I32(e + DRAW_Y);
@@ -648,7 +668,7 @@ void sprite_grab(gptr sprite, int32_t x, int32_t y, int32_t width, int32_t heigh
     U16(sprite + SPRITE_SIZE) = (uint16_t)sprite_encode(sprite, x + left, y + top, shown_width, shown_height);
     U32(sprite + SPRITE_DATA) = mem_alloc(U16(sprite + SPRITE_SIZE));
     if (!U32(sprite + SPRITE_DATA)) {
-        call_guest(fatal_error, 0x80F0C /* "RAN OUT OF MEMORY!!!!!!!!!!!!" */, 0x1A6, 0x80F00 /* "objover.cpp" */, 0);
+        fatal_error(0x80F0C /* "RAN OUT OF MEMORY!!!!!!!!!!!!" */, 0x1A6, 0x80F00 /* "objover.cpp" */);
         return;
     }
     sprite_encode(sprite, x + left, y + top, shown_width, shown_height);

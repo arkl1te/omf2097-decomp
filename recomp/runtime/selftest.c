@@ -6,7 +6,8 @@
  * memory but the dead stack, the display palette, interrupt vectors, and the ports, interrupts and
  * sound driver calls it used, in order) and exits with status 0 when every run matched. A stand-in
  * for the sound driver gives random answers, the same ones to both. A fatal error of the game, or a
- * division by zero, ends the call instead of the program. Files that a run changes are compared too, and put back.
+ * division by zero, ends the call instead of the program. What the screen shows is compared at each wait for its
+ * retrace. Files that a run changes are compared too, and put back.
  *
  * SPEC lists the arguments in calling order (EAX, EDX, EBX, ECX, then the stack), comma-separated:
  *   pN      pointer to N random bytes (pN..M: bytes 0..M)   zN   pointer to N zero bytes
@@ -49,15 +50,16 @@
  *           functions that wait (set g_timer_installed to 0 so that the game reads it)
  *   kA..B   the scan code at the keyboard port
  *   RN      first record the start of a fight in LAST.REC, for functions that record or play one (in the Fire
- *           Pit against hidden opponent N, unless that is 0); nobody does anything in it
+ *           Pit against hidden opponent N, unless that is 0); nobody does anything in it, or with RN..M both robots
+ *           do M things at random
  *   AADDR=N..V   every Nth time that clock is read, set the byte at ADDR to V, for what a script, a key
  *           or an interrupt changes in the middle of a call
  *   KN      someone types: about every Nth look at the BIOS keyboard finds a key (KN..0: F9 and F10 too;
  *           KN..1: only 1 to 6, F1, F9, Y, Enter and Escape)
  *   STEXT   with KN: first, exactly every Nth look, these keys, up to the next comma: ! Enter, # Escape, ^ _ < >
- *           arrows, ~ a space, . none, to wait. All keys typed but letters, the random ones too, are then held for a
- *           moment, so that they also press the players' buttons; $ is Enter without that, to end a text, and ] the right
- *           arrow held for 400 looks
+ *           arrows, ~ a space, % Backspace, & Delete, * Insert, + F1, . none, to wait. All keys typed but letters,
+ *           the random ones too, are then held for a moment, so that they also press the players' buttons; $ is Enter
+ *           without that, to end a text, and ] the right arrow held for 400 looks
  *   WNAME=OFFSET:HEX  first write these bytes into the game's file NAME, or a new one; only for a private copy of the game, as
  *           selftest.sh makes
  *   XADDR=N don't compare the N bytes at ADDR, for what the original computes from variables it never
@@ -199,7 +201,12 @@ void selftest_masi(uint8_t fn) {
     selftest_note("sound driver", fn, 0, mem + b, 0x200);
     uint16_t status = answer() % 8 ? 0 : (uint16_t)(answer() % 20 + 1);
     switch (fn) {
-    case 0x02: WR16(b + 2, (uint16_t)answer()); WR16(b + 4, (uint16_t)answer()); break;
+    case 0x02: {                                                                        /* 0 = it's there */
+        bool there = answer() % 4;
+        WR16(b + 2, there ? 0 : (uint16_t)answer());
+        WR16(b + 4, there ? 0 : (uint16_t)answer());
+        break;
+    }
     case 0x04: WR16(b + 2, answer() % 2 ? 0 : 0xFFFF); break;
     case 0x06: for (uint32_t i = 0; i < 0x2C; i++) WR8(b + 2 + 0x64 + i, (uint8_t)answer()); WR16(b + 2, status); break;
     case 0x08: WR32(b + 4 + 0x2D, HEAP_BASE + answer() % 4096); WR16(b + 2, status); break;    /* where the data is */
@@ -208,6 +215,21 @@ void selftest_masi(uint8_t fn) {
     case 0x13: WR8(b + 4 + 0x50, (uint8_t)answer()); WR16(b + 2, answer() % 8 ? (uint16_t)(answer() % 16) : 0xFFFF); break;
     default: WR16(b + 2, status);
     }
+}
+
+/* Every other look or so at the screen's status finds it in its retrace, which ends a wait. What it shows then is compared:
+   the picture and its colours, without the first rows: a few pixels there can change a frame earlier or later than in the
+   original, see the README on g_dirty_cells. */
+static unsigned retrace_looks;
+bool selftest_retrace(void) {
+    if (!(++retrace_looks & 2)) return false;
+    enum { FIRST_ROWS = 8 };
+    uint64_t h = 1469598103934665603ull, v;
+    for (uint32_t i = FIRST_ROWS * 320; i < 64000; i += 8) memcpy(&v, mem + VGA_BASE + i, 8), h = (h ^ v) * 1099511628211ull, h ^= h >> 29;
+    uint8_t rgb[3];
+    for (int i = 0; i < 256; i++) vga_palette_get(i, &rgb[0], &rgb[1], &rgb[2]), h = (h ^ (rgb[0] << 16 | rgb[1] << 8 | rgb[2])) * 1099511628211ull;
+    selftest_note("picture", 0, 0, &h, 8);
+    return true;
 }
 
 int selftest_malloc_fails(uint32_t size) {
@@ -243,7 +265,7 @@ int selftest_key(int take, uint16_t *key) {
     if (!key_waiting && scripted && (take || ++key_looks % key_every == 0)) {
         static const struct { char c; uint16_t key; } named[] = {
             {'!', 0x1C0D}, {'#', 0x011B}, {'^', 0x4800}, {'_', 0x5000}, {'<', 0x4B00}, {'>', 0x4D00}, {'~', 0x3920},
-            {'$', 0x1C0D}, {']', 0x4D00}, {'.', 0},
+            {'$', 0x1C0D}, {']', 0x4D00}, {'.', 0}, {'%', 0x0E08}, {'&', 0x5300}, {'*', 0x5200}, {'+', 0x3B00},
         };
         char c = *key_next++;
         key_waiting = 0x1E00 | (uint8_t)c;
@@ -391,10 +413,10 @@ static void on_alarm(int sig) {
 
 static char first_error[200];
 
-void selftest_fatal(void) {
-    if (!first_error[0] && EAX) snprintf(first_error, sizeof first_error, "%.150s (line %u)", (char *)mem + EAX, EDX);
-    selftest_note("fatal error", EDX, 0, mem + EAX, EAX ? (uint32_t)strlen((char *)mem + EAX) : 0);
-    selftest_note("  in file", 0, 0, mem + EBX, EBX ? (uint32_t)strlen((char *)mem + EBX) : 0);
+void selftest_fatal(uint32_t text, uint32_t line, uint32_t file) {
+    if (!first_error[0] && text) snprintf(first_error, sizeof first_error, "%.150s (line %u)", (char *)mem + text, line);
+    selftest_note("fatal error", line, 0, mem + text, text ? (uint32_t)strlen((char *)mem + text) : 0);
+    selftest_note("  in file", 0, 0, mem + file, file ? (uint32_t)strlen((char *)mem + file) : 0);
     longjmp(fatal_jump, 1);
 }
 
@@ -436,7 +458,7 @@ static uint32_t open_file(void) {
     return handle;
 }
 
-static void make_recording(uint8_t hidden) {
+static void make_recording(uint8_t hidden, uint32_t inputs) {
     enum { CREATE = 0x2b484, HIDDEN_OPPONENT = 0x847e3, ARENA = 0x8e5d5, FIRE_PIT = 3 };
     static const char name[] = "LAST.REC";
     static const uint8_t never[64] = {0xFF, 0xFF, 0xFF, 0xFF};      /* the time of a message, then its type and data */
@@ -452,6 +474,12 @@ static void make_recording(uint8_t hidden) {
     mem[HIDDEN_OPPONENT] = opponent;
     mem[ARENA] = arena;
     int handle = (int)RD32(recorder + 4);
+    for (uint32_t time = 60; inputs--;) {
+        enum { INPUT = 2, PLAYERS = 2, DIRECTIONS = 9, BUTTONS = 4 };                           /* a direction and buttons */
+        time += rnd() % 12;
+        uint8_t message[7] = {(uint8_t)time, (uint8_t)(time >> 8), 0, 0, INPUT, (uint8_t)(rnd() % PLAYERS), (uint8_t)(rnd() % DIRECTIONS << 4 | rnd() % BUTTONS)};
+        if (write(dos_host_file(handle), message, sizeof message) != sizeof message) fatal("self-test recording");
+    }
     if (write(dos_host_file(handle), never, sizeof never) != sizeof never) fatal("self-test recording");
     call_guest(w_close, (uint32_t)handle, 0, 0, 0);
 }
@@ -643,11 +671,13 @@ static int call_fn(guest_fn_t fn, int side, int interrupt) {
     key_next = key_script;
     key_looks = key_down_for = 0;
     axes_moving = axes_stuck = 0;
+    retrace_looks = 0;
     if (file_fd >= 0) {
         if (ftruncate(file_fd, 0) || pwrite(file_fd, file_data, file_len, 0) != (ssize_t)file_len) fatal("self-test file");
         lseek(file_fd, 0, SEEK_SET);
     }
     uint32_t open_files = dos_open_files();
+    io_out8(0x61, 0);                   /* the PC speaker is off */
     selftest_active = 1;
     if (interrupt) {
         PUSH32(get_eflags());
@@ -734,7 +764,7 @@ void selftest_run(void) {
         if (args[i].kind == 'l') open_fails = args[i].a;
         if (args[i].kind == 'j') joysticks = 1;
         if (args[i].kind == 'K') key_every = args[i].a, key_choices = args[i].b == args[i].a ? 16 : args[i].b == 1 ? 0 : 18;
-        if (args[i].kind == 'R') make_recording((uint8_t)args[i].a);
+        if (args[i].kind == 'R') make_recording((uint8_t)args[i].a, args[i].b > args[i].a ? args[i].b : 0);
         if (args[i].kind == 'X' && left_out_count < 20) left_out[left_out_count].addr = args[i].addr, left_out[left_out_count++].size = args[i].a;
         if (args[i].kind == 'A') {
             if (change_count == MAX_CHANGES || !args[i].a) fatal("self-test: bad A field");

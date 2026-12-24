@@ -16,7 +16,8 @@ folder, and `../C/OMF` next to the executable. Fatal errors are also shown in a 
 
 Other arguments go to the game. It has undocumented ones for fights: `REC` records each one in `LAST.REC`,
 `PLAY NAME` plays a recording and then quits, and `REC SAVE_REC` also keeps every finished one, as
-`OMF00000.REC` and so on. A recording only plays with the same arena files.
+`OMF00000.REC` and so on. A recording only plays with the same arena files. `MO` switches the music off, `SO` the
+sound effects, and `ADVANCED` adds the advanced options to the GAMEPLAY menu.
 
 Needs gcc or clang, SDL3, libepoxy and libopenmpt. The executable checks that `MASTER.DAT` is the exact
 version it was recompiled from.
@@ -33,19 +34,21 @@ effects from `SOUNDS.DAT` mixed in software, output through SDL3 audio.
 | Path | Contents |
 | --- | --- |
 | `gen/<module>.c` | Generated C, one file per original source module (`main.c`, `fight.c`, … and `clib.c` for the Watcom runtime). `make regen` rewrites it |
-| `src/` | Hand-written, readable replacements for guest functions (`src/masicall.c`: the sound module; `src/tags.h`: what the tags in animation scripts mean) |
+| `src/` | The game as hand-written, readable C (`src/main.c`: the start, the main menu and the end; `src/fight.c`: a fight; `src/tags.h`: what the tags in animation scripts mean) |
 | `../tools/recomp/symbols.txt` | Names (and prototypes of replaced functions) for guest functions and globals |
 | `runtime/cpu.h`, `cpu.c` | Guest CPU state, memory, flags, x87, indirect dispatch, selectors |
 | `runtime/dos.c` | DOS (int 21h), BIOS (10h/16h/1Ah), DPMI (31h) services |
 | `runtime/io.c` | PIT, PIC, keyboard controller, VGA (palette, CRTC scrolling/split) |
 | `runtime/host.c` | LE loader, SDL3/OpenGL window, input, headless mode |
 | `runtime/masi.c` | MASI sound driver replacement: music (libopenmpt) and effects mixer |
-| `runtime/hooks.c` | Host-side wrappers for individual guest functions (e.g. idle sleeping) |
+| `runtime/hooks.c` | What the host does for single functions of the game (e.g. logging its errors, finding memory overruns) |
 | `../tools/recomp/` | `analyze.py` (control-flow recovery), `translate.py` (x86 → C), `difftest.py` |
 
 ## Making the source readable
 
-The code is turned into readable C in two layers:
+The code is turned into readable C in two layers. The second one is complete: every function of the game that works
+without a network is in `src/`. The game now runs on the generated code only for the C library and for nine functions that
+need a connection to another machine; the rest of it is what the tests below compare with.
 
 1. **Generated code** (`gen/`). Each function is still a register-level translation, but compares
    and branches are folded into ordinary conditions, memory is written as `M32(EBX + 8)` (data) or
@@ -63,7 +66,8 @@ The code is turned into readable C in two layers:
    long function without it delays them. `tools/recomp/speedcheck.py WORKDIR` compares the frame
    counts and lists the functions whose counted cost differs from the original's; use `--runs 14`,
    as every run plays another fight. The self-test below prints both costs for the same inputs.
-   Don't count loops that wait for the screen's retrace: they take real time.
+   Don't count loops that wait for the screen's retrace: they take real time. `hook` before `replace` lets
+   `runtime/hooks.c` wrap the generated original as well (`hook_NAME`), for what the host adds to it.
 
 Every replacement is checked against the original machine code:
 
@@ -80,8 +84,8 @@ Every run uses a private copy of GAME, so the game folder is never written to. P
 frozen copy (e.g. `GAME=work/game_ref tools/recomp/check.sh ...`) so saved settings and pilots
 from playing don't change what the scripted scenarios reach. A call number a run never reaches
 counts as NOT-REACHED rather than a failure once an earlier call has matched. A function that
-only hand-written code calls is NOT-REACHED too: direct C calls skip the snapshot point, so it
-is checked through its callers (or with the self-test). Most of a run is spent waiting for the
+only hand-written code calls is NOT-REACHED too, as direct C calls skip the snapshot point. By now that is nearly every
+function, so the self-test below is what checks them. Most of a run is spent waiting for the
 game, so `--jobs` can be well above the number of cores. A function that waits on the timer
 (`delay_ticks`, `backdrop_free`) gives NO-RETURN, because interrupts are held back inside a
 snapshot; check that the scenarios still run past it. `coverage.py`, `regress.py` and `speedcheck.py`
@@ -94,8 +98,9 @@ run silent; with `--sound` the sound driver mixes too, into a silent output.
 Functions the scenarios never reach (network code, for example) are checked with the
 self-test: the tracing build runs the generated original and the hand-written version on the same
 random inputs and compares the results: registers, memory, and everything they do outside it (ports,
-interrupts, DOS files, sound driver calls, allocations, fatal errors). Files that a run writes or deletes are
-compared as well and put back before the next one. A spec can also hand out files, change some in the test's own
+interrupts, DOS files, sound driver calls, allocations, fatal errors). What the screen shows is compared at each wait
+for its retrace, so the frames of an animation count too, not only the last one. Files that a run writes or deletes
+are compared as well and put back before the next one. A spec can also hand out files, change some in the test's own
 copy of the game, and give moving joysticks, failing allocations, a running clock, keys typed at random or in a
 given order for menus that wait for one, a recording to play, and changes of memory in the middle of a call, as a
 script or a key makes them (syntax in `runtime/selftest.c`). To find where a long call goes wrong, run its spec with
@@ -116,7 +121,8 @@ sets up a custom keyboard, and a test can't hold one.
 Whole fights are compared like this too (`fight/30c08:...`, the fight loop): setting up the arena, all rounds,
 the bonuses, Fire and Ice, menus, and playing a recording. So are whole games for one or two players
 (`4dc30:...`), from choosing the pilots to the end, and whole visits to the mech lab (`lab/3f218:...`): new pilots,
-upgrades, tournaments with their fights, and the simulator.
+upgrades, tournaments with their fights, and the simulator. The specs of `game_main` (`38df4:...`) run the whole program,
+from its command line to its end.
 
 `OMF_SELFTEST_MS=T` starts a test T ms into the run, so that `OMF_KEYS` can bring the game to some
 screen first; `OMF_SELFTEST_IN=ADDR` starts it when the game next calls the function at ADDR.
@@ -124,7 +130,8 @@ screen first; `OMF_SELFTEST_IN=ADDR` starts it when the game next calls the func
 One difference from the original remains on purpose: when a sprite sticks out above the area it is drawn
 into, the original works out which cells to refresh in the sprite's first visible row and above from two
 variables it never set. `sprite_draw` starts them at 0. Both can refresh a few cells too many, but not always
-the same ones. The cells drawn into are always refreshed, so nothing on the screen differs, but a replay of a
+the same ones. The cells drawn into are always refreshed, so at most a few pixels at the top of the screen change a
+frame earlier or later; the self-test doesn't compare the picture's first eight rows for that reason. A replay of a
 function that draws such a sprite (`photo_draw` or `draw_list_draw`, for example) can report a MISMATCH in
 `g_dirty_cells`. The specs for fights leave those cells out (`X0x8728c=10`), those for the mech lab
 five rows (`=50`), as its photos stick out more.
@@ -132,6 +139,13 @@ five rows (`=50`), as its photos stick out more.
 Whole fights can also differ, rarely, after a hazard of the arena has hit a robot: the original never sets the number
 of the move that does it (`hazard_hit`), so what was in memory decides which of the opponent's moves the computer
 values less from then on. The specs of the mech lab switch hazards off for that reason.
+
+Recordings differ in three bytes that nothing reads, behind each checksum of a robot or an arena: the original writes
+what happens to be on its stack there. So no spec of `game_main` records.
+
+The self-test's stand-in for the sound driver answers at random, and an error from it soon ends the game. Specs of long
+functions switch sound off (`b0x91e1d=0..0,d0x86aa4=0..0`), or they only compare what comes before the error: look for
+"runs ended in a fatal error" in a test's output.
 
 A replay of `run_order_program` always reports a MISMATCH: it starts another program, and the C library
 keeps its stack pointer (`0x82978`) meanwhile, which differs. The two fixes in `input_menu` (see "Bugs
@@ -149,6 +163,7 @@ Three more checks:
   every tournament ending with every robot.
 - `../.venv/bin/python ../tools/recomp/linecover.py build|selftests|report` lists the lines of `src/`
   that no matching self-test or replay has run (give the replay `--lines`). Build again after changing `src/`.
+  `selftests --part 1/4` runs every fourth test, as all of them take a while.
 - `../.venv/bin/python ../tools/recomp/returncheck.py ../C/OMF/MASTER.DAT` finds original code that uses a
   result a hand-written function does not declare in `symbols.txt` (declared `void`, for example). The
   self-test and replays can't see that mistake, so run it after replacing functions.
@@ -156,7 +171,9 @@ Three more checks:
 A tool that is stopped halfway stops its games and deletes its temporary copies of the game. What it
 has written to its OUT folder so far stays.
 
-Not tested: network play. The runtime has no modem or network, so only its single functions are checked.
+Not tested: network play. The runtime has no modem or network, so only its single functions are checked. The last part of
+`fatal_error`, which ends the program, is only checked by comparing whole runs with `OMF_ORIGINAL=1`: a self-test ends
+there.
 
 ## Bugs fixed
 
@@ -207,7 +224,7 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | `OMF_GUARD=1` | Log writes past the end of the game's memory blocks (checked every frame) |
 | `OMF_ORIGINAL=1` | (tracing build) use the original code of every rewritten function, to compare whole runs |
 | `OMF_STATS=1` | Print the sounds, songs and memory in use at exit |
-| `OMF_NO_IDLE=1` | Disable sleeping in the frame-wait hook |
+| `OMF_NO_IDLE=1` | Don't sleep while waiting for the next frame |
 | `OMF_CYCLES` | Guest CPU speed in instructions per ms, like DOSBox cycles (default 14500; 0 = unlimited). Fight speed depends on it |
 
 ## Debugging the translation

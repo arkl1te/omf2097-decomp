@@ -5,13 +5,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Frame loop tick query: returns the number of timer ticks since the last call in AX.
-   When none have passed the game spins; sleep until the next tick instead. */
-void ticks_since_last_frame(void) {
+/* Called for each frame of the game: this is where the self-test starts, once the game is running, or later with
+   OMF_SELFTEST_MS. */
+void host_frame(void) {
     static int frames;
-    static uint64_t test_at;                  /* OMF_SELFTEST: once the game is running, or later with OMF_SELFTEST_MS */
+    static uint64_t test_at;
     if (!frames) test_at = getenv("OMF_SELFTEST_MS") ? strtoull(getenv("OMF_SELFTEST_MS"), NULL, 10) : 0;
     if (++frames >= 100 && !SELFTEST && !getenv("OMF_SELFTEST_IN") && host_elapsed_ms() >= test_at) selftest_run();
+}
+
+/* The original counts the ticks since the last frame and draws another one without any; sleep until there is one. */
+void hook_ticks_since_last_frame(void) {
+    host_frame();
     guest_ticks_since_last_frame();
     if (AX == 0) idle_until_next_tick();
 }
@@ -101,10 +106,14 @@ void w_free(void) {
     guest_w_free();
 }
 
-/* The game's way out, also for QUIT (with an empty text): text EAX, source line EDX, source file
-   EBX. It exits with code 10 either way, so note real errors in the log. */
-void fatal_error(void) {
-    if (SELFTEST) selftest_fatal();
-    if (EAX && RD8(EAX)) logmsg("game error: %.200s (%.60s, line %u)", (const char *)mem + EAX, (const char *)mem + EBX, EDX);
+/* The game's way out, also for QUIT (with an empty text). It exits with code 10 either way, so note real errors in the
+   log. */
+void host_fatal_error(uint32_t text, uint32_t line, uint32_t file) {
+    if (SELFTEST) selftest_fatal(text, line, file);
+    if (text && RD8(text)) logmsg("game error: %.200s (%.60s, line %u)", (const char *)mem + text, (const char *)mem + file, line);
+}
+
+void hook_fatal_error(void) {
+    host_fatal_error(EAX, EDX, EBX);
     guest_fatal_error();
 }

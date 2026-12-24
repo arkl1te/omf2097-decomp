@@ -39,11 +39,13 @@ uint32_t call_guest_at(uint32_t address, uint32_t eax, uint32_t edx, uint32_t eb
     return call_guest(run_callback, eax, edx, ebx, ecx);
 }
 
+enum { CDECL_ARGS = 24 };
 uint32_t call_guest_cdecl(void (*fn)(void), int nargs, ...) {
-    uint32_t args[16];
+    uint32_t args[CDECL_ARGS];
+    if (nargs > CDECL_ARGS) fatal("call_guest_cdecl: %i arguments", nargs);
     va_list ap;
     va_start(ap, nargs);
-    for (int i = 0; i < nargs && i < 16; i++) args[i] = va_arg(ap, uint32_t);
+    for (int i = 0; i < nargs; i++) args[i] = va_arg(ap, uint32_t);
     va_end(ap);
     for (int i = nargs - 1; i >= 0; i--) PUSH32(args[i]);
     uint32_t r = call_guest(fn, EAX, EDX, EBX, ECX);

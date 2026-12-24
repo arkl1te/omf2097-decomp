@@ -37,19 +37,6 @@ enum {
     MI_BUTTON2_KEY = 0x436,
 };
 
-/* The controls object (g_controls): two gameport joysticks. */
-enum {
-    CTL_FLAGS_KEEP = 0x432,
-    CTL_JOY_A = 0x438, CTL_JOY_B = 0x468,      /* joystick records (JOY_*) */
-    CTL_JOY_A_ENABLED = 0x458, CTL_JOY_A_TIMEOUTS = 0x45A,
-    CTL_JOY_B_ENABLED = 0x488, CTL_JOY_B_TIMEOUTS = 0x48A,
-};
-enum {
-    JOY_LAST_X = 0x01, JOY_LAST_Y = 0x02, JOY_MAX_X = 0x03, JOY_MAX_Y = 0x04,
-    JOY_STATE = 0x08,          /* dword: buttons in bits 0-1, direction code in bits 4-7 */
-    JOY_X = 0x0C, JOY_Y = 0x10, JOY_CENTER = 0x14, JOY_READ_TICK = 0x1C, JOY_FRESH = 0x21,
-};
-
 #define KEY(sc) U8(g_key_down + (sc))
 #define NET_MODE U8(g_net_mode)
 
@@ -233,7 +220,7 @@ void menu_input_poll(gptr rec) {
 
     if (KEY(SC_O) && KEY(SC_M) && KEY(SC_F)) U32(rec + MI_NEXT) = CHEAT_OMF;
     if (KEY(SC_2) && KEY(SC_0) && KEY(SC_9) && KEY(SC_7)) U32(rec + MI_NEXT) = CHEAT_2097;
-    if (KEY(SC_F10)) call_guest(fatal_error, 0x80e4e /* "" */, 0x75, 0x80e44 /* "mouse.cpp" */, 0);
+    if (KEY(SC_F10)) fatal_error(0x80e4e /* "" */, 0x75, 0x80e44 /* "mouse.cpp" */);
     if (KEY(SC_ALT) && KEY(SC_S) && KEY(SC_F)) U32(rec + MI_NEXT) = CHEAT_ALT_S_F;
     if (KEY(SC_R) && KEY(SC_E) && KEY(SC_I) && KEY(SC_N) && NET_MODE != 1 && !U8(g_recording))
         U32(rec + MI_NEXT) = CHEAT_REIN;
@@ -296,14 +283,14 @@ void menu_input_poll(gptr rec) {
 static void apply_cheat(gptr rec, int quit_line) {
     ICOUNT(38);
     uint32_t code = U32(rec + MI_NEXT);
-    if (code == CHEAT_OMF && U8(g_cheat_stage) == 5) U8(g_cheat_stage) = 6;
+    if (code == CHEAT_OMF && U8(g_cpu_level_limit) == 5) U8(g_cpu_level_limit) = 6;
     if (U32(rec + MI_NEXT) == CHEAT_2097) U8(g_advanced_mode) = 1;
-    if (U32(rec + MI_NEXT) == CHEAT_QUIT) call_guest(fatal_error, 0x80e59 /* "" */, quit_line, 0x80e4f, 0);
+    if (U32(rec + MI_NEXT) == CHEAT_QUIT) fatal_error(0x80e59 /* "" */, quit_line, 0x80e4f);
     if (U32(rec + MI_NEXT) == CHEAT_ALT_S_F) U8(g_cheat_847bd) = 1;
     if (U32(rec + MI_NEXT) == CHEAT_REIN) U8(g_cheat_8b93e) = 1;
     if (U32(rec + MI_NEXT) == CHEAT_BLAM) U8(g_cheat_87289) = 1;
     if (U32(rec + MI_NEXT) == CHEAT_BIG) cheat_digit();
-    if (U32(rec + MI_NEXT) == CHEAT_ALT_C && NET_MODE == 1 && !U8(g_bios_single_key)) call_guest(f_02d944, 0, EDX, EBX, ECX);
+    if (U32(rec + MI_NEXT) == CHEAT_ALT_C && NET_MODE == 1 && !U8(g_bios_single_key)) call_guest(net_talk, 0, EDX, EBX, ECX);
 }
 
 void menu_cheats(gptr rec) { apply_cheat(rec, 0x153); }
@@ -369,7 +356,7 @@ void wait_key_release(gptr ctl) {
         IRQ_POLL();
     }
     bios_keys_drop();
-    U8(ctl + CTL_FLAGS_KEEP) &= 0xFC;
+    U8(ctl + CTL_BUTTONS) &= 0xFC;
 }
 
 /* Copy the joystick calibration and game speed from the settings (speed capped at 10). */

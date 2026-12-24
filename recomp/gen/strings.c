@@ -98,8 +98,8 @@ L_0650fb:
   RET();                                                        // 065108
 }
 
-/* f_06510c @ 0x06510c */
-void f_06510c(void) {
+/* text_sound_play_abi @ 0x06510c: called by the timer interrupt as a far routine */
+void guest_text_sound_play(void) {
   FN_ENTER(0x6510cu);
   ICOUNT(32);
   PUSH32(EBX);                                                  // 06510c
@@ -131,8 +131,8 @@ void f_06510c(void) {
   ECX = EAX;                                                    // 065156
   EDX = 0;                                                      // 065158
   AH = 0;                                                       // 06515a
-  M16(0x9136e) = DX;                                            // 06515c
-  M8(0x91378) = AH;                                             // 065163
+  M16(g_text_sound_tone) = DX;                                  // 06515c
+  M8(g_text_sounds_on) = AH;                                    // 065163
   goto L_06516c;                                                // 065169
 L_06516b:
   ICOUNT(1);
@@ -152,7 +152,7 @@ L_06516c:
   EAX += EDI;                                                   // 065194
   if (ECX >= EAX) { IRQ_POLL_AT(0x65198u); goto L_06516b; }     // 065198
   ICOUNT(2);
-  M8(0x91378)++;                                                // 06519a
+  M8(g_text_sounds_on)++;                                       // 06519a
   { IRQ_POLL_AT(0x651a0u); goto L_06516b; }                     // 0651a0
 L_0651a2:
   ICOUNT(2);
@@ -194,25 +194,25 @@ L_0651a7:
   EDX = (int32_t)EDX >> 31;                                     // 065205
   op_idiv32(ESI, 0x65208);                                      // 065208
   EAX += EDI;                                                   // 06520a
-  M16(0x9136e) = AX;                                            // 06520c
+  M16(g_text_sound_tone) = AX;                                  // 06520c
   { IRQ_POLL_AT(0x65212u); goto L_0651a6; }                     // 065212
 L_065214:
   ICOUNT(5);
-  SI = M16(0x9136e);                                            // 065214
-  M16(0x91370) = BX;                                            // 06521b
-  M32(0x91374) = ECX;                                           // 065222
+  SI = M16(g_text_sound_tone);                                  // 065214
+  M16(g_text_sound_loop) = BX;                                  // 06521b
+  M32(g_text_sound_now) = ECX;                                  // 065222
   if (SI != 0) goto L_065234;                                   // 06522b
   ICOUNT(2);
-  CALL(f_06cc41, 0x65232);                                      // 06522d
+  CALL(w_nosound, 0x65232);                                     // 06522d
   goto L_06523e;                                                // 065232
 L_065234:
   ICOUNT(3);
   EAX = 0;                                                      // 065234
   AX = SI;                                                      // 065236
-  CALL(f_06cc00, 0x6523e);                                      // 065239
+  CALL(w_sound, 0x6523e);                                       // 065239
 L_06523e:
   ICOUNT(9);
-  BX = M16(0x91370);                                            // 06523e
+  BX = M16(g_text_sound_loop);                                  // 06523e
   { uint32_t a = ESP, b = 4; uint32_t r = (uint32_t)(a + b); cpu.cf = (r < a); cpu.of = (((a ^ r) & (b ^ r)) >> 31) & 1; cpu.zf = (r == 0); cpu.sf = (r >> 31) & 1; ESP = r; }  // 065245
   EBP = POP32();                                                // 065248
   EDI = POP32();                                                // 065249
@@ -267,7 +267,7 @@ L_06528d:
   EBX = 0x80ffc;                                                // 0652a5 "strings.cpp"
   EDX = 0xe;                                                    // 0652aa
   EAX = 0x81008;                                                // 0652af "ERROR READING FILE\n"
-  CALL(fatal_error, 0x652b9);                                   // 0652b4
+  CALL(fatal_error_abi, 0x652b9);                               // 0652b4
 L_0652b9:
   ICOUNT(4);
   EDI = POP32();                                                // 0652b9
@@ -295,7 +295,7 @@ void guest_read_block(void) {
   EBX = 0x8101c;                                                // 0652dd "strings.cpp"
   EDX = 0x1c;                                                   // 0652e2
   EAX = 0x81028;                                                // 0652e7 "ERROR READING FILE\n"
-  CALL(fatal_error, 0x652f1);                                   // 0652ec
+  CALL(fatal_error_abi, 0x652f1);                               // 0652ec
 L_0652f1:
   ICOUNT(10);
   EBX = S32(ESP - 2);                                           // 0652f1
@@ -721,7 +721,7 @@ L_06557a:
   ESP += 0xc;                                                   // 0655e5
   EBX = 0x8105f;                                                // 0655e8 "strings.cpp"
   EAX = g_message_buffer;                                       // 0655ed
-  CALL(fatal_error, 0x655f7);                                   // 0655f2
+  CALL(fatal_error_abi, 0x655f7);                               // 0655f2
 L_0655f7:
   ICOUNT(4);
   CX = M16(g_msg_next);                                         // 0655f7

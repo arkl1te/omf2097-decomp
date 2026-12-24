@@ -1,7 +1,11 @@
 # Names for guest functions and globals, used by translate.py. Grows as the code is understood.
 #
-#   func ADDR NAME [hook] [# comment]   a guest function. `hook`: the runtime (runtime/hooks.c or
-#                                       src/*.c) defines NAME; the generated body is guest_NAME.
+#   func ADDR NAME [hook] [network] [replace RET(ARGS)] [# comment]
+#                                       a guest function. `replace`: src/*.c defines it as a C function of this type
+#                                       (`replace stack`: all arguments on the stack), the generated body is guest_NAME.
+#                                       `hook`: runtime/hooks.c defines NAME, or with `replace` hook_NAME, which wraps
+#                                       guest_NAME. `network`: only a connection to another machine needs it.
+#   part ADDR FUNCTION                  a piece of FUNCTION that only its jump table leads to; counted with it.
 #   data ADDR SIZE NAME [# comment]     a global variable of SIZE bytes in the data object.
 #   dead ADDR                           code that nothing can reach; it isn't translated.
 #
@@ -64,9 +68,7 @@ func 0x6a404 str_descramble replace void(gptr buf, uint32_t len)   # undoes the 
 data 0x91eb8 48 g_dpmi_free_info     # DPMI 0500h result
 
 # ---- main.cpp ------------------------------------------------------------------------
-func 0x38df4 game_main                # parses ADVANCED, IGNORE, PATH=, MASI, TOURN, ... and runs the game
-func 0x383c8 read_setup_ini      # reads LANG="n" from SETUP.INI
-func 0x39524 fatal_error hook    # (text=EAX, line=EDX, file=EBX): prints the message, restores text mode, exits
+func 0x39524 fatal_error hook replace void(gptr text, uint32_t line, gptr file)
 func 0x398c0 tournament_enter replace void(gptr pilot)
 func 0x39518 fatal_message replace void(int32_t id, int32_t line, gptr file)
 func 0x38228 timer_interrupt replace isr
@@ -89,7 +91,7 @@ data 0x90638 128 g_data_path     # from PATH= on the command line
 
 # ---- timing ---------------------------------------------------------------------------
 func 0x55b60 get_ticks replace int32_t(void)   # hundredths of a second
-func 0x57370 ticks_since_last_frame hook   # runtime sleeps when it returns 0 (hooks.c)
+func 0x57370 ticks_since_last_frame hook replace uint32_t(gptr unused, uint32_t longest)
 
 # ---- masicall.cpp: sound (MASI driver interface) ----------------------------------------
 func 0x67f30 voice_start replace uint32_t(gptr descriptor) # play the sample descriptor at EAX; returns the MASI channel
@@ -99,7 +101,6 @@ func 0x688c8 voice_set_pan replace void(uint32_t voice, int32_t pan) # (voice=EA
 func 0x68940 voice_stop replace void(uint32_t voice)     # (voice=EAX)
 func 0x68984 voice_set_volume replace void(uint32_t voice, uint32_t volume) # (voice=EAX, volume=EDX)
 func 0x689b8 voice_is_playing replace uint32_t(uint32_t voice) # (voice=EAX)
-func 0x689f4 music_load              # (slot=EAX, ...) loads a PSM through MASI
 func 0x68b50 sample_load_masi replace uint32_t(uint32_t file_offset, gptr descriptor)
 func 0x68b78 sample_free_masi replace void(gptr descriptor)
 func 0x68b90 music_unload replace void(uint32_t slot)    # (slot=AL)
@@ -108,11 +109,7 @@ func 0x68d84 music_stop replace void(uint32_t slot)      # (slot=AL)
 func 0x68dfc music_set_volume replace void(uint32_t volume)
 func 0x68e34 sfx_set_volume replace void(uint32_t volume)
 func 0x68ee4 sound_card_is_none replace uint32_t(void)      # SOUNDCRD.INF says MASINOSNDCRD
-func 0x68fc0 sound_card_is_ultrasound
 func 0x69020 sample_reserve_buffers replace void(void)
-func 0x690ac sound_init              # reads SOUNDS.DAT offsets, starts the MASI driver
-func 0x6922c sound_shutdown
-func 0x69688 sample_alloc_descriptor
 func 0x69788 sample_load replace void(gptr s, uint32_t file_offset)             # loads one SOUNDS.DAT entry
 func 0x69914 sound_play replace int32_t(gptr s, int32_t volume, int32_t pan, int32_t priority, int32_t pitch)  # picks a voice and plays
 
@@ -205,7 +202,7 @@ data 0x84378 1 g_bios_single_key     # read one BIOS key per poll instead of dra
 data 0x84962 1 g_pause_allowed
 data 0x8b953 1 g_recording           # REC on the command line
 data 0x8b954 1 g_playing             # PLAY on the command line
-data 0x81dda 1 g_cheat_stage
+data 0x81dda 1 g_cpu_level_limit     # the highest level that can be chosen, 0..6
 data 0x87280 1 g_advanced_mode       # ADVANCED on the command line, or the 2097 cheat
 data 0x847bd 1 g_cheat_847bd
 data 0x8b93e 1 g_cheat_8b93e
@@ -660,9 +657,6 @@ func 0x30908 fight_frame_show replace void(void)
 
 # ---- batch: configuration menus, high scores, intro, credits, endings, help, pilot files --------
 func 0x21930 screen_collect_drawings replace void(gptr screen, gptr table)  # adds what a screen shows to the draw list
-func 0x281b0 screen_load             # (screen=EAX, name=EDX): loads a .BK file
-func 0x1b2d0 har_load                # (robot=EAX, name=EDX, second=EBX, model=ECX): loads an .AF file
-func 0x36eb8 text_input              # (font, text, x, y, letters, colour, background, callback): types a text
 func 0x6cecd w_system                # (command=EAX)
 data 0x8726c 4 g_help_choice         # the help bar shows message g_help_base + *g_help_choice
 data 0x87270 2 g_help_base
@@ -679,7 +673,7 @@ data 0x83754 1 g_film_shown          # 1 once the first frame of the intro or cr
 data 0x83750 1 g_help_page
 data 0x83584 4 g_ending_time
 data 0x83588 4 g_ending_step
-data 0x90ed4 2 g_vs_time
+data 0x90ed4 2 g_news_time
 data 0x8e49c 8 g_clip                # part of the screen sprites are drawn in: x0, y0, x1, y1
 data 0x90ad4 1 g_pilot_missing       # 1: the pilot chosen last has no file
 data 0x8e5f0 18 g_last_pilot
@@ -713,8 +707,8 @@ func 0x2f588 ending_show replace void(void)
 func 0x57884 run_order_program replace void(void)
 func 0x5e0d8 sprite_draw_with2 replace void(gptr sprite, int32_t x, int32_t y, uint32_t forward, uint32_t reversed)
 func 0x6a3b0 str_scramble replace void(gptr buf, uint32_t len)
-func 0x1e5e8 vs_frame_draw replace void(void)
-func 0x4b3dc vs_continue_box replace int32_t(void)
+func 0x1e5e8 news_frame_draw replace void(void)
+func 0x4b3dc news_continue_box replace int32_t(void)
 func 0x482dc pilot_card_draw replace void(gptr template, int32_t column, uint32_t player)
 func 0x491c8 robot_save replace void(gptr robot, uint32_t fd)
 func 0x3b400 rival_from_pilot replace void(gptr rival, gptr pilot)
@@ -854,10 +848,7 @@ func 0x4a24c melee_dim_portrait replace void(int32_t index)
 func 0x4b410 melee_shade_table_build replace void(void)
 func 0x492d0 stat_bar_draw replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t percent, uint32_t selected)
 func 0x4d984 text_draw_wrapped_shadowed replace void(int32_t x, int32_t y, gptr text, uint32_t unused1, uint32_t unused2, uint32_t width, uint32_t lines, uint32_t line_height, uint32_t unused3)
-func 0x66180 vs_show                 # (tournament=EAX): both robots and what the pilots say before a fight
-func 0x58f30 news_show               # (pilot=EAX, opponent=EDX): the news after a fight
-func 0x6157c gameplay_menu           # speed, fight mode, power, hazards, rounds; also opened with Alt-G
-func 0x2e6e0 net_options_write       # (buffer=EAX): the gameplay options, for the other machine
+func 0x2e6e0 net_options_write network       # (buffer=EAX): the gameplay options, for the other machine
 func 0x6c243 w_srand
 func 0x6c21f w_rand
 data 0x847be 1 g_melee_fought        # 1: this one-player game has had a fight
@@ -958,8 +949,8 @@ func 0x3989c lab_robot_init replace void(void)     # C++ constructor of g_lab_ro
 func 0x39880 lab_robot_exit replace void(void)
 func 0x492b0 photo_cache_exit replace void(gptr cache)
 func 0x39860 photo_array_exit replace void(gptr array)
-func 0x63bc8 shop_run                 # the bill after a tournament fight, and what the mechanic says
-func 0x65820 tournament_ending_show   # the end of the tournament that the first pilot has won
+func 0x63bc8 shop_run replace void(void)
+func 0x65820 tournament_ending_show replace void(void)
 func 0x6c01a w_register_static       # C++ runtime: the same for a static object
 data 0x9073c 2 g_lab_last_main        # int16 for each menu: the entry whose text is shown
 data 0x9073e 2 g_lab_last_training
@@ -968,3 +959,151 @@ data 0x9076c 2 g_lab_last_question
 data 0x9076e 2 g_lab_last_trade
 data 0x90770 2 g_lab_last_robot
 data 0x90aa0 2 g_lab_last_scroll
+
+# ---- the screens before and after a fight, loading, the main program -----------------------------------------
+func 0x66180 vs_show replace void(uint32_t dark)
+func 0x1e5d8 vs_screen_draw replace void(void)                  # jumps to 0x67970
+func 0x58b4c news_text replace void(int32_t id, gptr first, gptr second)
+func 0x58f30 news_show replace void(gptr first, gptr second)
+func 0x63a90 repair_cost replace int32_t(gptr pilot)
+func 0x1e618 damage_shade replace void(gptr pixels, gptr shades, uint32_t count)
+func 0x1e678 damage_shade_reversed replace void(gptr pixels, gptr shades, uint32_t count)
+func 0x1e5c0 status_draw replace void(void)                     # jumps to 0x332b0
+func 0x5b8c8 sprite_draw_plain replace void(gptr sprite, int32_t x, int32_t y)
+func 0x1b2d0 har_load replace void(gptr har, gptr name, uint32_t second, uint32_t model)
+func 0x281b0 screen_load replace void(gptr screen, gptr name)
+func 0x21090 anim_load replace void(gptr a, int32_t fd)
+func 0x6157c gameplay_menu replace void(void)
+func 0x36eb8 text_input replace uint32_t(gptr font, gptr text, int32_t x, int32_t y, int32_t size, uint32_t color, uint32_t background, uint32_t callback)
+func 0x38df4 game_main replace int32_t(int32_t argc, gptr argv)
+func 0x384ec main_menu_run replace void(void)
+func 0x383c8 read_setup_ini replace void(void)
+func 0x56478 settings_load replace void(gptr name)
+func 0x38340 main_construct replace void(void)                  # C++ constructors of static objects
+func 0x2b064 com_construct replace void(void)
+func 0x2ecb8 net_sync_init replace gptr(gptr m)
+func 0x2b090 recorder_exit replace gptr(gptr recorder)
+func 0x690ac sound_init replace uint32_t(void)
+func 0x6922c sound_shutdown replace void(void)
+func 0x689f4 music_load replace uint32_t(uint32_t slot)
+func 0x69688 sample_alloc_descriptor replace void(gptr sample)
+func 0x68fc0 sound_card_is_ultrasound replace uint32_t(void)
+func 0x6510c text_sound_play replace stack void(uint32_t code_segment)       # called by the timer interrupt as a far routine
+func 0x2d10c netmsg_read replace uint32_t(gptr msg, uint32_t fd)
+func 0x2c31c netmsg_process replace void(gptr msg)
+func 0x2bde8 recording_play replace void(gptr recorder)
+func 0x2db18 net_receive replace void(void)
+func 0x2d330 net_start replace void(void)
+func 0x2d2e8 net_leave replace void(void)
+
+# Pieces of a function, which its jump table leads to
+part 0x5b691 0x5aa3c
+part 0x5b6cf 0x5aa3c
+part 0x5b6da 0x5aa3c
+part 0x5b766 0x5aa3c
+part 0x5ba1b 0x5b8c8
+part 0x5ba71 0x5b8c8
+part 0x5ba81 0x5b8c8
+part 0x5bbb3 0x5b8c8
+dead 0x10003                         # not a function: 13 bytes of nothing before the first one
+
+# For network play only: not rewritten, as there is no network to test them with
+func 0x2df38 net_process_packets network     # what this machine and the other one have sent
+func 0x2bf8c net_process_messages network    # (messages, bytes)
+func 0x2c0ac net_count_left network          # the other player has left: count that, unless the fight was as good as lost
+func 0x2c1ec net_count_quit network          # this one has
+func 0x2ef40 net_wait_box network
+func 0x2d944 net_talk network                # Alt-C: write to the other player
+func 0x2d768 net_talk_open network
+func 0x2d478 net_talk_key network
+func 0x6a67d net_lib_start           # (version, argc, argv, number): the network library
+func 0x6ad9d net_lib_wait
+func 0x6a837 net_lib_send_text
+func 0x6a89f net_lib_poll
+func 0x6aa38 net_lib_exchange        # (player, ticks, ticks) -> packet, 0 = no answer
+
+func 0x6cc41 w_nosound
+func 0x6cc00 w_sound
+func 0x6cc52 w_printf
+func 0x6cc75 w_exit
+func 0x6ca87 w_fopen
+func 0x6cb1d w_fgets
+func 0x6be4c w_tell
+func 0x6b882 w_float_to_uint
+
+data 0x90ec0 4 g_frame_time          # get_ticks() of the last frame, see ticks_since_last_frame
+data 0x90ec4 4 g_frame_now
+data 0x90ec8 4 g_frame_step
+data 0x91470 2 g_vs_time
+data 0x91472 2 g_vs_step
+data 0x847ca 2 g_vs_unused
+data 0x82394 1 g_news_variants       # pairs of reports for each result
+data 0x82396 70 g_rank_bonuses       # int16 per rank: what winning brings besides the prize
+data 0x823dc 44 g_repair_factors     # float per model
+data 0x90ed6 1 g_news_result         # 0..3 won, 4..7 lost, higher the closer it was
+data 0x90ed7 1 g_news_variant
+data 0x90ed8 2 g_news_present        # frames for which the whole screen is copied to the display
+data 0x90edc 4 g_news_unused
+data 0x9146c 1 g_tend_unused
+data 0x81ddc 4 g_points_shown        # int16 per player
+data 0x8359c 20 g_points_text
+data 0x8e4c4 1 g_draw_scale_x        # percent; only 100 is supported, others take the slow path
+data 0x8e4c6 3 g_draw_level          # opacity: 0xFF solid, less = dithered
+data 0x8495c 4 g_screen_unused
+data 0x81cdc 1 g_palettes_in_file
+data 0x8c07b 1024 g_mixing_tables
+data 0x81d8c 20 g_arena_files        # gptr per arena: the name of its file
+data 0x81990 20 g_arena_checksums    # of the original files
+data 0x819a4 44 g_robot_checksums
+data 0x81cfc 32 g_music_files        # gptr per slot
+data 0x91370 2 g_text_sound_loop
+data 0x9136e 2 g_text_sound_tone
+data 0x91374 4 g_text_sound_now
+data 0x91378 1 g_text_sounds_on
+data 0x8376c 4 g_main_menu_choice
+data 0x83770 1 g_joystick_checked
+data 0x906d0 4 g_start_with          # from the command line: 1 ONE_PLAYER, 2 TWO_PLAYER, 3 TOURN
+data 0x906d4 4 g_memory_at_start
+data 0x84950 4 g_memory_free
+data 0x906d8 4 g_main_menu_unused
+data 0x906dc 4 g_main_menu_redraw    # 1: copy the lower part of the main menu to the display
+data 0x847e2 1 g_no_timer            # IRQ_OFF on the command line
+data 0x81cd8 4 g_main_constructed
+data 0x8196c 4 g_com_constructed
+data 0x83170 16 g_com_msg
+data 0x8e5d6 2 g_throw_range         # the settings of the advanced options, in percent
+data 0x8e5da 2 g_block_damage
+data 0x8e5dc 2 g_vitality
+data 0x8e5de 2 g_jump_height
+data 0x905ec 1 g_net_wait_ready      # cleared when the other side says it is there
+data 0x905ed 1 g_net_wait_reply      # the same for net_wait_reply
+data 0x843a4 8 g_net_recorder        # as g_record_mode, but to the other machine
+data 0x82ed8 16 g_recorded_msg       # the next message of the recording that is played
+data 0x82ee8 4 g_recorded_msg_time   # 0 = not read yet
+data 0x82eec 1 g_recorded_msg_made
+data 0x82ef8 4 g_netmsg_index
+data 0x82efc 4 g_netmsg_event
+data 0x82f00 60 g_net_snapshot       # what the robots do on the other machine
+data 0x82f3c 4 g_netmsg_snapshot
+data 0x82f40 1 g_netmsg_player       # 0 or 1: whom the message is about
+data 0x82f44 4 g_netmsg_options
+data 0x82f48 4 g_netmsg_checksum
+data 0x82f4c 1 g_net_left
+data 0x82f50 4 g_net_answers
+data 0x82f5c 1 g_net_answered        # 1 once the other machine has answered
+data 0x82f60 4 g_net_last_frame
+data 0x82f64 4 g_net_packets
+data 0x82f70 1 g_net_started
+data 0x82f74 4 g_net_other_checksum
+data 0x83374 500 g_net_in
+data 0x83570 4 g_net_in_len
+data 0x83578 1 g_net_frame_done
+data 0x8357c 4 g_net_frames
+data 0x83580 1 g_net_unused
+data 0x84379 1 g_net_other_left
+data 0x8437c 4 g_net_opponent        # its number, 0 or 1
+data 0x84394 1 g_net_choice2
+data 0x84395 1 g_net_choice          # what the other player has chosen in the main menu: 1 tournament, 2 two players
+data 0x91ef0 4 g_net_packet_out
+data 0x91ef8 4 g_net_texts
+data 0x91efc 4 g_net_packet_sent

@@ -338,7 +338,7 @@ void sample_load(gptr s, uint32_t file_offset) {
     ICOUNT(20);
     if (sound_enabled() && U16(s + SOUND_LENGTH)) {
         ICOUNT(40);
-        call_guest(sample_alloc_descriptor, s, file_offset, file_offset, ECX);
+        sample_alloc_descriptor(s);
         gptr desc = U32(s + SOUND_DESC);
         U8(desc) = 0x18;
         U8(desc + DESC_VOLUME) = 0x40;
@@ -349,7 +349,7 @@ void sample_load(gptr s, uint32_t file_offset) {
         note_free_memory();
         if (error) {
             call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xAB), (uint32_t)(int32_t)error);
-            call_guest(fatal_error, g_message_buffer, 0x347, 0x81209 /* "masicall.cpp" */, 0);
+            fatal_error(g_message_buffer, 0x347, 0x81209 /* "masicall.cpp" */);
         }
         if (U8(g_samples_in_game) == 1) {       /* fetch the data back and keep it ourselves */
             mem_free(s + SOUND_DATA);           /* sic: the original frees the field's own address */
@@ -622,12 +622,32 @@ void voice_set_fade(int32_t voice, uint32_t delay, uint32_t target) {
     U8(g_voice_fade_done + (uint32_t)voice) = 0;
 }
 
+/* Load the song of a slot, unless it is loaded or there is no music. Returns the driver's error, 0 = none; an error ends the
+   program. */
+uint32_t music_load(uint32_t slot) {
+    uint32_t bit = 1u << (slot & 31);
+    ICOUNT(28);
+    if (!(GAME_OPTIONS & OPT_MUSIC) || !SOUND_READY || MUSIC_LOADED & bit) return 0;
+    ICOUNT(55);
+    music_unload(slot);
+    gptr name = U32(g_music_files + 4 * slot);
+    uint32_t edx = EDX, error = masi_load_music(name, g_music_handles + MUSIC_HANDLE_SIZE * slot, 0);
+    EDX = edx;      /* which masi_load_music changes */
+    if (!error) {
+        MUSIC_LOADED |= bit;
+    } else {
+        call_guest_cdecl(w_sprintf, 4, g_message_buffer, lang_string(0xAA), error, name);
+        fatal_error(g_message_buffer, 0xD7, 0x81114 /* "masicall.cpp" */);
+    }
+    return error;
+}
+
 /* Load again every song marked in g_music_wanted. */
 void music_reload_all(void) {
     ICOUNT(160);
     for (int16_t i = 0; i < 16; i++) {
         uint32_t bit = 1u << (i & 31);
-        if (U32(g_music_wanted) & bit) call_guest(music_load, (uint32_t)(int32_t)i, (uint32_t)(int32_t)i, bit, bit);
+        if (U32(g_music_wanted) & bit) music_load((uint32_t)(int32_t)i);
     }
     note_free_memory();
 }
@@ -686,7 +706,7 @@ void music_unload_unwanted(void) {
 void music_unload_all(void) {
     ICOUNT(12 + 5 * 16);
     for (int16_t i = 0; i < 16; i++) music_unload((uint32_t)(int32_t)i);
-    if (MUSIC_LOADED) call_guest(fatal_error, 0x81142 /* "ERROR" */, 0x185, 0x81135 /* "masicall.cpp" */, 0);
+    if (MUSIC_LOADED) fatal_error(0x81142 /* "ERROR" */, 0x185, 0x81135 /* "masicall.cpp" */);
 }
 
 /* Start the current screen's song (the signed byte at +0x0D, 0..15) unless it already plays. */
@@ -754,12 +774,23 @@ uint32_t sounds_wanted_size(void) {
     return total;
 }
 
+/* Does SOUNDCRD.INF, written by the setup program, say that there is a Gravis UltraSound? */
+uint32_t sound_card_is_ultrasound(void) {
+    ICOUNT(35);
+    int32_t fd = (int16_t)call_guest_cdecl(w_sopen, 2, 0x8116F /* "SOUNDCRD.INF" */, 0x200 /* binary, to read */);
+    if (fd == -1) return 0;
+    call_guest(w_read, (uint32_t)fd, g_message_buffer, 13, 0);
+    bool is = (uint16_t)str_has_prefix(g_message_buffer, 0x8117C /* "MASIULTRASND" */);
+    call_guest(w_close, (uint32_t)fd, 0, 0, 0);
+    return is;
+}
+
 /* No sound card, or a Gravis UltraSound? (Both need no sample memory of our own.) */
 uint16_t sound_card_is_none_or_ultrasound(void) {
     ICOUNT(5);
     uint32_t none = sound_card_is_none();
     if ((uint16_t)none) return (uint16_t)none;
-    return (uint16_t)call_guest(sound_card_is_ultrasound, 0, 0, 0, 0);
+    return (uint16_t)sound_card_is_ultrasound();
 }
 
 /* Software mixer: add `count` samples of src, scaled by g_mix_volume (8 bits kept), into dst
@@ -796,6 +827,15 @@ void mix_add(uint32_t count, gptr src, gptr dst) {
     }
     U32(g_mix_last) = last;
     ICOUNT(cost);
+}
+
+/* Give a sample an empty descriptor for the driver. */
+void sample_alloc_descriptor(gptr sample) {
+    ICOUNT(20);
+    if (U32(sample + 8)) sample_release(sample);
+    U32(sample + 8) = mem_alloc(SAMPLE_DESC_SIZE);
+    gmemset(U32(sample + 8), 0, SAMPLE_DESC_SIZE);
+    if (!U32(sample + 8)) fatal_message(0xA7, 0x303, 0x811D9 /* "masicall.cpp" */);
 }
 
 /* (Re)load sound `id` from SOUNDS.DAT into a fresh sample descriptor. */
@@ -878,4 +918,65 @@ void voices_finish(void) {
         if (!done) IRQ_POLL_AT(0x6975Fu);
     } while (!done);
     voices_stop_all();
+}
+
+/* ---- start and end ------------------------------------------------------------------------------- */
+
+/* The head of a sound in SOUNDS.DAT: its size (uint16) and a byte. The table of where they are is then moved past it. */
+static void sounds_index(uint32_t fd) {
+    enum { SOUNDS = 300, HEAD = 3 };
+    call_guest(w_lseek, fd, 0, 0, 0);
+    call_guest(w_read, fd, g_sound_offsets, SOUNDS * 4, 0);
+    for (uint32_t i = 0; i < SOUNDS; i++) {
+        gptr offset = g_sound_offsets + 4 * i;
+        ICOUNT(20);
+        call_guest(w_lseek, fd, U32(offset), 0, 0);
+        call_guest(w_read, fd, SOUND_ENTRY(i) + 0x10, 2, 0);
+        call_guest(w_read, fd, SOUND_ENTRY(i) + 0x04, 1, 0);
+        U32(offset) += HEAD;
+    }
+}
+
+/* Start the sound driver, unless the game was set up without sound. */
+uint32_t sound_init(void) {
+    enum { DRIVER_RATE = 0xC0, FOR_BOTH = 0x0E, FOR_ONE = 0x06 };
+    ICOUNT(75);
+    uint32_t fd = call_guest_cdecl(w_sopen, 2, 0x81189 /* "sounds.dat" */, 0x200 /* binary, to read */);
+    if (fd == 0xFFFFFFFF) {
+        call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xA8), 0x81194 /* "sounds.dat" */);
+        fatal_error(g_message_buffer, 0x1FD, 0x8119F /* "masicall.cpp" */);
+    }
+    sounds_index(fd);
+    call_guest(w_close, fd, 0, 0, 0);
+    U8(g_no_sound_card) = (uint8_t)sound_card_is_none();
+    if (U8(g_no_sound_card)) {
+        U8(g_options) &= 0xFE;
+        U8(g_sound_ready) = 0;
+        return 0;
+    }
+    masi_parse_cmdline();
+    if (masi_detect()) fatal_message(0xD1 /* "Please run SETUP.EXE..." */, 0x217, 0x811AC /* "masicall.cpp" */);
+    if (masi_status() == 0xFFFFFFFF) {
+        call_guest_cdecl(w_printf, 1, 0x811B9 /* "Sound driver not initialized..." */);
+        masi_fn03();
+    }
+    masi_init();
+    U8(g_sound_ready) = 1;
+    bool both = GAME_OPTIONS & OPT_MUSIC && GAME_OPTIONS & OPT_SOUND;
+    masi_fn0e(both ? FOR_BOTH : FOR_ONE, DRIVER_RATE);
+    U8(g_samples_in_game) = (uint8_t)masi_samples_in_game();
+    sample_reserve_buffers();
+    return 0;
+}
+
+void sound_shutdown(void) {
+    ICOUNT(18);
+    if (GAME_OPTIONS & OPT_MUSIC && SOUND_READY) masi_stop_music();
+    if (SOUND_READY) {
+        masi_init();
+        masi_fn05();
+        masi_fn03();
+    }
+    voice_samples_release();
+    U8(g_sound_ready) = 0;
 }

@@ -1,5 +1,5 @@
 /* afover.cpp - robots hitting each other: which moves hit, blocking, damage, points and the sparks and
- * scrap that fly, rewritten from the recompiled code (in progress). */
+ * scrap that fly, rewritten from the recompiled code. */
 #include "har.h"
 #include "tags.h"
 #include "float.h"
@@ -350,12 +350,12 @@ void har_take_damage(gptr har, int32_t damage_arg, int32_t stun_arg, gptr m) {
     if (U8(g_match_kind) == 1) {                         /* tournaments: the parts bought for the robot count */
         ICOUNT(25);
         uint32_t part = U8(m + MOVE_PART);
-        bool legs = part != 2 && part != 4, arms = part != 1 && part != 3;    /* others use both */
-        float factor = legs && arms ? flt_mul(FLT(opponent + HAR_ARMOR_ARM), FLT(opponent + HAR_ARMOR_LEG))
-                                    : FLT(opponent + (legs ? HAR_ARMOR_LEG : HAR_ARMOR_ARM));
+        bool arms = part != 2 && part != 4, legs = part != 1 && part != 3;    /* others use both */
+        float factor = arms && legs ? flt_mul(FLT(opponent + HAR_POWER_LEGS), FLT(opponent + HAR_POWER_ARMS))
+                                    : FLT(opponent + (arms ? HAR_POWER_ARMS : HAR_POWER_LEGS));
         float hurt = flt_from_int(damage);
-        if (legs) hurt = flt_mul(hurt, FLT(opponent + HAR_ARMOR_LEG));
-        if (arms) hurt = flt_mul(hurt, FLT(opponent + HAR_ARMOR_ARM));
+        if (arms) hurt = flt_mul(hurt, FLT(opponent + HAR_POWER_ARMS));
+        if (legs) hurt = flt_mul(hurt, FLT(opponent + HAR_POWER_LEGS));
         damage = (int16_t)flt_to_int(hurt);
         stun = (int16_t)dbl_to_int(dbl_mul(dbl_from_int(stun), dbl_mul(dbl_from_flt(factor), 10.0 / 13)));
     }

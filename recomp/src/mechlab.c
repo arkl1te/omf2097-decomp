@@ -590,7 +590,7 @@ static void photos_open(gptr name, uint32_t line, gptr file) {
     U16(g_photo_fd) = (uint16_t)call_guest_cdecl(w_sopen, 2, g_photo_file, 0x200);
     if (PHOTO_FILE == -1) {
         call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xA8), name);
-        call_guest(fatal_error, g_message_buffer, line, file, 0);
+        fatal_error(g_message_buffer, line, file);
     }
     call_guest(w_read, (uint32_t)PHOTO_FILE, g_photos, 2, 0);
 }

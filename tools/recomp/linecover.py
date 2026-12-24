@@ -6,7 +6,8 @@ counters in src/ that count only inside verified calls (runtime/cpu.c, lines_res
 lines no matching self-test or replay has run.
 
   linecover.py build                          build recomp/work/cover/omf
-  linecover.py selftests [--n 300]            run all saved self-tests   -> recomp/work/cover/selftests.json
+  linecover.py selftests [--n 300] [--part 2/4]   run all saved self-tests, or every fourth from the second on
+                                              -> recomp/work/cover/selftests*.json
   regress.py recomp/work/cover/omf GAME COV OUT --lines recomp/work/cover/regress.json ...   the same for replays
   linecover.py report [--all]                 lines neither has run, by function (--all: with their text)
 """
@@ -64,13 +65,16 @@ def merge(total, lines):
             t[int(line)] = t.get(int(line), 0) + n
 
 
-def selftests(n):
+def selftests(n, part):
     children.clean_up_when_stopped()
     game = os.environ.get('GAME', os.path.join(RECOMP, 'work', 'game_ref'))
     specs = [l.strip() for l in open(os.path.join(HERE, 'selftests.txt')) if l.strip() and l[0] != '#']
+    number, parts = map(int, part.split('/'))
+    specs = specs[number - 1::parts]
     keys = json.load(open(os.path.join(HERE, 'scenarios.json')))['fight']['keys']
     places = {'fight': dict(OMF_KEYS=keys, OMF_SELFTEST_MS='23000', OMF_SELFTEST_IN='0x1e5c8'),      # as in selftest.sh
-              'lab': dict(OMF_KEYS=keys[:keys.index(',9500')] + ',11000:ENTER', OMF_SELFTEST_MS='16000', OMF_SELFTEST_IN='0x3bdbc')}
+              'lab': dict(OMF_KEYS=keys[:keys.index(',9500')] + ',11000:ENTER', OMF_SELFTEST_MS='16000', OMF_SELFTEST_IN='0x3bdbc'),
+              'melee': dict(OMF_KEYS=keys[:keys.index(',13000')], OMF_SELFTEST_MS='13500', OMF_SELFTEST_IN='0x1e5e0')}
 
     def one(spec):
         with children.temporary_folder() as tmp:
@@ -91,7 +95,7 @@ def selftests(n):
             if not ok:
                 bad += 1
                 print('does not match:', spec)
-    json.dump(total, open(os.path.join(COVER, 'selftests.json'), 'w'))
+    json.dump(total, open(os.path.join(COVER, f'selftests{number if parts > 1 else ""}.json'), 'w'))
     print(f'{len(specs)} self-tests, {bad} without a match')
 
 
@@ -139,6 +143,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('what', choices=['build', 'selftests', 'report'])
     ap.add_argument('--n', type=int, default=300)
+    ap.add_argument('--part', default='1/1')
     ap.add_argument('--all', action='store_true')
     a = ap.parse_args()
     if a.what == 'build':
@@ -147,7 +152,7 @@ def main():
         sys.exit(subprocess.run(['make', '-j16', 'B=work/cover/build', 'OUT=work/cover/omf', 'EXTRA_CFLAGS=-DOMF_TRACE -DOMF_LINES',
                                  'SRC_CFLAGS=--coverage -O0'], cwd=RECOMP, stdout=subprocess.DEVNULL).returncode)
     if a.what == 'selftests':
-        selftests(a.n)
+        selftests(a.n, a.part)
     else:
         report(a.all)
 

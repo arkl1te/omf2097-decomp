@@ -37,7 +37,7 @@ void guest_gtxt_font_init(void) {
   ESP += 0xc;                                                   // 035827
   EDX = 0x56;                                                   // 03582a
   EAX = g_message_buffer;                                       // 03582f
-  CALL(fatal_error, 0x35839);                                   // 035834
+  CALL(fatal_error_abi, 0x35839);                               // 035834
 L_035839:
   ICOUNT(15);
   EBX = 0x6e0;                                                  // 035839
@@ -65,7 +65,7 @@ L_035839:
   ESP += 0xc;                                                   // 03588b
   EDX = 0x60;                                                   // 03588e
   EAX = g_message_buffer;                                       // 035893
-  CALL(fatal_error, 0x3589d);                                   // 035898
+  CALL(fatal_error_abi, 0x3589d);                               // 035898
 L_03589d:
   ICOUNT(20);
   EBX = 0x528;                                                  // 03589d

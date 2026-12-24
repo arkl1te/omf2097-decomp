@@ -2514,14 +2514,14 @@ L_04b3bd:
   RET();                                                        // 04b3d8
 }
 
-/* vs_continue_box_abi @ 0x04b3dc */
-void guest_vs_continue_box(void) {
+/* news_continue_box_abi @ 0x04b3dc */
+void guest_news_continue_box(void) {
   FN_ENTER(0x4b3dcu);
   ICOUNT(18);
   PUSH32(EBX);                                                  // 04b3dc
   PUSH32(ECX);                                                  // 04b3dd
   PUSH32(EDX);                                                  // 04b3de
-  PUSH32(0x1e5e8);                                              // 04b3df &vs_frame_draw_abi
+  PUSH32(0x1e5e8);                                              // 04b3df &news_frame_draw_abi
   PUSH32(1);                                                    // 04b3e4
   EAX = 0xd6;                                                   // 04b3e6
   PUSH32(1);                                                    // 04b3eb
@@ -3345,7 +3345,7 @@ L_04bd72:
   EAX = M32(g_pilot1);                                          // 04bd8d
   CALL(net_robots_init_abi, 0x4bd97);                           // 04bd92
   EAX = 0;                                                      // 04bd97
-  CALL(vs_show, 0x4bd9e);                                       // 04bd99
+  CALL(vs_show_abi, 0x4bd9e);                                   // 04bd99
   if (M8(g_fight_left) != 0) goto L_04be5c;                     // 04bda5
   ICOUNT(8);
   EAX = EBX;                                                    // 04bdab
@@ -3462,7 +3462,7 @@ L_04bf05:
   EDX = 0;                                                      // 04bf13
   M32(g_points) = EDX;                                          // 04bf15
   EDX = M32(g_pilot2);                                          // 04bf1b
-  CALL(news_show, 0x4bf26);                                     // 04bf21
+  CALL(news_show_abi, 0x4bf26);                                 // 04bf21
   EAX = 0;                                                      // 04bf26
   AL = M8(g_fight_left);                                        // 04bf28
   if (EAX == 1) { IRQ_POLL_AT(0x4bf30u); goto L_04be5c; }       // 04bf30
@@ -3474,7 +3474,7 @@ L_04bf05:
   ICOUNT(2);
   if (M8(g_demo) != 0) goto L_04cb29;                           // 04bf53
   ICOUNT(3);
-  CALL(vs_continue_box_abi, 0x4bf5e);                           // 04bf59
+  CALL(news_continue_box_abi, 0x4bf5e);                         // 04bf59
   if (AX == 0) goto L_04cb29;                                   // 04bf61
   ICOUNT(673);
   EDX = M32(g_pilot1);                                          // 04bf67
@@ -4879,7 +4879,7 @@ L_04d800:
   CL = 0;                                                       // 04d80e
   M8(g_melee_to_fight + EAX) = CL;                              // 04d810
   EAX = M32(g_pilot1);                                          // 04d816
-  CALL(news_show, 0x4d820);                                     // 04d81b
+  CALL(news_show_abi, 0x4d820);                                 // 04d81b
   CALL(melee_next_opponent_abi, 0x4d825);                       // 04d820
   { IRQ_POLL_AT(0x4d825u); goto L_04bcf4; }                     // 04d825
 }
@@ -5464,7 +5464,7 @@ L_04df84:
   CALL(w_memset, 0x4dfa9);                                      // 04dfa4
   EDX = 0x80db9;                                                // 04dfa9 "melee.bk"
   EAX = M32(g_buttons);                                         // 04dfae
-  CALL(screen_load, 0x4dfb8);                                   // 04dfb3
+  CALL(screen_load_abi, 0x4dfb8);                               // 04dfb3
   EAX = M32(g_player2);                                         // 04dfb8
   AL = M8(EAX + 0x4e);                                          // 04dfbd
   EAX &= 0xff;                                                  // 04dfc0
@@ -5602,7 +5602,7 @@ L_04e182:
   EBX = 0x1e5e0;                                                // 04e18c &melee_frame_draw_abi
   EDX = 0x64;                                                   // 04e191
   M32(g_menu_background) = EBX;                                 // 04e196
-  CALL(gameplay_menu, 0x4e1a1);                                 // 04e19c
+  CALL(gameplay_menu_abi, 0x4e1a1);                             // 04e19c
   EAX = M32(g_controls);                                        // 04e1a1
   CALL(menu_input_read_abi, 0x4e1ab);                           // 04e1a6
   EAX = M32(g_controls);                                        // 04e1ab
@@ -5726,7 +5726,7 @@ L_04e2f5:
   S8(ESP + EAX + 0x20) = 1;                                     // 04e304
 L_04e309:
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04e309
+  EAX = M32(g_palettes_in_file);                                // 04e309
   EAX = (int32_t)EAX >> 16;                                     // 04e30e
   if (S8(ESP + EAX + 0x14) != 0) goto L_04e31d;                 // 04e316
   ICOUNT(1);
@@ -5737,7 +5737,7 @@ L_04e31d:
   EAX = (int32_t)EAX >> 16;                                     // 04e322
   CL = 1;                                                       // 04e325
   M8(g_melee_redraw + EAX) = CL;                                // 04e327
-  EAX = M32(0x81cdc);                                           // 04e32d
+  EAX = M32(g_palettes_in_file);                                // 04e32d
   EAX = (int32_t)EAX >> 16;                                     // 04e332
   M8(g_melee_redraw + EAX) = CL;                                // 04e335
   EAX = (int16_t)SI;                                            // 04e33b
@@ -7040,7 +7040,7 @@ L_04f225:
   if (M16(g_melee_chosen + 2) != 0) goto L_04f2c2;              // 04f24d
   ICOUNT(7);
   M16(g_melee_choice2)--;                                       // 04f253
-  EAX = M32(0x81cdc);                                           // 04f25a
+  EAX = M32(g_palettes_in_file);                                // 04f25a
   BL = 1;                                                       // 04f25f
   EAX = (int32_t)EAX >> 16;                                     // 04f261
   M8(g_melee_moved + 1) = BL;                                   // 04f264
@@ -7055,14 +7055,14 @@ L_04f27a:
   M16(g_melee_choice2) = 9;                                     // 04f27f
 L_04f288:
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04f288
+  EAX = M32(g_palettes_in_file);                                // 04f288
   EAX = (int32_t)EAX >> 16;                                     // 04f28d
   if ((int32_t)EAX >= 0) goto L_04f29d;                         // 04f292
   ICOUNT(1);
   M16(g_melee_choice2) = 9;                                     // 04f294
 L_04f29d:
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04f29d
+  EAX = M32(g_palettes_in_file);                                // 04f29d
   EAX = (int32_t)EAX >> 16;                                     // 04f2a2
   if (M32(g_robot_files + EAX * 4) != 0) goto L_04f2b8;         // 04f2ad
   ICOUNT(2);
@@ -7086,21 +7086,21 @@ L_04f2c2:
   ICOUNT(6);
   M8(g_melee_moved + 1) = 1;                                    // 04f2ee
   M16(g_melee_choice2)++;                                       // 04f2f5
-  EAX = M32(0x81cdc);                                           // 04f2fc
+  EAX = M32(g_palettes_in_file);                                // 04f2fc
   EAX = (int32_t)EAX >> 16;                                     // 04f301
   if (EAX != 5) goto L_04f310;                                  // 04f307
   ICOUNT(1);
   M16(g_melee_choice2) = BX;                                    // 04f309
 L_04f310:
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04f310
+  EAX = M32(g_palettes_in_file);                                // 04f310
   EAX = (int32_t)EAX >> 16;                                     // 04f315
   if (EAX != 0xa) goto L_04f326;                                // 04f31b
   ICOUNT(1);
   M16(g_melee_choice2) = 5;                                     // 04f31d
 L_04f326:
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04f326
+  EAX = M32(g_palettes_in_file);                                // 04f326
   EAX = (int32_t)EAX >> 16;                                     // 04f32b
   if ((int32_t)EAX >= 10) goto L_04f33d;                        // 04f331
   ICOUNT(2);
@@ -7125,7 +7125,7 @@ L_04f350:
   if (M16(g_melee_chosen + 2) != 0) goto L_04f39e;              // 04f370
   ICOUNT(5);
   M8(g_melee_moved + 1) = 1;                                    // 04f372
-  EAX = M32(0x81cdc);                                           // 04f379
+  EAX = M32(g_palettes_in_file);                                // 04f379
   EAX = (int32_t)EAX >> 16;                                     // 04f37e
   if ((int32_t)EAX >= 5) goto L_04f390;                         // 04f384
   ICOUNT(2);
@@ -7149,7 +7149,7 @@ L_04f39e:
   ICOUNT(2);
   if (M16(g_melee_chosen + 2) != 0) goto L_04f3e7;              // 04f3be
   ICOUNT(6);
-  EAX = M32(0x81cdc);                                           // 04f3c0
+  EAX = M32(g_palettes_in_file);                                // 04f3c0
   BL = 1;                                                       // 04f3c5
   EAX = (int32_t)EAX >> 16;                                     // 04f3c7
   M8(g_melee_moved + 1) = BL;                                   // 04f3ca
@@ -7609,7 +7609,7 @@ L_04f9e4:
   ICOUNT(2);
   if (M8(g_melee_extra) != 0) goto L_04fb0c;                    // 04fa19
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04fa1f
+  EAX = M32(g_palettes_in_file);                                // 04fa1f
   EAX = (int32_t)EAX >> 16;                                     // 04fa24
   if ((int32_t)EAX < 3) goto L_04fa66;                          // 04fa2a
   ICOUNT(4);
@@ -7628,7 +7628,7 @@ L_04f9e4:
   goto L_04fb6b;                                                // 04fa61
 L_04fa66:
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04fa66
+  EAX = M32(g_palettes_in_file);                                // 04fa66
   EAX = (int32_t)EAX >> 16;                                     // 04fa6b
   if ((int32_t)EAX < 5) goto L_04faac;                          // 04fa71
   ICOUNT(4);
@@ -7655,7 +7655,7 @@ L_04faac:
   M8(EAX + 0x34) &= 0xfc;                                       // 04fac7
   if (S8(ESP + 0x3c) != 0) goto L_04fb03;                       // 04fad0
   ICOUNT(14);
-  EBX = M32(0x81cdc);                                           // 04fad2
+  EBX = M32(g_palettes_in_file);                                // 04fad2
   EBX = (int32_t)EBX >> 16;                                     // 04fad8
   ECX = 5;                                                      // 04fadb
   EDX = EBX;                                                    // 04fae0
@@ -7682,7 +7682,7 @@ L_04fb0c:
   M8(EAX + 0x34) &= 0xfc;                                       // 04fb1f
   if (S8(ESP + 0x3c) != 0) goto L_04fb5b;                       // 04fb28
   ICOUNT(14);
-  EBX = M32(0x81cdc);                                           // 04fb2a
+  EBX = M32(g_palettes_in_file);                                // 04fb2a
   EBX = (int32_t)EBX >> 16;                                     // 04fb30
   ECX = 5;                                                      // 04fb33
   EDX = EBX;                                                    // 04fb38
@@ -7976,7 +7976,7 @@ L_04feb7:
   ICOUNT(2);
   if (AH == 0) goto L_04fee0;                                   // 04fec4
   ICOUNT(4);
-  EAX = M32(0x81cdc);                                           // 04fec6
+  EAX = M32(g_palettes_in_file);                                // 04fec6
   EAX = (int32_t)EAX >> 16;                                     // 04fecb
   if (EAX != 7) goto L_04fee0;                                  // 04fed1
   ICOUNT(3);
@@ -8115,7 +8115,7 @@ L_0500c4:
   EAX = (int32_t)EAX >> 16;                                     // 0500d5
   if (EAX == 0xffffffffu) goto L_05010e;                        // 0500db
   ICOUNT(14);
-  EBX = M32(0x81cdc);                                           // 0500dd
+  EBX = M32(g_palettes_in_file);                                // 0500dd
   EBX = (int32_t)EBX >> 16;                                     // 0500e3
   ECX = 5;                                                      // 0500e6
   EDX = EBX;                                                    // 0500eb
@@ -12406,7 +12406,7 @@ L_055c66:
   CALL(sound_update_abi, 0x55c6b);                              // 055c66
   if (M8(g_net_mode) == 0) goto L_055c79;                       // 055c72
   ICOUNT(1);
-  CALL(f_06a89f, 0x55c79);                                      // 055c74
+  CALL(net_lib_poll, 0x55c79);                                  // 055c74
 L_055c79:
   ICOUNT(3);
   CALL(get_ticks_abi, 0x55c7e);                                 // 055c79

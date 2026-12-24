@@ -1,12 +1,12 @@
 /* gtxtover.cpp - the bitmap fonts (GRAPHCHR.DAT, CHARSMAL.DAT), rewritten from the recompiled
-   code (in progress). */
+   code. */
 #include "guest.h"
 
 static uint32_t open_or_fail(gptr name, gptr shown_name, uint32_t line) {
     uint32_t fd = call_guest_cdecl(w_sopen, 2, name, 0x200);
     if ((int16_t)fd == -1) {
         call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0xA8), shown_name);
-        call_guest(fatal_error, g_message_buffer, line, line == 0x56 ? 0x809DB : 0x80A02 /* "gtxtover.cpp" */, 0);
+        fatal_error(g_message_buffer, line, line == 0x56 ? 0x809DB : 0x80A02 /* "gtxtover.cpp" */);
     }
     return (uint32_t)(int32_t)(int16_t)fd;
 }

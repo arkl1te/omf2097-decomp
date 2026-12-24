@@ -118,7 +118,7 @@ L_0579d3:
   EBX = 0x80e44;                                                // 0579dc "mouse.cpp"
   EDX = 0x75;                                                   // 0579e1
   EAX = 0x80e4e;                                                // 0579e6
-  CALL(fatal_error, 0x579f0);                                   // 0579eb
+  CALL(fatal_error_abi, 0x579f0);                               // 0579eb
 L_0579f0:
   ICOUNT(2);
   if (M8(g_key_down + 56) == 0) goto L_057a12;                  // 0579f7
@@ -594,10 +594,10 @@ L_057f01:
   if (EDI != 0x3e8) goto L_057f2d;                              // 057f18
   ICOUNT(4);
   EAX = 0;                                                      // 057f1a
-  AL = M8(g_cheat_stage);                                       // 057f1c
+  AL = M8(g_cpu_level_limit);                                   // 057f1c
   if (EAX != 5) goto L_057f2d;                                  // 057f24
   ICOUNT(1);
-  M8(g_cheat_stage) = 6;                                        // 057f26
+  M8(g_cpu_level_limit) = 6;                                    // 057f26
 L_057f2d:
   ICOUNT(2);
   if (M32(ESI + 4) != 0x3e9) goto L_057f3d;                     // 057f34
@@ -610,7 +610,7 @@ L_057f3d:
   EBX = 0x80e4f;                                                // 057f46 "mouse.cpp"
   EDX = 0x153;                                                  // 057f4b
   EAX = 0x80e59;                                                // 057f50
-  CALL(fatal_error, 0x57f5a);                                   // 057f55
+  CALL(fatal_error_abi, 0x57f5a);                               // 057f55
 L_057f5a:
   ICOUNT(2);
   if (M32(ESI + 4) != 0x3eb) goto L_057f6a;                     // 057f61
@@ -667,7 +667,7 @@ L_057fd8:
   if (M8(g_bios_single_key) != 0) goto L_057ffd;                // 057ff4
   ICOUNT(2);
   EAX = 0;                                                      // 057ff6
-  CALL(f_02d944, 0x57ffd);                                      // 057ff8
+  CALL(net_talk, 0x57ffd);                                      // 057ff8
 L_057ffd:
   ICOUNT(2);
   if (S8(ESP) == 0) goto L_05800d;                              // 058001
@@ -709,10 +709,10 @@ void guest_menu_cheats(void) {
   if (M32(EAX + 4) != 0x3e8) goto L_05805e;                     // 058049
   ICOUNT(4);
   EAX = 0;                                                      // 05804b
-  AL = M8(g_cheat_stage);                                       // 05804d
+  AL = M8(g_cpu_level_limit);                                   // 05804d
   if (EAX != 5) goto L_05805e;                                  // 058055
   ICOUNT(1);
-  M8(g_cheat_stage) = 6;                                        // 058057
+  M8(g_cpu_level_limit) = 6;                                    // 058057
 L_05805e:
   ICOUNT(2);
   if (M32(ESI + 4) != 0x3e9) goto L_05806e;                     // 058065
@@ -727,7 +727,7 @@ L_05806e:
   EBX = 0x80e4f;                                                // 05807f "mouse.cpp"
   EDX = 0x153;                                                  // 058084
   EAX = 0x80e59;                                                // 058089
-  CALL(fatal_error, 0x58093);                                   // 05808e
+  CALL(fatal_error_abi, 0x58093);                               // 05808e
 L_058093:
   ICOUNT(4);
   EBP = M32(ESI + 4);                                           // 058093
@@ -789,7 +789,7 @@ L_05810d:
   if (!cpu.zf) goto L_05813a;                                   // 058131
   ICOUNT(2);
   EAX = 0;                                                      // 058133
-  CALL(f_02d944, 0x5813a);                                      // 058135
+  CALL(net_talk, 0x5813a);                                      // 058135
 L_05813a:
   ICOUNT(8);
   CL = M8(g_cheat_level);                                       // 05813a
