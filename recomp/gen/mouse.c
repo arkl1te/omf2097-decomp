@@ -667,7 +667,7 @@ L_057fd8:
   if (M8(g_bios_single_key) != 0) goto L_057ffd;                // 057ff4
   ICOUNT(2);
   EAX = 0;                                                      // 057ff6
-  CALL(net_talk, 0x57ffd);                                      // 057ff8
+  CALL(net_talk_abi, 0x57ffd);                                  // 057ff8
 L_057ffd:
   ICOUNT(2);
   if (S8(ESP) == 0) goto L_05800d;                              // 058001
@@ -789,7 +789,7 @@ L_05810d:
   if (!cpu.zf) goto L_05813a;                                   // 058131
   ICOUNT(2);
   EAX = 0;                                                      // 058133
-  CALL(net_talk, 0x5813a);                                      // 058135
+  CALL(net_talk_abi, 0x5813a);                                  // 058135
 L_05813a:
   ICOUNT(8);
   CL = M8(g_cheat_level);                                       // 05813a

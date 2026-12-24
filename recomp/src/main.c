@@ -331,7 +331,7 @@ static void joystick_center(struct joystick_sums *sum) {
             sum->y += y;
         }
         if (i % PER_FRAME == 0) {
-            call_guest(net_lib_poll, 0, 0, 0, 0);
+            net_lib_poll();
             net_end_frame();
         }
     }
@@ -711,7 +711,7 @@ void fatal_error(gptr text, uint32_t line, gptr file) {
     set_video_mode(g_screen, TEXT_MODE);
     if (networked && text) {
         uint32_t length = (uint32_t)strlen(gstr(text));
-        if (length > 2 && length < 150) call_guest(net_lib_send_text, text, 0, 0, 0);
+        if (length > 2 && length < 150) net_lib_send_text(text);
     }
     net_leave();
     call_guest(w_nosound, 0, 0, 0, 0);

@@ -891,6 +891,27 @@ void net_record_message_abi(void) {
   RET();
 }
 
+void net_process_messages_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_process_messages);
+  FN_ENTER(0x2bf8cu);
+  net_process_messages((gptr)EAX, (int32_t)EDX);
+  RET();
+}
+
+void net_count_left_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_count_left);
+  FN_ENTER(0x2c0acu);
+  net_count_left();
+  RET();
+}
+
+void net_count_quit_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_count_quit);
+  FN_ENTER(0x2c1ecu);
+  net_count_quit();
+  RET();
+}
+
 void netmsg_process_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_netmsg_process);
   FN_ENTER(0x2c31cu);
@@ -947,17 +968,38 @@ void net_start_abi(void) {
   RET();
 }
 
-void netmsg_queue_init_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_netmsg_queue_init);
+void net_talk_init_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_talk_init);
   FN_ENTER(0x2d3ecu);
-  EAX = (uint32_t)netmsg_queue_init((gptr)EAX);
+  EAX = (uint32_t)net_talk_init((gptr)EAX);
   RET();
 }
 
-void net_screen_close_abi(void) {
-  ORIGINAL_IF_CHOSEN(guest_net_screen_close);
+void net_talk_close_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_talk_close);
   FN_ENTER(0x2d428u);
-  EAX = (uint32_t)net_screen_close((gptr)EAX);
+  EAX = (uint32_t)net_talk_close((gptr)EAX);
+  RET();
+}
+
+void net_talk_key_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_talk_key);
+  FN_ENTER(0x2d478u);
+  net_talk_key((gptr)EAX, (int32_t)EDX);
+  RET();
+}
+
+void net_talk_open_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_talk_open);
+  FN_ENTER(0x2d768u);
+  net_talk_open((gptr)EAX, (int32_t)EDX, (uint32_t)EBX);
+  RET();
+}
+
+void net_talk_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_talk);
+  FN_ENTER(0x2d944u);
+  net_talk();
   RET();
 }
 
@@ -975,6 +1017,13 @@ void netmsg_queue_send_abi(void) {
   RET();
 }
 
+void net_process_packets_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_process_packets);
+  FN_ENTER(0x2df38u);
+  net_process_packets();
+  RET();
+}
+
 void netmsg_snapshot_players_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_netmsg_snapshot_players);
   FN_ENTER(0x2df98u);
@@ -986,6 +1035,13 @@ void net_end_frame_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_net_end_frame);
   FN_ENTER(0x2e5c4u);
   AL = (uint8_t)net_end_frame();
+  RET();
+}
+
+void net_options_write_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_options_write);
+  FN_ENTER(0x2e6e0u);
+  net_options_write((gptr)EAX);
   RET();
 }
 
@@ -1043,6 +1099,13 @@ void net_send_health_abi(void) {
   FN_ENTER(0x2edacu);
   net_send_health();
   RET();
+}
+
+void net_wait_box_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_wait_box);
+  FN_ENTER(0x2ef40u);
+  net_wait_box((gptr)EAX, (int32_t)EDX, (int32_t)EBX, (int32_t)ECX, (int32_t)S32(ESP + 4));
+  RET_N(4);
 }
 
 void net_flush_frames_abi(void) {
@@ -3699,6 +3762,97 @@ void str_descramble_abi(void) {
   ORIGINAL_IF_CHOSEN(guest_str_descramble);
   FN_ENTER(0x6a404u);
   str_descramble((gptr)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void net_driver_command_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_driver_command);
+  FN_ENTER(0x6a4dau);
+  EAX = (uint32_t)net_driver_command((uint32_t)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void net_hex_number_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_hex_number);
+  FN_ENTER(0x6a549u);
+  EAX = (uint32_t)net_hex_number((gptr)EAX);
+  RET();
+}
+
+void net_time_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_time);
+  FN_ENTER(0x6a617u);
+  EAX = (uint32_t)net_time();
+  RET();
+}
+
+void net_lib_start_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_lib_start);
+  FN_ENTER(0x6a67du);
+  EAX = (uint32_t)net_lib_start((int32_t)EAX, (int32_t)EDX, (gptr)EBX, (gptr)ECX);
+  RET();
+}
+
+void net_lib_send_text_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_lib_send_text);
+  FN_ENTER(0x6a837u);
+  net_lib_send_text((gptr)EAX);
+  RET();
+}
+
+void net_lib_poll_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_lib_poll);
+  FN_ENTER(0x6a89fu);
+  net_lib_poll();
+  RET();
+}
+
+void net_send_packet_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_send_packet);
+  FN_ENTER(0x6a8c7u);
+  net_send_packet((uint32_t)EAX);
+  RET();
+}
+
+void net_receive_packet_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_receive_packet);
+  FN_ENTER(0x6a8f8u);
+  EAX = (uint32_t)net_receive_packet((uint32_t)EAX);
+  RET();
+}
+
+void net_has_left_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_has_left);
+  FN_ENTER(0x6a92fu);
+  EAX = (uint32_t)net_has_left((uint32_t)EAX);
+  RET();
+}
+
+void net_send_numbered_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_send_numbered);
+  FN_ENTER(0x6a967u);
+  net_send_numbered((uint32_t)EAX, (uint8_t)EDX);
+  RET();
+}
+
+void net_numbers_after_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_numbers_after);
+  FN_ENTER(0x6a9e5u);
+  EAX = (uint32_t)net_numbers_after((uint8_t)EAX, (uint32_t)EDX);
+  RET();
+}
+
+void net_lib_exchange_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_lib_exchange);
+  FN_ENTER(0x6aa38u);
+  EAX = (uint32_t)net_lib_exchange((int32_t)EAX, (uint32_t)EDX, (uint32_t)EBX);
+  RET();
+}
+
+void net_lib_wait_abi(void) {
+  ORIGINAL_IF_CHOSEN(guest_net_lib_wait);
+  FN_ENTER(0x6ad9du);
+  net_lib_wait((uint32_t)EAX);
   RET();
 }
 

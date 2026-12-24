@@ -290,7 +290,7 @@ static void apply_cheat(gptr rec, int quit_line) {
     if (U32(rec + MI_NEXT) == CHEAT_REIN) U8(g_cheat_8b93e) = 1;
     if (U32(rec + MI_NEXT) == CHEAT_BLAM) U8(g_cheat_87289) = 1;
     if (U32(rec + MI_NEXT) == CHEAT_BIG) cheat_digit();
-    if (U32(rec + MI_NEXT) == CHEAT_ALT_C && NET_MODE == 1 && !U8(g_bios_single_key)) call_guest(net_talk, 0, EDX, EBX, ECX);
+    if (U32(rec + MI_NEXT) == CHEAT_ALT_C && NET_MODE == 1 && !U8(g_bios_single_key)) net_talk();
 }
 
 void menu_cheats(gptr rec) { apply_cheat(rec, 0x153); }

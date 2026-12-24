@@ -5322,7 +5322,7 @@ L_04dd65:
   ICOUNT(10);
   EAX = ESP;                                                    // 04dd6e
   EBX = ESP;                                                    // 04dd70
-  CALL(net_options_write, 0x4dd77);                             // 04dd72
+  CALL(net_options_write_abi, 0x4dd77);                         // 04dd72
   EDX = 0;                                                      // 04dd77
   EAX = 0xf;                                                    // 04dd79
   CALL(event_send_abi, 0x4dd83);                                // 04dd7e
@@ -12406,7 +12406,7 @@ L_055c66:
   CALL(sound_update_abi, 0x55c6b);                              // 055c66
   if (M8(g_net_mode) == 0) goto L_055c79;                       // 055c72
   ICOUNT(1);
-  CALL(net_lib_poll, 0x55c79);                                  // 055c74
+  CALL(net_lib_poll_abi, 0x55c79);                              // 055c74
 L_055c79:
   ICOUNT(3);
   CALL(get_ticks_abi, 0x55c7e);                                 // 055c79

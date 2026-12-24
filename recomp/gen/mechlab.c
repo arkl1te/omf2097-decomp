@@ -59,7 +59,7 @@ void guest_fatal_error(void) {
   if (ECX >= 0x96) goto L_039591;                               // 039588
   ICOUNT(2);
   EAX = EBP;                                                    // 03958a
-  CALL(net_lib_send_text, 0x39591);                             // 03958c
+  CALL(net_lib_send_text_abi, 0x39591);                         // 03958c
 L_039591:
   ICOUNT(1);
   EBX = 1;                                                      // 039591

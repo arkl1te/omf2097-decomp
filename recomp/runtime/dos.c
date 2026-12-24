@@ -723,6 +723,7 @@ static void default_handler(int vec) {
     case 0x21: int21(); break;
     case 0x31: int31(); break;
     case 0x33: AX = 0; BX = 0; break;              /* no mouse driver */
+    case NET_VECTOR: net_driver_call(); break;
     default:
         if (vec >= 0x08 && vec <= 0x0F) break;
         if (vec >= 0x70 && vec <= 0x77) break;

@@ -41,14 +41,29 @@ effects from `SOUNDS.DAT` mixed in software, output through SDL3 audio.
 | `runtime/io.c` | PIT, PIC, keyboard controller, VGA (palette, CRTC scrolling/split) |
 | `runtime/host.c` | LE loader, SDL3/OpenGL window, input, headless mode |
 | `runtime/masi.c` | MASI sound driver replacement: music (libopenmpt) and effects mixer |
+| `runtime/net.c` | Stand-in for the network drivers of the original (`NETIPX.EXE`, `NETARENA.EXE`), over UDP |
 | `runtime/hooks.c` | What the host does for single functions of the game (e.g. logging its errors, finding memory overruns) |
 | `../tools/recomp/` | `analyze.py` (control-flow recovery), `translate.py` (x86 → C), `difftest.py` |
 
+## Network play
+
+The original had network and modem play: a driver (`NETIPX.EXE`, `NETMODEM.EXE` or the Challenge Arena, `NETARENA.EXE`) connected
+the machines and then started the game. That part of the game is rewritten as it was. The drivers are DOS programs that can't run
+here, so `runtime/net.c` takes their place and sends the same packets over UDP:
+
+    OMF_NET=1,192.168.1.20,ANNA ./omf       # player 1; the address is player 2's machine
+    OMF_NET=2,192.168.1.10,BEN ./omf        # player 2
+
+The game starts once both are there, on the screen for choosing pilots. Both need UDP port 2097 (player 1) and 2098 (player 2) open,
+and the same game files. As in the original, Alt+C lets the players write to each other and Alt+G opens the GAMEPLAY menu. Both games
+wait for each other in every frame; on a slower connection player 1 can set LAG, the frames by which both players' keys are delayed
+(`OMF_NET=1,192.168.1.20,ANNA,2`). It isn't encrypted and only meant for people who know each other. So
+far it was only tested between two copies on one computer.
+
 ## Making the source readable
 
-The code is turned into readable C in two layers. The second one is complete: every function of the game that works
-without a network is in `src/`. The game now runs on the generated code only for the C library and for nine functions that
-need a connection to another machine; the rest of it is what the tests below compare with.
+The code is turned into readable C in two layers. The second one is complete: every function of the game is in `src/`.
+The game now runs on the generated code only for the C library; the rest of it is what the tests below compare with.
 
 1. **Generated code** (`gen/`). Each function is still a register-level translation, but compares
    and branches are folded into ordinary conditions, memory is written as `M32(EBX + 8)` (data) or
@@ -95,7 +110,7 @@ run silent; with `--sound` the sound driver mixes too, into a silent output.
 `git archive HEAD C/OMF | tar -x --strip-components=2 -C work/game_ref`), `cov/coverage_*.txt` and
 `cov_sound/` (functions each scenario calls) and `regress_results.txt` (the last full regression run).
 
-Functions the scenarios never reach (network code, for example) are checked with the
+Functions the scenarios never reach are checked with the
 self-test: the tracing build runs the generated original and the hand-written version on the same
 random inputs and compares the results: registers, memory, and everything they do outside it (ports,
 interrupts, DOS files, sound driver calls, allocations, fatal errors). What the screen shows is compared at each wait
@@ -154,13 +169,16 @@ not with every seed. Replays can also differ in three pointers of the C library 
 the game's first floating point operation: our code does some of the same sums with integers, so that
 operation can come later.
 
-Three more checks:
+Four more checks:
 
 - `../.venv/bin/python ../tools/recomp/soak.py ./omf-trace work/game_ref OUT --minutes 40` plays hours
   of the game with random keys at 30 times the speed (fights, tournaments, mech lab, menus, all the
   endings) and reports crashes, hangs, fatal errors, writes past the end of a memory block, and sounds,
   songs or memory piling up. Kept logs are in OUT. `--plan endings --seed 0 --runs 44 --speed 15` shows
   every tournament ending with every robot.
+- `../.venv/bin/python ../tools/recomp/netplay.py omf-trace GAME OUT` plays network matches between two copies with random keys, on
+  a good and a bad connection, and with the original code on one side and the hand-written code on the other. Every so often the
+  games compare what the robots do and stop if it differs, so a mixed pair also compares the whole fight code.
 - `../.venv/bin/python ../tools/recomp/linecover.py build|selftests|report` lists the lines of `src/`
   that no matching self-test or replay has run (give the replay `--lines`). Build again after changing `src/`.
   `selftests --part 1/4` runs every fourth test, as all of them take a while.
@@ -171,9 +189,8 @@ Three more checks:
 A tool that is stopped halfway stops its games and deletes its temporary copies of the game. What it
 has written to its OUT folder so far stays.
 
-Not tested: network play. The runtime has no modem or network, so only its single functions are checked. The last part of
-`fatal_error`, which ends the program, is only checked by comparing whole runs with `OMF_ORIGINAL=1`: a self-test ends
-there.
+The last part of `fatal_error`, which ends the program, is only checked by comparing whole runs with `OMF_ORIGINAL=1`: a
+self-test ends there.
 
 ## Bugs fixed
 
@@ -211,6 +228,8 @@ Bugs of our own code or runtime, where it did not do what the original did:
 | --- | --- |
 | `OMF_DIR` | Game folder (same as `--dir`) |
 | `OMF_HEADLESS=1` | No window |
+| `OMF_NET=PLAYER,HOST[:PORT][,NAME[,LAG]]` | Network game with the copy on HOST, see "Network play" |
+| `OMF_NET_LOSS=N`, `OMF_NET_DELAY=MS`, `OMF_LOG_NET=1` | For tests: lose N% of the packets that arrive, keep them back, log them |
 | `OMF_DUMP_DIR`, `OMF_DUMP_EVERY` | Write every Nth frame (70 Hz) as PPM |
 | `OMF_KEYS="ms:KEY[:hold],..."` | Scripted key presses (`ENTER`, `ESC`, `UP`, …, or a hex set-1 scancode), held `hold` ms (default 80); they may overlap, as in Alt+R |
 | `OMF_TYPEMATIC=delay,period` | Emulated keyboard auto-repeat in ms (default `500,16`; host key-repeat is ignored) |

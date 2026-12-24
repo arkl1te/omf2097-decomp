@@ -1,10 +1,11 @@
 # Names for guest functions and globals, used by translate.py. Grows as the code is understood.
 #
-#   func ADDR NAME [hook] [network] [replace RET(ARGS)] [# comment]
+#   func ADDR NAME [hook] [replace RET(ARGS)] [# comment]
 #                                       a guest function. `replace`: src/*.c defines it as a C function of this type
 #                                       (`replace stack`: all arguments on the stack), the generated body is guest_NAME.
 #                                       `hook`: runtime/hooks.c defines NAME, or with `replace` hook_NAME, which wraps
-#                                       guest_NAME. `network`: only a connection to another machine needs it.
+#                                       guest_NAME.
+#   module NAME FIRST LAST              these functions, by address, are of the module NAME, whatever translate.py would guess.
 #   part ADDR FUNCTION                  a piece of FUNCTION that only its jump table leads to; counted with it.
 #   data ADDR SIZE NAME [# comment]     a global variable of SIZE bytes in the data object.
 #   dead ADDR                           code that nothing can reach; it isn't translated.
@@ -361,7 +362,7 @@ data 0x91904 1204 g_sound_offsets     # file offset of each sound in SOUNDS.DAT
 func 0x21828 har_hit_test replace uint32_t(gptr har, int32_t x, int32_t y)
 func 0x512b0 scale_by_factor replace int32_t(int32_t a, int32_t f)
 func 0x2b088 netmsg_slot_clear replace void(gptr m)
-func 0x2d3ec netmsg_queue_init replace gptr(gptr q)
+func 0x2d3ec net_talk_init replace gptr(gptr t)
 func 0x2ecd4 netmsg_count_local replace void(gptr msg)
 func 0x2ed10 netmsg_count_remote replace void(gptr msg)
 func 0x365d4 delay_short replace void(void)
@@ -465,7 +466,7 @@ func 0x27ce0 screen_play_menu_sound replace int32_t(gptr screen, int32_t x, int3
 data 0x84834 4 g_sound_override      # pan (int8 +0) and volume target (int8 +2) set by animation script tags; used while the word at +0 is non-zero
 data 0x8e4d0 1 g_screen_busy
 func 0x2de5c netmsg_queue_send replace void(gptr msg)
-data 0x83180 500 g_net_out
+data 0x83180 500 g_net_out            # messages to send; after the exchange those that came
 data 0x8356c 4 g_net_out_len
 data 0x82f6c 4 g_net_out_sent
 data 0x83574 4 g_net_out_count
@@ -494,7 +495,7 @@ func 0x573c8 anim_recolor replace void(gptr anim)
 func 0x1af0c move_checksum replace uint32_t(gptr move)
 func 0x27ed0 screen_checksum replace uint32_t(gptr screen)
 func 0x298fc menu_item_destroy replace gptr(gptr item)
-func 0x2d428 net_screen_close replace gptr(gptr s)
+func 0x2d428 net_talk_close replace gptr(gptr t)
 func 0x561a0 controls_init replace gptr(gptr ctl)
 func 0x5639c settings_set_defaults replace void(gptr s)
 func 0x5fa1c scores_clear_blank replace void(void)
@@ -848,7 +849,7 @@ func 0x4a24c melee_dim_portrait replace void(int32_t index)
 func 0x4b410 melee_shade_table_build replace void(void)
 func 0x492d0 stat_bar_draw replace void(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t percent, uint32_t selected)
 func 0x4d984 text_draw_wrapped_shadowed replace void(int32_t x, int32_t y, gptr text, uint32_t unused1, uint32_t unused2, uint32_t width, uint32_t lines, uint32_t line_height, uint32_t unused3)
-func 0x2e6e0 net_options_write network       # (buffer=EAX): the gameplay options, for the other machine
+func 0x2e6e0 net_options_write replace void(gptr saved)
 func 0x6c243 w_srand
 func 0x6c21f w_rand
 data 0x847be 1 g_melee_fought        # 1: this one-player game has had a fight
@@ -1007,20 +1008,31 @@ part 0x5ba81 0x5b8c8
 part 0x5bbb3 0x5b8c8
 dead 0x10003                         # not a function: 13 bytes of nothing before the first one
 
-# For network play only: not rewritten, as there is no network to test them with
-func 0x2df38 net_process_packets network     # what this machine and the other one have sent
-func 0x2bf8c net_process_messages network    # (messages, bytes)
-func 0x2c0ac net_count_left network          # the other player has left: count that, unless the fight was as good as lost
-func 0x2c1ec net_count_quit network          # this one has
-func 0x2ef40 net_wait_box network
-func 0x2d944 net_talk network                # Alt-C: write to the other player
-func 0x2d768 net_talk_open network
-func 0x2d478 net_talk_key network
-func 0x6a67d net_lib_start           # (version, argc, argv, number): the network library
-func 0x6ad9d net_lib_wait
-func 0x6a837 net_lib_send_text
-func 0x6a89f net_lib_poll
-func 0x6aa38 net_lib_exchange        # (player, ticks, ticks) -> packet, 0 = no answer
+# ---- network games: messages, the windows, and Epic's library ------------------------------------------------
+func 0x2df38 net_process_packets replace void(void)
+func 0x2bf8c net_process_messages replace void(gptr packet, int32_t bytes)
+func 0x2c0ac net_count_left replace void(void)
+func 0x2c1ec net_count_quit replace void(void)
+func 0x2ef40 net_wait_box replace void(gptr text, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+func 0x2d944 net_talk replace void(void)
+func 0x2d768 net_talk_open replace void(gptr t, int32_t y, uint32_t own)
+func 0x2d478 net_talk_key replace void(gptr t, int32_t key)
+module netlib 0x6a4da 0x6ad9d
+func 0x6a4da net_driver_command replace int32_t(uint32_t player, uint32_t command)
+func 0x6a549 net_hex_number replace uint32_t(gptr text)
+func 0x6a617 net_time replace uint32_t(void)
+func 0x6a67d net_lib_start replace int32_t(int32_t version, int32_t argc, gptr argv, gptr number)
+func 0x6a837 net_lib_send_text replace void(gptr text)
+func 0x6a89f net_lib_poll replace void(void)
+func 0x6a8c7 net_send_packet replace void(uint32_t player)
+func 0x6a8f8 net_receive_packet replace int32_t(uint32_t player)
+func 0x6a92f net_has_left replace int32_t(uint32_t player)
+func 0x6a967 net_send_numbered replace void(uint32_t player, uint8_t number)
+func 0x6a9e5 net_numbers_after replace int32_t(uint8_t from, uint32_t to)
+func 0x6aa38 net_lib_exchange replace gptr(int32_t player, uint32_t patience, uint32_t longest)
+func 0x6ad9d net_lib_wait replace void(uint32_t player)
+func 0x6d046 w_intr                  # (interrupt, REGPACK): calls it with these registers
+func 0x6d06a w_delay
 
 func 0x6cc41 w_nosound
 func 0x6cc00 w_sound
@@ -1095,8 +1107,8 @@ data 0x82f60 4 g_net_last_frame
 data 0x82f64 4 g_net_packets
 data 0x82f70 1 g_net_started
 data 0x82f74 4 g_net_other_checksum
-data 0x83374 500 g_net_in
-data 0x83570 4 g_net_in_len
+data 0x83374 500 g_net_own            # this machine's messages that belong to those in g_net_out
+data 0x83570 4 g_net_own_len
 data 0x83578 1 g_net_frame_done
 data 0x8357c 4 g_net_frames
 data 0x83580 1 g_net_unused
@@ -1104,6 +1116,14 @@ data 0x84379 1 g_net_other_left
 data 0x8437c 4 g_net_opponent        # its number, 0 or 1
 data 0x84394 1 g_net_choice2
 data 0x84395 1 g_net_choice          # what the other player has chosen in the main menu: 1 tournament, 2 two players
-data 0x91ef0 4 g_net_packet_out
+data 0x91ef0 4 g_net_packet_out       # the one to send
 data 0x91ef8 4 g_net_texts
-data 0x91efc 4 g_net_packet_sent
+data 0x91efc 4 g_net_packet_in        # the packet that came
+data 0x91eec 4 g_net_block           # the driver's memory, 0 = none
+data 0x91ef4 4 g_net_unused_status
+data 0x91f00 4 g_net_slot            # where this frame's packet is kept, 0..15
+data 0x91f04 1 g_net_number          # its number, 0..127
+data 0x82588 4 g_net_lag             # frames until what a player does counts
+data 0x82ef0 4 g_net_packets_done
+data 0x82ef4 4 g_net_last_bytes
+data 0x8357a 1 g_net_unused_flag

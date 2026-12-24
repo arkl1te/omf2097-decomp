@@ -3,19 +3,18 @@
 Open tasks and decisions for the native build in [recomp/](recomp/), as of 2026-12-23. How the build
 works, how to test it and which bugs are fixed is in [recomp/README.md](recomp/README.md).
 
-Order I recommend: play the checks in section 3, run the rollback test, then decide on online play.
+This repository keeps the game as it was. Changes to how it plays, online play with rollback among them, are for a
+separate one.
 
 Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.txt`.
 
 ## Status
 
-- **The rewrite is done.** All 528 functions of the game that can be reached without a network are hand-written C.
-  Nine more (1,017 instructions) only do something once another machine is connected; they stay as they were
-  recompiled (`gen/com.c`), and `progress.py` counts them apart.
-- All of it is checked: self-tests, replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
-  run show no unexplained difference. About 1.3% of the hand-written lines have not run in a saved
-  check: mostly the network's, running out of memory, and the end of the program (`linecover.py report`
-  lists them).
+- **The rewrite is done.** All 550 functions of the game are hand-written C, network play included.
+- All of it is checked: self-tests, network matches between two copies (`netplay.py`), replays, `returncheck.py`, `speedcheck.py --runs 14` and a soak
+  run show no unexplained difference. About 1% of the hand-written lines have not run in a saved
+  check: mostly running out of memory, menu entries of network games, and the end of the program
+  (`linecover.py report` lists them).
 - The C library (`gen/clib.c`) is still recompiled code too. The game calls it for files, memory, `sprintf`
   and floating point.
 - For current numbers, run this from `recomp/`:
@@ -25,8 +24,8 @@ Only one session at a time should edit `recomp/src` and `tools/recomp/symbols.tx
 
 | Topic | Decision |
 |---|---|
-| Original modem/IPX network play | Skipped: too old to be worth it. Keep the generated code so the game still builds, but don't rewrite or test it. |
-| Online play with rollback | Not decided. Run the rollback test (below) first; it shows whether it can work. |
+| Original modem/IPX network play | Rewritten as it was, and tested with a stand-in for the original's drivers (`recomp/runtime/net.c`). |
+| Online play with rollback | Not here: it would change the game. The proposal in section 4 is for a separate repository. |
 
 ## 1. What the code still needs
 
@@ -82,6 +81,14 @@ Mistakes of the original that stay as they are here; changing them is for a sepa
       `recomp/src/newsroom.c`).
 - [ ] **Arena keys at the mechanic's.** On the screen with the bill the arrow keys still change the arena, though it
       isn't shown and the next fight picks its own (`shop_run` in `recomp/src/shop.c`).
+- [ ] **Network play can stop at the start on a bad connection.** The library keeps the last 16 packets, and at the start
+      it notes for slot 0 that an empty one has come, but never uses that (`start_exchange` in `recomp/src/netlib.c`).
+      16 frames later slot 0 is next: if the other player's packet is late or lost just then, the empty one is taken
+      for it. Both games then wait for a packet that the other no longer has, and end with "Other player stopped
+      responding!". With 10% of the packets lost this happened in 3 of 12 matches of the original code; without
+      losses in none.
+- [ ] **Too many messages in one frame.** More than 100 bytes of them end a network game with an error
+      (`net_process_messages` in `recomp/src/com.c`). The photo colours alone are 144 bytes, but nothing sends them.
 - [ ] **Electric walls of the Power Plant.** The arena's file gives both walls 20 damage, for robots that are
       knocked against them, but it is never dealt: `har_hurt` (`recomp/src/hits.c`) checks the script of the
       temporary move it has just made, which is always empty, not the one it was given. In test fights, robots
@@ -93,12 +100,10 @@ Mistakes of the original that stay as they are here; changing them is for a sepa
 
 The automated tests can't judge these. Start the windowed build and:
 
-- [ ] Listen to music and sound effects. Tests only play to a silent output.
-- [ ] Play a two-player match to the end, then a few more fights. An original bug that damaged memory
-      in every two-player match was fixed.
+- [x] Music and sound effects, a two-player match, and the news and mechanic screens (played on 2026-12-23, no problems).
 - [ ] Finish the one-player game and read its ending. It used to get stuck on the text.
 
-## 4. Online play with rollback (proposal)
+## 4. Online play with rollback (proposal, for a separate repository)
 
 Each PC runs the fight immediately and guesses the other player's input. When the real input arrives
 and differs, the game goes back to that frame and replays up to the present. This would use modern
@@ -151,8 +156,8 @@ separate risk, which the checksums and a match between two PCs would show.
 
 ## Known limits
 
-- Network play is untested: the build has no modem or network support. Only single functions of the
-  network code are checked. The game has no menu entry for it: another program (`NETARENA.EXE`) connects the
-  machines and starts the game with an argument of its own (`net_start` in `recomp/src/com.c`).
+- The game has no menu entry for network play. A driver, a program of its own such as `NETARENA.EXE`, connected the
+  machines and started the game. The original's drivers don't run here; `OMF_NET` (README) connects two copies instead.
+  The arena with its list of players was part of `NETARENA.EXE` and isn't rebuilt.
 - `sprite_draw` differs from the original on purpose, so a replay of `photo_draw` can report a mismatch
   in `g_dirty_cells`. A replay of `run_order_program` always reports one. The README explains why.

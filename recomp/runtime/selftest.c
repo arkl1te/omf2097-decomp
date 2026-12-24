@@ -217,6 +217,37 @@ void selftest_masi(uint8_t fn) {
     }
 }
 
+/* The network driver: most looks for a packet find one, with a number near the one the game waits for and random data.
+   Time passes with each call. */
+void selftest_net(uint16_t command) {
+    enum { ARGUMENT = 0x0A, RESULT = 0x0C, GONE = 0x34, RECEIVED = 0xA4, TO_SEND = 0x2F2, LENGTH = 2, DATA = 0x0A, PACKET_SIZE = 0x24E, NEXT_NUMBER = 0x91F04, NET_MODE = 0x84385, RESEND = 0xFF };
+    const uint32_t b = NET_BLOCK;
+    selftest_note("network driver", command, RD16(b + ARGUMENT), mem + b, PACKET_SIZE + TO_SEND);
+    WR32(BDA_BASE + 0x6C, RD32(BDA_BASE + 0x6C) + answer() % 8);           /* the BIOS' clock, which the library reads itself */
+    if (command != 2) return;
+    bool comes = answer() % 4;
+    WR16(b + RESULT, !comes);
+    if (!comes) {
+        if (answer() % 32 == 0) WR8(b + GONE + 1 + answer() % 2, 1);       /* the other player has left */
+        return;
+    }
+    uint32_t length = answer() % 8 ? answer() % 60 : answer() % 0x200;
+    for (uint32_t i = 0; i < length; i++) WR8(b + RECEIVED + DATA + i, (uint8_t)answer());
+    if (RD8(NET_MODE) == 1) {                           /* the game is going to do what it says: up to four messages it knows */
+        static const struct { uint8_t type, size; } messages[] = {{2, 1}, {14, 2}, {16, 0}, {17, 0}, {11, 0}, {21, 3}};
+        length = 0;
+        for (uint32_t i = answer() % 5; i--;) {
+            uint32_t k = answer() % (sizeof messages / sizeof *messages);
+            WR8(b + RECEIVED + DATA + length, messages[k].type);
+            WR8(b + RECEIVED + DATA + length + 1, (uint8_t)(answer() % 2));
+            length += 2u + messages[k].size;
+        }
+    }
+    if (answer() % 16) WR8(b + RECEIVED + DATA + length++, (uint8_t)((RD8(NEXT_NUMBER) + answer() % 8 - 5) & 0x7F));
+    if (answer() % 4 == 0) WR8(b + RECEIVED + DATA + length++, RESEND);
+    WR16(b + RECEIVED + LENGTH, (uint16_t)length);
+}
+
 /* Every other look or so at the screen's status finds it in its retrace, which ends a wait. What it shows then is compared:
    the picture and its colours, without the first rows: a few pixels there can change a frame earlier or later than in the
    original, see the README on g_dirty_cells. */

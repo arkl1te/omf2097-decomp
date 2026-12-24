@@ -1,6 +1,5 @@
 /* com.cpp - messages about what the players do, to the other machine of a network game or into a recording, rewritten from
- * the recompiled code. Nine functions that only a connection to another machine needs are left as they were
- * recompiled (gen/com.c); there is no network here to test them with. */
+ * the recompiled code. src/netlib.c has the library that exchanges them, src/talk.c the windows of a network game. */
 #include "float.h"
 #include "har.h"
 
@@ -124,17 +123,6 @@ void netmsg_store(gptr msg) {
 /* Mark a network message slot as unused. */
 void netmsg_slot_clear(gptr m) { ICOUNT(2); U32(m + 4) = 0xFFFFFFFF; }
 
-/* Reset a network message queue, stamping it with the current timer tick. */
-gptr netmsg_queue_init(gptr q) {
-    ICOUNT(245);
-    U8(q) = 0;
-    U8(q + 1) = 0;
-    memset(mem + q + 2, 0, 0x138);
-    U32(q + 0x144) = 0;
-    U32(q + 0x140) = U16(g_timer_ticks);
-    return q;
-}
-
 /* Count an event for the local side (byte +2, and +0 in a host game, capped at 250). */
 void netmsg_count_local(gptr msg) {
     ICOUNT(13);
@@ -207,17 +195,6 @@ void net_send_health(void) {
         U8(g_net_sync + i * 0x24 + 7 + side) = (uint8_t)pct;
     }
     netmsg_store(g_net_sync + i * 0x24);
-}
-
-/* Leave a network screen: restore the timer tick saved at +0x140, the saved background (+0x144)
-   and mark the whole screen to be redrawn. */
-gptr net_screen_close(gptr s) {
-    ICOUNT(958);
-    U16(g_timer_ticks) = U16(s + 0x140);
-    if (U32(s + 0x144)) call_guest(w_operator_delete, saved_rect_restore(U32(s + 0x144)), 0, 0, 0);
-    U32(s + 0x144) = 0;
-    memset(mem + g_dirty_cells, 1, 0x7D1);
-    return s;
 }
 
 /* Add a message (type, local player, payload) to the outgoing network buffer; more than 500
@@ -391,8 +368,8 @@ static void do_event(gptr msg, gptr data) {
     case LEFT:
         U8(g_net_other_left) = 1;
         if (U8(msg + MSG_PLAYER) != U32(g_local_player) && U8(g_net_mode) == 1) {
-            call_guest(net_lib_send_text, lang_string(0xB2), 0, 0, 0);
-            call_guest(net_count_left, 0, 0, 0, 0);
+            net_lib_send_text(lang_string(0xB2));
+            net_count_left();
         }
         fatal_error(0x806DA /* "" */, 0x203, 0x806D2 /* "com.cpp" */);
         break;
@@ -471,6 +448,71 @@ void recording_play(gptr recorder) {
     }
 }
 
+/* Do what the messages in `packet` say, `bytes` long together: for each its type, the player it is about, and its data. The
+   packet itself is a message with them as data. */
+void net_process_messages(gptr packet, int32_t bytes) {
+    enum { MOST = 100 };
+    gptr msg = stack_alloc(0x10);
+    ICOUNT(35);
+    netmsg_init(msg);
+    U8(msg + MSG_PLAYER) = U8(packet + MSG_PLAYER);
+    uint32_t count = 0;
+    for (int32_t at = 0; at < bytes; count++) {
+        ICOUNT(45);
+        U8(msg + MSG_TYPE) = U8(U32(packet + MSG_DATA) + (uint32_t)at);
+        U8(msg + MSG_PLAYER) = U8(U32(packet + MSG_DATA) + (uint32_t)at + 1);
+        at += 2;
+        U32(msg + MSG_DATA) = U32(packet + MSG_DATA) + (uint32_t)at;
+        at += I32(g_netmsg_sizes + 4 * U8(msg + MSG_TYPE));
+        netmsg_process(msg);
+        if (at > MOST) {
+            call_guest_cdecl(w_sprintf, 7, g_message_buffer, 0x80304 /* "ERROR in process_multiple_packets.." */, count, U32(g_net_packets_done),
+                             U8(msg + MSG_TYPE), U32(g_net_last_bytes), (uint32_t)bytes);
+            fatal_error(g_message_buffer, 0x142, 0x8038C /* "com.cpp" */);
+        }
+    }
+    U32(g_net_last_bytes) = (uint32_t)bytes;
+    U32(g_net_packets_done)++;
+    netmsg_free(msg);
+    stack_free(0x10);
+}
+
+/* Do what both machines have sent for this frame, the other one's first. */
+void net_process_packets(void) {
+    gptr packet = stack_alloc(0x10);
+    ICOUNT(29);
+    netmsg_init(packet);
+    U32(packet + MSG_DATA) = g_net_out;
+    net_process_messages(packet, I32(g_net_out_len));
+    U32(packet + MSG_DATA) = g_net_own;
+    net_process_messages(packet, I32(g_net_own_len));
+    U32(g_net_out_len) = 0;
+    U8(g_net_unused_flag) = 0;
+    U32(g_net_own_len) = 0;
+    netmsg_free(packet);
+    stack_free(0x10);
+}
+
+/* Someone has left in the middle of the match. For the one who stays that counts as a win, for the other one as a defeat,
+   but only once the loser has lost health. The numbers go to the arena. */
+enum { SYNC_SIZE = 0x24, SYNC_WON = 0, SYNC_LOST = 1, SYNC_HEALTH = 7 /* uint8, in percent */, SYNC_PLAYER = 0x1D, FULL_HEALTH = 100 };
+static uint32_t own_side(void) { return U8(g_net_sync + SYNC_PLAYER) != U32(g_local_player); }
+
+void net_count_left(void) {
+    uint32_t side = own_side();
+    gptr own = g_net_sync + side * SYNC_SIZE, other = g_net_sync + (side ^ 1) * SYNC_SIZE;
+    ICOUNT(5);
+    if (U8(g_pause_allowed) && U8(other + SYNC_HEALTH) < FULL_HEALTH) U8(own + SYNC_WON)++;
+    netmsg_store(own);
+}
+
+void net_count_quit(void) {
+    gptr own = g_net_sync + own_side() * SYNC_SIZE;
+    ICOUNT(5);
+    if (U8(g_pause_allowed) && U8(own + SYNC_HEALTH) < FULL_HEALTH) U8(own + SYNC_LOST)++;
+    netmsg_store(own);
+}
+
 /* ---- the connection -------------------------------------------------------------------------- */
 
 /* A connection is only made if the program that starts the game for a network or modem has added its own argument to the
@@ -478,7 +520,7 @@ void recording_play(gptr recorder) {
 void net_start(void) {
     enum { VERSION = 100 };
     ICOUNT(22);
-    int32_t players = (int32_t)call_guest(net_lib_start, VERSION, U32(g_argc), U32(g_argv), g_local_player);
+    int32_t players = net_lib_start(VERSION, I32(g_argc), U32(g_argv), g_local_player);
     if (players <= 0) return;
     ICOUNT(35);
     uint32_t number = U32(g_local_player), other = 3 - number;
@@ -487,7 +529,7 @@ void net_start(void) {
     if (!U32(g_local_player)) U8(g_net_host) = 1;
     call_guest_cdecl(w_sprintf, 5, g_message_buffer, 0x806E4 /* "Net number %i, Opponents net number %i, players %i" */, U32(g_local_player),
                      U32(g_net_opponent), players);
-    if (players > 1) call_guest(net_lib_wait, U32(g_net_opponent) + 1, 0, 0, 0);
+    if (players > 1) net_lib_wait(U32(g_net_opponent) + 1);
     U8(g_net_mode) = 1;
     U8(g_net_started) = 1;
     if (players == 1) {
@@ -503,14 +545,14 @@ void net_leave(void) {
     U8(g_net_left) = 1;
     if (U8(g_net_mode) && !U8(g_net_other_left)) {
         net_send_event(1, 0);
-        call_guest(net_count_quit, 0, 0, 0, 0);
+        net_count_quit();
         net_end_frame();
     }
     U8(g_net_mode) = 0;
 }
 
 /* Send this frame's messages to the other machine and wait for its own; longer while either of them loads something.
-   Not tested, as there is no network here. */
+   Then g_net_out holds the other's messages, and g_net_own this one's from the same frame, some frames ago (the lag). */
 static void net_exchange_packets(void) {
     enum { PACKET_LENGTH = 2, PACKET_DATA = 10, LOADING = 2 /* ARENA_FLAGS */, LOADS = 8 /* HAR_PUSHED */ };
     gptr packet = U32(g_net_packet_out);
@@ -520,14 +562,14 @@ static void net_exchange_packets(void) {
     gmemcpy(packet + PACKET_DATA, g_net_out, U16(g_net_out_len));
     bool slow = !U8(g_net_answered) || (U32(g_buttons) && U8(U32(g_buttons) + ARENA_FLAGS) & LOADING)
              || (U32(g_player1) && U8(U32(g_player1) + HAR_PUSHED) & LOADS) || (U32(g_player2) && U8(U32(g_player2) + HAR_PUSHED) & LOADS);
-    gptr answer = call_guest(net_lib_exchange, U32(g_net_opponent) + 1, slow ? 60 : 10, slow ? 1200 : 600, 0);
-    if (!answer) fatal_error(lang_string(0x96) /* "Other player stopped responding!" */, 0x3D5, 0x8071F /* "com.cpp" */);
-    gptr own = U32(g_net_packet_sent);
-    gmemcpy(g_net_out, own + PACKET_DATA, U16(own + PACKET_LENGTH));
-    U32(g_net_out_len) = U16(own + PACKET_LENGTH);
-    gmemcpy(g_net_in, answer + PACKET_DATA, U16(answer + PACKET_LENGTH));
+    gptr own = net_lib_exchange(I32(g_net_opponent) + 1, slow ? 60 : 10, slow ? 1200 : 600);
+    if (!own) fatal_error(lang_string(0x96) /* "Other player stopped responding!" */, 0x3D5, 0x8071F /* "com.cpp" */);
+    gptr other = U32(g_net_packet_in);
+    gmemcpy(g_net_out, other + PACKET_DATA, U16(other + PACKET_LENGTH));
+    U32(g_net_out_len) = U16(other + PACKET_LENGTH);
+    gmemcpy(g_net_own, own + PACKET_DATA, U16(own + PACKET_LENGTH));
     U8(g_net_answered) = 1;
-    U32(g_net_in_len) = U16(answer + PACKET_LENGTH);
+    U32(g_net_own_len) = U16(own + PACKET_LENGTH);
     U32(g_net_answers)++;
 }
 
@@ -555,7 +597,7 @@ void net_receive(void) {
         if (!(U8(g_replay_flags) & PAUSED)) recording_play(g_record_mode);
         return;
     }
-    if (U8(g_net_mode)) call_guest(net_lib_poll, 0, 0, 0, 0);
+    if (U8(g_net_mode)) net_lib_poll();
     if (U8(g_net_mode) == 1) net_exchange_packets();
     show_texts();
 }
@@ -579,7 +621,7 @@ uint8_t net_end_frame(void) {
         if (U32(g_player2)) U8(U32(g_player2) + 0x8E0) = 0;
         U32(U32(g_controls) + 4) = 0;
         U8(U32(g_controls) + 8) = 0xFF;
-        call_guest(net_process_packets, EAX, EDX, EBX, ECX);
+        net_process_packets();
     }
     U8(g_net_frame_done) = 0;
     netmsg_free(msg);
@@ -590,7 +632,7 @@ uint8_t net_end_frame(void) {
 /* End as many frames as the connection lags behind, plus one. */
 void net_flush_frames(void) {
     ICOUNT(8);
-    for (int32_t i = 0; i < I32(0x82588) + 1; i++) ICOUNT(6), net_end_frame();
+    for (int32_t i = 0; i < I32(g_net_lag) + 1; i++) ICOUNT(6), net_end_frame();
 }
 
 /* Keep reading input until the byte at `flag` is cleared or the connection ends. */
@@ -607,9 +649,7 @@ void net_wait_ready(void) {
     if (U8(g_net_mode) != 1) return;
     U8(g_net_wait_ready) = 1;
     net_end_frame();
-    gptr text = lang_string(0xAD);
-    PUSH32(0x87);                       /* the callee pops it */
-    call_guest(net_wait_box, text, 0x50, 0x41, 0xF0);
+    net_wait_box(lang_string(0xAD), 0x50, 0x41, 0xF0, 0x87);
     net_wait(g_net_wait_ready);
 }
 
@@ -633,6 +673,16 @@ static const struct { uint32_t options; uint8_t bit, count, saved_bit; } saved_b
     {g_options_hi, 0, 4, 0}, {g_options_hi, 5, 10, 9}, {g_options, 4, 1, 19}, {g_options2, 1, 4, 20}, {g_options, 5, 1, 24},
 };
 #define SAVED_BITS (sizeof saved_bits / sizeof *saved_bits)
+
+/* Save them; the last seven bits stay as they are. */
+void net_options_write(gptr saved) {
+    ICOUNT(130);
+    for (uint32_t i = 0; i < 8; i++) U16(saved + 2 * i) = U16(saved_numbers[i]);
+    uint32_t v = (U32(saved + SAVED_OPTIONS) & 0xFE000000) | (U8(g_arena) & 0x1Fu) << ARENA_BIT;
+    for (uint32_t i = 0; i < SAVED_BITS; i++)
+        v |= (uint32_t)(U16(saved_bits[i].options) >> saved_bits[i].bit & ((1u << saved_bits[i].count) - 1)) << saved_bits[i].saved_bit;
+    U32(saved + SAVED_OPTIONS) = v;
+}
 
 /* Take over the settings of a recording, or those of the host of a network game. */
 void recording_restore_options(gptr saved) {
@@ -686,7 +736,7 @@ void recording_open(gptr recorder, gptr name) {
 /* Start to record a fight in the file `name`. */
 void recording_create(gptr recorder, gptr name) {
     gptr saved = stack_alloc(0x18), networked = saved + SAVED_SIZE;
-    ICOUNT(190);
+    ICOUNT(60);
     U8(networked) = U8(g_net_mode);
     uint32_t fd = call_guest_cdecl(w_sopen, 3, name, 0x221 /* binary, to write, new */, 0x180);
     U32(recorder + RECORDER_FILE) = fd;
@@ -696,11 +746,8 @@ void recording_create(gptr recorder, gptr name) {
     record_fighter(U32(g_pilot1), fd);
     record_fighter(U32(g_pilot2), fd);
     for (uint32_t i = 0; i < 4; i++) call_guest(w_write, fd, recorded[i].address, recorded[i].size, 0);
-    for (uint32_t i = 0; i < 8; i++) U16(saved + 2 * i) = U16(saved_numbers[i]);
-    uint32_t v = (U8(g_arena) & 0x1Fu) << ARENA_BIT;     /* the original leaves the last seven bits to chance */
-    for (uint32_t i = 0; i < SAVED_BITS; i++)
-        v |= (uint32_t)(U16(saved_bits[i].options) >> saved_bits[i].bit & ((1u << saved_bits[i].count) - 1)) << saved_bits[i].saved_bit;
-    U32(saved + SAVED_OPTIONS) = v;
+    U32(saved + SAVED_OPTIONS) = 0;                     /* the original leaves the last seven bits to chance */
+    net_options_write(saved);
     call_guest(w_write, fd, saved, SAVED_SIZE, 0);
     call_guest(w_write, fd, networked, 1, 0);
     stack_free(0x18);

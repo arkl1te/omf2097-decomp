@@ -62,6 +62,7 @@ class Symbols:
         self.stack_only = set()
         self.dead = set()       # code that nothing reaches, left out
         self.data = []          # (addr, size, name)
+        self.modules = []       # (name, first function, last function)
         for raw in open(path):
             line, _, note = raw.partition('#')
             parts = line.split()
@@ -94,6 +95,8 @@ class Symbols:
                     self.replaced[a] = (m.group(1).strip(), params)
             elif parts[0] == 'dead':
                 self.dead.add(int(parts[1], 16))
+            elif parts[0] == 'module':
+                self.modules.append((parts[1], int(parts[2], 16), int(parts[3], 16)))
             elif parts[0] == 'data':
                 self.data.append((int(parts[1], 16), int(parts[2]), parts[3]))
         self.data.sort()
@@ -1189,6 +1192,8 @@ def assign_modules(p, entries):
         hb = max(hi for lo, hi, m in spans if hi < e)
         la = min(lo for lo, hi, m in spans if lo > e)
         module[e] = mb if e - hb <= la - e else ma
+    for mod, lo, hi in SYMS.modules:
+        module.update({e: mod for e in starts if lo <= e <= hi})
     return module
 
 

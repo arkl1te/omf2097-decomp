@@ -13,6 +13,8 @@
 #define DOSMEM_END    0xF0000u
 #define MASI_BLOCK    0x9E000u      /* MASI parameter block (normally owned by the real-mode loader) */
 #define MASI_VECTOR   0x66
+#define NET_BLOCK     0x9A000u      /* the network driver's block (normally owned by NETIPX.EXE or the like) */
+#define NET_VECTOR    0x61
 #define HEAP_BASE     0x01000000u   /* DPMI 0501h blocks */
 #define HEAP_END      0x40000000u
 #define HOST_VEC_BASE 0xFFF00000u   /* fake addresses standing for the default interrupt handlers */
@@ -65,6 +67,7 @@ void selftest_enter(uint32_t addr);      /* the game enters a function: OMF_SELF
 void selftest_note(const char *what, uint32_t a, uint32_t b, const void *data, uint32_t len);
 void selftest_keep_file(const char *path);       /* the game is about to change a file */
 void selftest_masi(uint8_t fn);          /* stands in for the sound driver */
+void selftest_net(uint16_t command);     /* and for the network driver */
 int selftest_key(int take, uint16_t *key);
 int selftest_clock(uint32_t *ticks);     /* the BIOS tick count, if the test has its own; else returns 0 */
 int selftest_malloc_fails(uint32_t size);
@@ -81,6 +84,10 @@ void kbd_set_data(uint8_t code);         /* what port 0x60 reads */
 void masi_hle_init(void);
 void masi_stats(int *sample_count, int *song_count);     /* loaded at the moment */
 void masi_hle_call(uint8_t fn);
+
+/* network (net.c) */
+void net_driver_start(void);
+void net_driver_call(void);
 
 /* devices (io.c) */
 void io_init(void);

@@ -12,7 +12,7 @@ RUNTIME_CFLAGS = $(shell pkg-config --cflags sdl3 epoxy libopenmpt)
 
 include gen/sources.mk
 GEN_OBJS = $(addprefix $(B)/gen/,$(GEN_SRCS:.c=.o))
-RT_SRCS = cpu.c dos.c io.c host.c masi.c hooks.c selftest.c
+RT_SRCS = cpu.c dos.c io.c host.c masi.c net.c hooks.c selftest.c
 RT_OBJS = $(addprefix $(B)/rt/,$(RT_SRCS:.c=.o))
 SRC_SRCS = $(notdir $(wildcard src/*.c))
 SRC_OBJS = $(addprefix $(B)/src/,$(SRC_SRCS:.c=.o))

@@ -705,7 +705,7 @@ void melee_run(void) {
     if (!PILOT(0) || !PILOT(1)) fatal_message(0xA7, 0x53C, 0x80DA5 /* "melee.cpp" */);
     if (U8(g_net_host)) {
         gptr options = stack_alloc(SIZE);
-        call_guest(net_options_write, options, 0, options, 0);
+        net_options_write(options);
         event_send(EVENT_OPTIONS, 0, options);
         message_show(lang_string(TEXT_OPTIONS_SENT), 0);
         stack_free(SIZE);

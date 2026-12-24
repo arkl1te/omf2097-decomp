@@ -493,6 +493,8 @@ int main(int argc, char **argv) {
     /* FILE0001.EXE normally passes the address of its MASI parameter block. */
     snprintf(cmdline + strlen(cmdline), sizeof cmdline - strlen(cmdline), " MASI %u", MASI_BLOCK);
 
+    if (getenv("OMF_NET")) snprintf(cmdline + strlen(cmdline), sizeof cmdline - strlen(cmdline), " !%08X", NET_BLOCK >> 4 << 16);
+
     headless = getenv("OMF_HEADLESS") != NULL;
     char master[1400];
     char found_dir[1200];
@@ -538,6 +540,7 @@ int main(int argc, char **argv) {
     masi_hle_init();
     fpu_init();
     video_init();
+    net_driver_start();
 
     seg_load(SEG_CS, SEL_CODE);
     seg_load(SEG_DS, SEL_DATA);

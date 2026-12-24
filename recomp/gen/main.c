@@ -517,7 +517,7 @@ L_038638:
   EAX = (uint32_t)EAX * EDI;                                    // 03864c
   if (EAX != EBX) goto L_03865d;                                // 038651
   ICOUNT(2);
-  CALL(net_lib_poll, 0x38658);                                  // 038653
+  CALL(net_lib_poll_abi, 0x38658);                              // 038653
   CALL(net_end_frame_abi, 0x3865d);                             // 038658
 L_03865d:
   ICOUNT(4);
@@ -631,7 +631,7 @@ L_038777:
   EAX = (uint32_t)EAX * ECX;                                    // 038780
   if (EAX != EBX) { IRQ_POLL_AT(0x38785u); goto L_038771; }     // 038785
   ICOUNT(3);
-  CALL(net_lib_poll, 0x3878c);                                  // 038787
+  CALL(net_lib_poll_abi, 0x3878c);                              // 038787
   CALL(net_end_frame_abi, 0x38791);                             // 03878c
   { IRQ_POLL_AT(0x38791u); goto L_038771; }                     // 038791
 L_038793:
