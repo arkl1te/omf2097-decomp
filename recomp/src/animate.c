@@ -9,6 +9,8 @@
 
 #include "har.h"
 #include "particles.h"
+#include "poses.h"
+#include "sand.h"
 #include "float.h"
 #include "tags.h"
 
@@ -456,9 +458,11 @@ static void add_draw_flags(gptr har) {
 /* Add a move's sprite to the draw list. */
 static void draw_move(gptr har, struct look *look, gptr m, int32_t x, int32_t y) {
     ICOUNT(45);
+    sand_robot(har, sprite_shown(m), pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y);
     look->place = (int16_t)draw_list_add(U32(g_anim_table), look->place, pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y, sprite_shown(m),
                                          U16(TAG_DRAW) ^ har_faces_left(har), U8(TAG_POS_X), U8(TAG_POS_Y), look->opacity, 0xFF, 0xFF, 15, look->extra);
     draw_list_thing(look->place, GLIDE_ROBOT + (uint32_t)har_side(har), false);
+    draw_list_pose(look->place, poses_picture(har, m));
 }
 
 #define JUMP_LIFT 60                                    /* jumping robots are drawn this much higher */

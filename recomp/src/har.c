@@ -1,6 +1,7 @@
 /* Robots (HARs) in a fight: movement, input and the values of their moves, rewritten from the
  * recompiled code. Positions and speeds are 24.8 fixed point. */
 #include "har.h"
+#include "icepit.h"
 #include "tags.h"
 #include "float.h"
 
@@ -344,7 +345,7 @@ void har_update_state(gptr har) {
     if (U8(g_hidden_possible)) U8(har + HAR_SITUATION + 1) |= 0x20;
     if (U8(other_pilot + PILOT_FLAGS) & 4) U8(har + HAR_SITUATION + 1) |= 0x40;
     if (I32(har + HAR_X) < WALL_LEFT_X << 8 || I32(har + HAR_X) > WALL_RIGHT_X << 8) U8(har + HAR_SITUATION) |= 1;
-    U16(har + HAR_SITUATION) |= (uint16_t)(8u << (U8(g_arena) & 31));
+    U16(har + HAR_SITUATION) |= (uint16_t)(8u << (arena_base() & 31));
     if (U8(har + HAR_FACING) & 0x7C) *flags = (*flags & 0xF0) | 4;
     if (state == STATE_GET_UP) {
         U32(har + HAR_REELING) = 2;

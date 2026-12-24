@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "har.h"
+#include "icepit.h"
 #include "float.h"
 
 enum { GROUND = 190 * 256, GROUND_Y = 190, LEFT_WALL_X = 20, RIGHT_WALL_X = 300, CLOSE = 4 * 256 };
@@ -354,7 +355,7 @@ static void wall_bounce(gptr har, gptr opponent) {
     U8(har + HAR_LINKED) |= 0x10;
     int32_t speed = (int32_t)(((int64_t)abs(push) << 8) / I32(har + HAR_FLY_X));     /* without the robot's own factor */
     bool hazards = U8(g_options) & 0x10;
-    if (hazards ? (speed + 0x80) >> 8 > I16(0x81D20 + U8(g_arena) * 2u) : speed >> 8 > 7) {
+    if (hazards ? (speed + 0x80) >> 8 > I16(0x81D20 + arena_base() * 2u) : speed >> 8 > 7) {
         ICOUNT(95);
         gptr arena = U32(g_buttons);
         U8(har + HAR_PUSHED) |= 4;

@@ -2,6 +2,7 @@
 recomp/build/
 recomp/build-trace/
 recomp/omf
+recomp/omf.exe
 recomp/omf-trace
 recomp/build*.log
 recomp/build.err

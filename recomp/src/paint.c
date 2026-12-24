@@ -5,6 +5,7 @@
  * Whose colours can be on offer (`for_sale`):
  * - those of the portraits for new pilots; of the one that the player has taken the first level isn't needed;
  * - those of a rival that the player has beaten in its own place in a ranking, and who isn't in the present tournament;
+ *   in the world championship, where everybody is, it's those beaten before in the ranking of another tournament;
  * - those of a champion, or of somebody who only comes as a hidden opponent, once beaten in every tournament they are in.
  * Up to five of them are offered at a time, others after each fight of the tournament.
  *
@@ -26,7 +27,7 @@ enum { MOST_OWNERS = 48, NAME_SIZE = 18, MOST_OFFERS = 5, LEVELS = SLOTS };
 /* ---- whose colours there are ------------------------------------------------------------------------- */
 
 static const char *const tournaments[] = {"NORTH_AM", "KATUSHAI", "WAR", "WORLD"};
-enum { TOURNAMENTS = sizeof tournaments / sizeof tournaments[0] };
+enum { TOURNAMENTS = sizeof tournaments / sizeof tournaments[0], WORLD = 3 };
 
 static struct owner {
     char name[NAME_SIZE];
@@ -196,6 +197,16 @@ static uint8_t beaten_in(const char *name) {
     return 0;
 }
 
+/* Which of the tournaments a pilot is in, or -1. */
+static int tournament_of(gptr pilot) {
+    const char *file = gstr(pilot + PILOT_TOURNAMENT_FILE);
+    for (int t = 0; t < TOURNAMENTS; t++) {
+        size_t length = strlen(tournaments[t]);
+        if (!strncasecmp(file, tournaments[t], length) && file[length] == '.') return t;
+    }
+    return -1;
+}
+
 static bool in_tournament(gptr pilot, const char *name) {
     for (int32_t i = 0; U32(pilot + PILOT_RIVALS) && i < I16(pilot + PILOT_RIVAL_COUNT); i++)
         if (!strcmp(gstr(RIVAL(pilot, i)), name)) return true;
@@ -211,8 +222,10 @@ static int levels_of(const struct owner *o) {
 static bool for_sale(gptr pilot, const struct owner *o) {
     if (owned_levels(o) >= levels_of(o)) return false;
     if (o->portrait >= 0) return true;
-    if (in_tournament(pilot, o->name)) return false;
     uint8_t beaten = beaten_in(o->name), all = o->ranked | o->hidden;
+    /* everybody is in the world championship, so there it is enough to have beaten them in an earlier ranking */
+    bool beaten_before = tournament_of(pilot) == WORLD && beaten & o->ranked & ~(1 << WORLD);
+    if (in_tournament(pilot, o->name) && !beaten_before) return false;
     if (o->champion || !o->ranked) return (beaten & all) == all;
     return beaten & o->ranked;
 }
@@ -292,20 +305,17 @@ void paint_write(int32_t fd) {
 
 /* The first pilot has beaten `rival` in its tournament. */
 void paint_note_win(gptr pilot, gptr rival) {
-    const char *file = gstr(pilot + PILOT_TOURNAMENT_FILE), *name = gstr(rival + PILOT_NAME);
-    for (int t = 0; t < TOURNAMENTS; t++) {
-        size_t length = strlen(tournaments[t]);
-        if (strncasecmp(file, tournaments[t], length) || file[length] != '.') continue;
-        int i = 0;
-        while (i < paints.beaten_count && strcmp(paints.beaten[i].name, name)) i++;
-        if (i == MOST_OWNERS) return;
-        if (i == paints.beaten_count) {
-            snprintf(paints.beaten[i].name, NAME_SIZE, "%s", name);
-            paints.beaten[i].tournaments = 0;
-            paints.beaten_count++;
-        }
-        paints.beaten[i].tournaments |= (uint8_t)(1 << t);
+    const char *name = gstr(rival + PILOT_NAME);
+    int tournament = tournament_of(pilot), i = 0;
+    if (tournament < 0) return;
+    while (i < paints.beaten_count && strcmp(paints.beaten[i].name, name)) i++;
+    if (i == MOST_OWNERS) return;
+    if (i == paints.beaten_count) {
+        snprintf(paints.beaten[i].name, NAME_SIZE, "%s", name);
+        paints.beaten[i].tournaments = 0;
+        paints.beaten_count++;
     }
+    paints.beaten[i].tournaments |= (uint8_t)(1 << tournament);
 }
 
 /* ---- choosing a colour ----------------------------------------------------------------------------------- */

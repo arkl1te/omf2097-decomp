@@ -5,7 +5,7 @@
 #define SCREEN_KIND U8(g_melee_screen_kind)
 enum { PILOTS = 0, ROBOTS = 1, NEITHER = 100 };
 enum { COLUMNS = 5, PORTRAITS = 10, PORTRAIT_WIDTH = 60, PORTRAIT_HEIGHT = 40 };
-enum { FREE_PILOTS = 5, FREE_ROBOTS = 3, ARENAS = 5 };  /* all that the shareware version has, without g_melee_extra */
+enum { FREE_PILOTS = 5, FREE_ROBOTS = 3 };  /* all that the shareware version has, without g_melee_extra */
 enum { NOVA = 10 };                                     /* a robot that has no portrait */
 
 /* What there is for each player, side 0 or 1. */

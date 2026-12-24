@@ -1,7 +1,7 @@
 # One Must Fall 2097 — native recompilation
 
 `MASTER.DAT` (the real game: Watcom C/C++32, DOS/4GW) statically recompiled from x86 to C,
-running natively on Linux with SDL3 + OpenGL. The game's original data files are still needed.
+running natively on Linux and Windows with SDL3 + OpenGL. The game's original data files are still needed.
 
 ## Build and run
 
@@ -11,8 +11,8 @@ make -j16
 ./omf --dir /path/to/omf # or point it at any game folder
 ```
 
-Without `--dir`/`OMF_DIR` it looks for `MASTER.DAT` in the current folder, the executable's
-folder, and `../C/OMF` next to the executable. Fatal errors are also shown in a dialog box.
+Without `--dir`/`OMF_DIR` it looks for `MASTER.DAT` in the current folder, the executable's (or AppImage's)
+folder, and `OMF`, `C/OMF` and `../C/OMF` next to the executable. Fatal errors are also shown in a dialog box.
 
 Other arguments go to the game. It has undocumented ones for fights: `REC` records each one in `LAST.REC`,
 `PLAY NAME` plays a recording and then quits, and `REC SAVE_REC` also keeps every finished one, as
@@ -29,6 +29,31 @@ defaults are used (English, no sound card) without creating the files.
 Sound: the MASI sound driver is replaced by `runtime/masi.c` — PSM music through libopenmpt,
 effects from `SOUNDS.DAT` mixed in software, output through SDL3 audio.
 
+### Windows
+
+The same Makefile builds `omf.exe` with [MSYS2](https://www.msys2.org), in its UCRT64 shell:
+
+```sh
+pacman -S make mingw-w64-ucrt-x86_64-{gcc,pkgconf,sdl3,libepoxy,libopenmpt}
+make -j16 CC=gcc
+```
+
+Outside that shell it needs the DLLs of these packages next to it. Don't copy it into the game's folder under this name, where it would
+replace the original `OMF.EXE`. It has no console window: `omf.exe 2> log.txt` keeps what it logs. The self-tests only run on Linux.
+
+What differs between the systems is in `runtime/posix.c` and `runtime/windows.c`, and in the sockets of `net.c` and `discord.c`.
+
+### Builds by GitHub
+
+`../.github/workflows/build.yml` builds both on each push to `main` that changes `recomp/`, for each pull request, and by hand
+(Actions, Build, Run workflow). They are under Artifacts at the bottom of the run's page, for people who are signed in to GitHub:
+
+- `omf2097-windows-x86_64`: a zip with `omf2097.exe` and its DLLs.
+- `omf2097-x86_64.AppImage`: for Linux with glibc 2.39 or later. Make it executable first (`chmod +x`).
+
+They contain nothing of the game: put them into the game's folder, or next to it if it is called `OMF`. The workflow can't play, as it doesn't have the
+game's files. It only checks that both programs start and say that these are missing.
+
 ## Layout
 
 | Path | Contents |
@@ -40,9 +65,11 @@ effects from `SOUNDS.DAT` mixed in software, output through SDL3 audio.
 | `runtime/dos.c` | DOS (int 21h), BIOS (10h/16h/1Ah), DPMI (31h) services |
 | `runtime/io.c` | PIT, PIC, keyboard controller, VGA (palette, CRTC scrolling/split) |
 | `runtime/host.c` | LE loader, SDL3/OpenGL window, input, headless mode |
+| `runtime/bloom.c` | Halos around what shines (what does is worked out in `src/glow.c`) |
 | `runtime/masi.c` | MASI sound driver replacement: music (libopenmpt) and effects mixer |
 | `runtime/net.c` | Stand-in for the network drivers of the original (`NETIPX.EXE`, `NETARENA.EXE`), over UDP |
 | `runtime/discord.c` | Connection to the Discord app (what it shows is written in `src/presence.c`) |
+| `runtime/os.h`, `posix.c`, `windows.c` | What the operating system does: memory, sleeping, paths |
 | `runtime/hooks.c` | What the host does for single functions of the game (e.g. logging its errors, finding memory overruns) |
 | `../tools/recomp/` | `analyze.py` (control-flow recovery), `translate.py` (x86 → C), `difftest.py` |
 
@@ -260,11 +287,15 @@ Kreissack's.
 **What is seen.** The window is drawn 70 times per second and shows what is between the game's frames:
 
 - Sparks and scrap (`src/particles.c`) are drawn over the frame, on their way from where the game had them in the last one to where it
-  has them in this one, in steps of a quarter of a pixel. So they fly as fast and as far as in the game, also in slow motion. Robots
-  and menus cover them (`particles_front_begin`). Dust and debris of the arena are drawn as before.
+  has them in this one, in steps of a quarter of a pixel. So they fly as fast as in the game, also in slow motion. They also fly in
+  depth, see "Depth" below. Menus cover them, and robots those behind them (`particles_front_begin`). Dust and debris of the arena are
+  drawn as before.
 - After the last blow (`src/glide.c`) the frame is taken apart into its background and what each drawing has changed, and robots, their
-  shadows, objects and the shaking of the screen glide in the same way. Poses still change as often as the game has pictures for them.
-  The window is one frame behind meanwhile. The photo for the news, which is taken then, takes no time.
+  shadows, objects and the shaking of the screen glide in the same way. Poses still change as often as the game has pictures for them
+  (and Jaguar has some more, see "Smoother scrap and destruction moves of Jaguar").
+  The window is one frame behind meanwhile, the shaking too: it takes the game's scroll when the frame comes, and gets there at the same
+  time as the robots (`shake_frame_shown`). The columns that the game blackens at the edge while it shakes, and what is left of the frame
+  before while the new one is still being copied, are left out (`is_other`). The photo for the news, which is taken then, takes no time.
 
 Nothing in a fight may ever read any of this: recordings and network games must not depend on it.
 
@@ -285,6 +316,36 @@ DOSBox-X has a joystick, and the game needs 8% of the CPU to read it.
 The HIT PAUSE setting still stops the robots when a move hits, and the sprites that some moves leave behind with the best
 shadows still cost time: neither has to do with particles.
 
+### Depth
+
+In the original, sparks and scrap only fly sideways and up. Here they also fly away from the screen and towards it, bounce off what the
+arena's picture shows, and are smaller the farther away they are. The game still says how high scrap is, when it hits the ground and how
+long it lasts. What is sideways and in depth is worked out for the window alone (`struct flight`, `src/particles.c`).
+
+The table `rooms` has the room of each arena, measured in its picture: the horizon, and the walls as seen from above. How far the back
+is behind the robots, in pixels of the game:
+
+| Arena | Back | Size there | Normal size |
+|---|---|---|---|
+| Stadium | 80 | 0.59 | 0.75 |
+| Danger Room | 480, in the dark | 0.32 | 0.86 |
+| Power Plant | 322, the fence | 0.40 | 0.84 |
+| Fire Pit | 172 to 261: a hexagon, with the pillars in its corners at the back | 0.44 at the farthest | 0.84 |
+| Desert | open; at the sides are the force fields, up to 125 | | 0.86 |
+
+Sprites have their own size, x1, at the nearest place to the screen, which is where something that lies on the ground can still just be
+seen at the lower edge (`LOWEST`). They bounce back from there. The normal size is the one next to the robots, and follows from that. A new
+arena needs an entry in `rooms`; without one it gets the Stadium's.
+
+The speed in depth is random, but the same whenever a recording is played (`chance`). The game's own random numbers must not be used for it.
+Its sounds of scrap hitting a wall still come when scrap would have hit the original's walls.
+
+**The dark of the Danger Room** (`light_at`, `src/particles.c`). Its picture is lit from above and in front, and the roof of the tunnel is
+in the way of that light. Scrap gets as much of it as the bricks beside it: on the floor all of it up to 80 pixels behind the robots, half
+at 223 and none at 660. The higher it flies, the sooner it is in the shadow, whose edge on the walls comes down from 112 pixels above the
+floor at a depth of 70 to about 25 at 270. In the shadow it only has a little of the colour around it in the picture, such as the blue
+below the roof. Its glow gets weaker, too, but sparks give off their own light and stay bright. Robots don't change.
+
 ### Loading
 
 The original loads as fast as an old PC could, and the speed limit made ours just as slow: about 0.6 s to enter the mech lab and
@@ -304,6 +365,76 @@ do the same.
 ## Additions
 
 What the original doesn't have. It asks `FIXED` too, so self-tests don't see it.
+
+### Glow
+
+Lightning, shots, flames, explosions, sparks and the brightest parts of an arena have halos. GLOW in the VIDEO OPTIONS menu sets how
+strong they are: OFF, LOW, MEDIUM (from the start) or HIGH. It takes the place of an entry that the original never shows (MENUS), and is
+kept in a byte of `SETUP.CFG` that nothing in the original uses.
+
+- **What shines** (`src/glow.c`). The colour alone doesn't tell: the roof of the Stadium has the colours of lightning, and "FIGHT" the
+  red of flames. So while the game draws a sprite, it is noted which of its pixels shine, from all the colours it is made of. The palette
+  has the same places for effects in every arena: lightning and shots 224 to 231, flames 240 to 243, and red, blue and yellow
+  only in sprites with flames or of nothing but such colours. The intro and the Katushai ending have palettes, and lightning, of their own.
+  The strengths are in `arena_strengths`, those of the arenas' lamps, embers and sun in `background_strengths`.
+- **How it is shown** (`runtime/bloom.c`). The light goes into a floating point picture, so that it can be brighter than white, is
+  spread out in six sizes and added to the game's picture in linear light. A curve brings the sum back to what a screen can show. It is
+  still a normal picture for the monitor, not an HDR signal. Pixels that no light reaches stay exactly as they were, and without
+  anything that shines the picture is drawn as before.
+
+**Flashes.** While one colours the whole screen (a destruction, Kreissack's defeat, the lightning of the intro), the window also blurs the
+picture: the stronger the flash the more, and it gets sharp again as the flash fades. Scripts say how strong it is (`glow_flash_note`),
+and `glow_flash` in `src/glow.c` makes it smooth. The widest blur is `WIDEST` in `runtime/bloom.c`. With GLOW off there is none.
+
+Nothing in a fight may read any of this either.
+
+### Explosions
+
+**Heat** (`src/heat.c`). When Kreissack is beaten, red fills the screen until he explodes, stays for some frames and fades. The body of a
+robot that is destroyed does the same here, in the colours of the explosion: it turns red, orange, yellow and white within the two frames
+before the impact, glows, stays so until just after the pieces have come, and is back to normal 10 frames later. The impact is the first
+fireball right before its script scatters as many pieces as only an explosion does (`explosion_find`). Flail's victim explodes as soon as it
+hits the wall, so it is hot at once. Scraps don't do this, only moves that destroy (`har_is_destroyed`) and Kreissack's defeat. Only the
+palette of the picture changes, and only with the setting that lets robots change colours at all.
+
+**Pieces** (`explosion_pieces`, `src/hits.c`). The original scatters 20 to 50 pieces, by the move that destroys the robot, and mostly 40.
+Here it is 80 for a medium robot, and more or fewer by the robot's own mass, whoever destroys it:
+
+| | Jaguar | Electra | Chronos | Shredder | Shadow | Thorn | Katana | Nova | Pyros | Gargoyle | Flail |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Volume | 152 | 154 | 163 | 204 | 211 | 217 | 220 | 296 | 327 | 369 | 427 |
+| Pieces | 48 | 49 | 52 | 65 | 67 | 69 | 70 | 95 | 105 | 118 | 137 |
+
+The game has no masses, so they are volumes, measured in `MECHLAB.BK`. It has 20 pictures of each robot, 18 degrees apart, all at the scale
+of the fights. The volume is made of the points that lie inside the outline in at least 19 of them, seen by a camera 340 pixels away that
+looks down by 16.5 degrees. These were fitted so that the volumes have the same outlines as the pictures: they cover 90 to 98% of them.
+Hollows that no outline shows are counted, so Gargoyle, with its folded wings, is the least certain: 270 to 460.
+
+Fewer pieces, as from hits and scraps, are as many as in the original. With `BIG` there are up to 199, which is all the game has room for.
+
+### Dents and scratches
+
+The robots in a fight have the marks that the mechanic shows afterwards (`src/dents.c`): the same ones, on the same parts, and as many of them. With full health
+there are none. They are gone in the next round, when the health is back.
+
+**One set for both.** For each robot and round 64 marks are laid out on the mechanic's picture of the robot, as `damage_draw` (`src/shop.c`) does, at random
+places of which many miss the robot (`layout_make`). How many of them are there follows from the lost health by its formula, too: 170 for all of it. From the 65th on
+they go over the first ones again and make them deeper, as the game's random numbers repeat there. The fight shows those that hit the robot, and `damage_draw` then
+gets the same set from `dents_mark`. It still draws its random numbers, so that nothing after it changes.
+
+**On the same part** (`src/follow.c`). The game has only pictures of the robots and doesn't know what in them is an arm. So 60 to 140 spots are spread over the mechanic's
+picture and looked for in the 100 to 180 pictures of the fights: what is around a spot looks much the same in a similar picture, and spots next to each other move together.
+From the mechanic's picture it goes to the most similar one of those in which the robot stands or has won, and then in small steps to all others. A mark lies as far from
+the nearest spot as in the first picture. A robot seen from behind has its marks there in about the same places. Finding the spots takes 0.1 to 0.4 seconds for each
+robot, once, on a thread of its own, so the fight doesn't wait for it.
+
+**As strong.** The robots of fights are 0.62 times as large (`SCALE`). A pixel gets the average of what the marks do to what it covers on the mechanic's screen, times
+`CLEARER`, as thin scratches would be fainter otherwise.
+
+Only the window shows the marks (`dents_show`), and both pictures of the news: the photo of the hit (`fight_photo_take`), and the end of the fight, whose
+last frame gets them once the fight is over (`show_last_hit`). During the fight the game's frame has none, as it looks there for the robots' colours to find out
+what hits them, and light and shadows change these by their shades. While a robot is drawn it is noted which of its pixels have a mark, and what is
+drawn over it later covers them. So fights and recordings don't change. With `OMF_PARTICLE_COST=1` there are none.
 
 ### Choosing colours
 
@@ -332,9 +463,11 @@ Whose colours can be on offer:
 
 - The portraits for new pilots, the player's own among them.
 - Rivals that the player has beaten in their own place in a ranking, and who aren't in the present tournament, not even as hidden
-  opponents. As everybody is in the World Championship, only portraits are for sale there.
+  opponents. Everybody is in the World Championship, so there it is enough to have beaten them before in the ranking of another
+  tournament.
 - Champions (Raven, Jaqouline, Nicoli and Ian Tavares) and those who only come as hidden opponents (Iceman, Jazzy, Angel, Devan
-  Shell, Eva Earlong and Bethany): only once beaten in every tournament they are in. They can't be in the present one either.
+  Shell, Eva Earlong and Bethany): only once beaten in every tournament they are in. For the present one
+  the same holds as for the others, so of these only the first three can be on offer during the World Championship.
 
 Who that is comes from the four tournament files and their photos, by name. Other tournaments don't count. The offers change after
 each fight of a tournament, not after one in the simulator.
@@ -353,6 +486,188 @@ right first choose how many (`buy_levels`, `src/lab.c`), and holding the key goe
 as there are left. The gauge is framed in yellow and shows the levels that are added; beside the menu is the total cost. Enter (or punch)
 asks whether to pay it. NO goes back to choosing, Escape or kick to the menu. If only one level can be bought, the original's question
 comes at once, and NO goes back to the menu. A level costs what it did, and the new texts are only in English. SELL still sells one at a time.
+
+### Smooth flames in the Fire Pit
+
+Each torch has four pictures, shown for 4 to 8 ticks each. When the Fire Pit is loaded, seven more are made between each of them and the
+next (`src/flames.c`), so 32 instead of 4, and a flame changes in nearly every frame. They are worked out from the four: each pixel
+of a flame goes to one of the next picture, together with its neighbours and rising a little (`RISE`), while others go out at the tips and new
+ones come from the bottom. That takes less than a tenth of a second, once; the pictures are kept until the game ends.
+
+The scripts, and with them the light that the torches throw on the walls, are the original's. The draw list keeps the original's picture,
+too: `draw_list_instead` (`src/sprite.c`) draws another one in its place at no cost and counts what the original would have taken, so the fight
+keeps its pace. The Ice Pit, and the Fire Pit while Ice fights there, have only mist over the torches, which is as it was. With `OMF_PARTICLE_COST=1`
+only the four pictures are shown.
+
+### Smooth spikes in the Danger Room
+
+Each of the five spikes has five pictures, shown for 10 frames each, and 14 when it is all the way out. When the Danger Room is loaded, nine more are
+made between each of them and the next (`src/spikes.c`), so a spike moves in every frame. That is linear: each point goes straight from its place in
+one picture to its place in the next, always at the same speed. For that the pictures are taken apart into the spike and its shadow, which bends where the
+back wall meets the floor (`FLOOR`), and each is described by its edges. The shadow in between darkens the floor that is really below it.
+
+The scripts are the original's. A spike only hits while it is all the way out, and that is when it stands still. As with the flames, another picture
+is drawn at no cost (`draw_list_instead`), so fights and recordings don't change. With `OMF_PARTICLE_COST=1` only the five pictures are shown.
+
+### Smooth force fields in the Desert
+
+When a robot hits one of the two force fields, it lights up in 3 frames, stays like that for 22, and goes out in 10. For that it has five pictures,
+and as it goes out the four darker ones are shown for 2 to 4 frames each. When the Desert is loaded, one more is made for every frame between two
+pictures (`src/fields.c`), so a field goes out evenly, and to nothing instead of from the darkest picture. It lights up as before, as there each
+frame already has a picture of its own.
+
+The pixels of these pictures say how much brighter what is behind them gets, from 2 to 15, and all five show the same rays. So in between each pixel
+goes straight from its light in one to that in the other. Each picture is seen as it is in the middle of its time, so there is as much light as before.
+1 must never be drawn: in the game's table for mixing colours it is the dark blue of text boxes.
+
+The script is the original's. As with the flames, another picture is drawn at no cost (`draw_list_instead`), so fights and recordings don't change. The
+original's pixels cost time here, as they are mixed with the background: `draw_or_count_run` (`src/sprite.c`) does that work, too, and puts back
+what was there. With `OMF_PARTICLE_COST=1` only the five pictures are shown.
+
+### The shot of the Concussion Cannon
+
+The original has one picture of Jaguar's shot, a flat streak, which it moves by 9 pixels with each frame, also when the player steers the shot
+up or down (hyper mode). Here the window draws it (`src/shot.c`), on its way between two frames as with sparks. The trail is the way
+the shot has come in the last four frames (`TRAIL`): it bends with the flight, and is shorter the slower the shot is.
+
+- **Its size** is that of what hits: eleven points in a flat lozenge of 33 x 7 pixels. In straight flight the bright part covers just these, and the
+  rest of the trail, which doesn't hit, fades. The points stay flat when the shot is steered, as that decides fights: something just behind a
+  shot that flies up or down can still be hit where no trail is seen.
+- **The burst** where it hits is the same object flying on. It has the original's pictures, turned the way the shot flew.
+- The walls of the Ice Pit reflect both, and they cast a shadow of their own length.
+
+The game's frame keeps the flat streak: `anim_hit_test` looks for the robots' colours on the screen, and the streak hides some of them.
+`shots_frame_end` takes it out of the window's copy only. With `OMF_PARTICLE_COST=1` the original's picture is shown.
+
+### Smoother scrap and destruction moves of Jaguar
+
+Between each two poses of these moves there is one more picture (`src/poses.c`), seven in the scrap move and four in the destruction. They are made
+when Jaguar is loaded, which takes less than a tenth of a second: the table `poses` says where the joints are in each of the nine poses, and each
+part of the robot (head, chest, upper arm and so on) is laid along the joints halfway between two of them. `changes` says from which of the
+two poses each part is taken. The picture is shown at the end of the first pose's time, for a third of the shorter one of the two, but at least for a tick. So the moves
+take as long as before, and each pose comes at the same moment.
+
+Only the window shows these pictures, as the game finds out what touches a robot from its frame: `draw_list_pose` (`src/sprite.c`) makes
+them a part of what the window puts together after the last blow, and takes them out of the frame again. So fights and recordings don't change. The poses of
+the opponent are as they were. If the file of the robot has other pictures, or with `OMF_PARTICLE_COST=1`, only the original's poses are shown.
+
+### Smooth spotlights in the main menu
+
+The light on the robot and the building, and the one on the robot's leg, have nine pictures each, shown for a fifth to a third of a second. The
+game still draws them like that, but the window shows where each light is at this moment (`src/spotlight.c`), also behind the scoreboard. For each pixel
+it is worked out when the edge of the light gets there, so that the edge moves instead of the whole strip fading in. Everything
+is linear: the light moves at one constant speed, and each pixel changes in equal steps for as long as the light takes from one picture to the
+next. Where it turns around it waits half of the time, at random, for as long as the original shows a picture on average (0.24 s). `WAITS_OFTEN` sets how
+often. So it doesn't follow the script's time, but on average the whole way takes as long as in the original. With
+`OMF_PARTICLE_COST=1` only the nine pictures are shown.
+
+### Shining robots in the Stadium
+
+In the original the Stadium's lamps light the robots: their colours are brightest on the ground in the middle and darker towards the walls and in
+the air (`tint_by_place`, `src/arena.c`). In the window their metal shines in that light, too (`src/shine.c`), and the better the game lights a
+robot (`robot_light`), the more. The robots are pictures of models with flat faces and hard edges, so the light must not make them look round.
+Neighbouring pixels of about the same shade are taken for one face (`faces_find`), which catches the light as a whole. Which way it is turned is
+guessed from where it lies on its part of the robot, and from how bright the game has it. The light only moves a pixel along the shades that the
+robot has in this colour, by fractions of one: up in faces turned to one of the two rows of lamps, more towards the end near it, and a little down in
+the others. What is bright already changes little, so it blends with what is drawn. The lamps' own colour is only a touch on the brightest places. Parts that are round in the game's
+pictures stay so, as they consist of many narrow faces. `SHEEN`, `WIDE`, `SHADE`, `GLINT` and `HIGHLIGHT` set how it looks, and `FULLY_LIT` how
+soon a robot gets all of it.
+
+It is drawn over the game's frame, also in slow motion, so fights and recordings don't change. As the original's light, it is only there with
+the animations and the palette animations on in the VIDEO OPTIONS menu, and with `OMF_PARTICLE_COST=1` there is none.
+
+### Smooth ending of the one-player game
+
+The pilot in the lift has 21 pictures, shown for 12 ticks each, and the ship that flies to the moon 72, for 10 to 20 ticks. The moon goes by
+whole pixels. The game still draws them like that, but the window shows what is between them (`src/finale.c`), with all the colours that a screen
+has today. The still picture before them is as it was, and so are all texts.
+
+- **The lift.** What moves goes along its way, at fractions of a pixel: the lamps of the shaft and their light on the wall, and the reflections in the
+  visor and on the helmet. The table `movers` has where each is in every picture. The shoulders and the helmet stay in front of them (`lamp_seen`). The lamp
+  behind the helmet is never seen whole, so it looks like the left one. The light on the face goes down row by row, and everything else fades from one
+  picture to the next.
+- **The ship.** Where it is, how long, how slanted and how high is worked out from the light of its pixels in each picture (`ship_measure`), also when
+  it is only two pixels large. In between, both pictures are laid on top of each other where the ship is by then, and one fades into the other. The first three are cut
+  off by the edge of the screen, so their numbers are in `cut_off`, fitted to the fourth one. The ship also flies in from the edge now, instead of appearing with its nose
+  already 45 pixels inside.
+- **The moon** goes along a smooth curve through the places in its script.
+
+Everything takes as long as before. In the original the ship is gone for a moment and then stands still for a tenth of a second whenever one of its four
+animations follows another; here it flies on, and that time is spread over all of its pictures. If the files have other pictures, or with `OMF_PARTICLE_COST=1`, the
+original's are shown.
+
+### The photo for the news
+
+The second picture in the news after a fight is a photo that the game takes when a round is decided (`fight_photo_take`, `src/arena.c`). It shrinks
+the part of the frame with both robots to 140 x 100 pixels by leaving out rows and columns, up to every second one, or repeats some when the robots
+are close together. The window has four times as many points in each direction, enough for every pixel of the frame, so it draws the photo from the
+frame itself (`src/newsphoto.c`): the same part of it, in the same place, with 64 greys instead of 32. A point that lies on the border between
+two pixels gets something of both, so all of them look equally large.
+
+The game still makes its own photo and shows it, and the window draws only where the screen has it: the question after a lost fight stays in front, and
+fading in and out needs nothing more. With `OMF_PARTICLE_COST=1` only the game's photo is shown.
+
+### The Ice Pit
+
+A sixth arena, a clone of the Fire Pit (`src/icepit.c`): when a sphere is hit, Shadow's ice instead of a fireball comes out of the floor under the
+opponent and freezes it. Fire and Ice can be called there, too. Two players find it between the Desert and the Stadium; one-player games and
+tournament fights without an arena of their own choose it like any other.
+
+It has no file. `ARENA3.BK` already has a blue palette and torches with only mist over them, which the original shows while Ice fights in the Fire
+Pit. The ice is read from Shadow's file (`FIGHTR1.AF`) when the arena is loaded: the crystals of move 60, and the damage and the victim's script of
+move 54. So a frozen robot is in `STATE_HURT`, as after any other hit, and can be hit as usual, which ends the freeze; without a hit it lasts
+72 ticks. The ice waits, for 120 ticks at most, while the opponent is in the air or can't be hit (`ice_pit_waits`). There is no explosion, no
+flash, and the ice doesn't glow.
+
+The spheres are pearls of ice in the window (`src/pearl.c`): what is behind them shows through, and they reflect the frame around them. In the
+game's frame they are still the dark ones of the Fire Pit, as a robot touches a sphere where the frame has colours 152 to 159; so don't change
+those. `MILK`, `STREAKS`, `SHINE` and `MIRROR_EDGE` set how they look.
+
+Its walls reflect the robots, what they throw, the spheres, the ice and the floor (`src/mirrors.c`). Like the rain, reflections are only drawn
+into the window, over places where the frame shows a bare wall, as the game looks for the robots' colours in the frame to find out what hits
+them. Each column of a wall shows what a line of sight that bounces off it meets, in the room that `rooms` in `src/particles.c` describes. The
+walls are turned more towards the window than in the picture (`turned`), or only a robot near the opposite wall would be seen. Sparks and scrap
+have no reflection. `STRENGTH` and `FLOOR_STRENGTH` set how clear it all is.
+They have the pixels of the frame, each a mix of all that it covers, so they are no sharper than the robots. The texture of the walls is taken for a
+relief that bends them (`relief_find`): `BENDS` and `SHIFTS` set how much.
+
+`g_arena` is 5 there. Whatever depends on the arena should ask `arena_base()` (`src/icepit.h`), which says Fire Pit, unless it is about the looks
+or the name. Both sides of a network game need a build that has it. With `OMF_KEEP_MISTAKES=1` it doesn't exist, as in the original.
+
+### Rain in the Power Plant
+
+It rains in one of three fights in the Power Plant, for the whole fight (`src/rain.c`). The drops are drawn over
+the frame, like sparks and scrap (see "What is seen" above), at the pace of the fight: slower in slow motion, and not at all in a pause.
+
+Each drop has its own place on the floor. Those behind the robots pass behind them, those in front pass in front, and those as far away as
+the robots hit them and splash, so the floor below a robot stays dry. Where the robots are is seen from the frame: only they use the
+first 96 colours of the palette. On the floor a drop leaves a ring and sometimes a droplet; those outside the fence are behind it (`fence_find`). Bars, names, texts and menus stay in front of the rain.
+
+Rain is drawn in whole pixels of the game, a drop one pixel wide, so that it looks as far away as the rest of the picture. Each drop has a path
+of its own, nearly straight (`drop_start`): light ones fall slower and are blown further, and no two beside each other fall quite alike. The wind
+turns from side to side all the time (`wind_now`), but a drop keeps the course it started with, so they never bend together.
+
+It is only seen: the fight, recordings and network games don't depend on it, and it isn't in the photo for the news. The two players of a
+network game can have different weather. `ONE_IN` and `DROPS` in `src/rain.c` set how often and how hard it rains, and `OMF_RAIN` switches it.
+
+### Marks in the sand of the Desert
+
+What touches the sand of the Desert leaves a mark in it (`src/sand.c`): feet leave prints and trails, robots that fall or are thrown a dent, scrap
+small pits, the shots of the jets two rows of holes, and a robot that explodes a crater. They stay for the whole fight. Between two rounds,
+when it gets later, the wind fills them up by half.
+
+The ground in front of the dunes has a height at each place, in the room that `rooms` in `src/particles.c` describes. What presses on the sand pushes
+it away, and it piles up around the mark; where it is too steep (`STEEPEST`) it slides back. A robot presses with what its sprite has in the lowest
+rows, so a robot on its back leaves another mark than one that walks, and one that glides leaves a groove.
+
+The sun is low at the back, so the far side of a hole is dark and the near side bright (`color_at`). The sand has colours 97 to 127 of the palette, from dark
+to bright at every time of day, and a mark only chooses other ones of these, in the background of the game's own frame. So shadows, slow motion, menus
+and the photo for the news need nothing more. The game looks for the robots' colours in that frame to find out what hits them, and no table for
+shadows or mixing makes one of those from a colour of the sand. Marks don't use the four darkest colours, as the game's shadows turn them black.
+
+Fights and recordings don't change, and marks take no time in them. `WEIGHT` and `HARDER` in `sand_robot` set how deep robots get, the numbers in
+`sand_hit`, `sand_object` and `sand_explosion` the size of the holes, and `BY_DEPTH`, `BY_SIDE` and `IN_HOLES` how clearly they are seen. With
+`OMF_PARTICLE_COST=1` there are none.
 
 ### Mouse
 
@@ -374,6 +689,14 @@ use, after a key press, and after five seconds without moving.
 
 A new menu that knows where its entries are should call `mouse_take` before `menu_input_read`, which otherwise returns a click as a key.
 
+### Names in the scoreboard
+
+The name typed last is already there for the next entry (`name_type`, `src/scores.c`), also after a restart: it is kept in 16 bytes of
+`SETUP.CFG` (`LAST_NAME`) that nothing in the original uses. The line works like a text field on a web page (`text_input_as`,
+`src/typing.c`). The name is highlighted at first: Enter takes it as it is, a letter replaces it, Backspace and Delete remove it, and the left
+and right arrows or a click keep it to be changed. Letters are inserted, unless Insert is pressed. As before, Escape leaves the
+entry out of the list, and so does a blank name; neither changes the name that is remembered.
+
 ### Discord
 
 While the game runs, the player's Discord profile shows what they are doing (Rich Presence), in English:
@@ -391,7 +714,7 @@ It needs an application of Discord's, which gives the name after "Playing" and h
 1. Create one at <https://discord.com/developers/applications>. Its name is what Discord shows, so call it "One Must Fall: 2097".
 2. Copy its Application ID into `APPLICATION_ID` in `runtime/discord.c` and build again, or set `OMF_DISCORD_ID`. Without one nothing is sent.
 3. For the pictures, which are optional, upload those in `work/discord/` under Rich Presence, Art Assets, with the names of their files: `logo`,
-   `screen_main_menu`, `arena_stadium`, `arena_danger_room`, `arena_power_plant`, `arena_fire_pit` and `arena_desert`. They are made from
+   `screen_main_menu`, `arena_stadium`, `arena_danger_room`, `arena_power_plant`, `arena_fire_pit`, `arena_desert` and `arena_ice_pit`. They are made from
    the game's own graphics, so they aren't in git.
 
 `src/presence.c` writes the texts. Each part of the game says that it has started with `presence_scene`; a new screen should do so too. Nothing
@@ -412,6 +735,7 @@ switches all of it off. Runs without a window, and so all tests, send nothing.
 | `OMF_DISCORD=0` | Show nothing on Discord; 1 does so even without a window, for tests |
 | `OMF_DISCORD_ID=ID`, `OMF_LOG_DISCORD=1` | Use another Discord application; log what is sent |
 | `OMF_DUMP_DIR`, `OMF_DUMP_EVERY` | Write every Nth frame (70 Hz) as PPM |
+| `OMF_DUMP_WINDOW=1` | Write what the window shows instead of the game's picture, with the glow (not with `OMF_HEADLESS`, but with `SDL_VIDEO_DRIVER=offscreen`) |
 | `OMF_KEYS="ms:KEY[:hold],..."` | Scripted key presses (`ENTER`, `ESC`, `UP`, …, or a hex set-1 scancode), held `hold` ms (default 80); they may overlap, as in Alt+R |
 | `OMF_MOUSE="ms:x:y[:button[:hold]],..."` | Scripted mouse: move it to x, y (of 320 x 200) and press `L`, held `hold` ms (default 80), `R`, or `U` and `D` for the wheel. Moves while `L` is held drag |
 | `OMF_TYPEMATIC=delay,period` | Emulated keyboard auto-repeat in ms (default `500,16`; host key-repeat is ignored) |
@@ -427,7 +751,8 @@ switches all of it off. Runs without a window, and so all tests, send nothing.
 | `OMF_ORIGINAL=1` | (tracing build) use the original code of every rewritten function, to compare whole runs |
 | `OMF_STATS=1` | Print the sounds, songs and memory in use at exit |
 | `OMF_NO_IDLE=1` | Don't sleep while waiting for the next frame |
-| `OMF_PARTICLE_COST=1` | Particles slow fights down and are drawn by the game, as in the original |
+| `OMF_RAIN=1` | It always rains in the Power Plant; 0 = never |
+| `OMF_PARTICLE_COST=1` | Particles slow fights down and are drawn by the game, as in the original; nothing else is made smooth either |
 | `OMF_LOADING_COST=1` | Loading takes as long as in the original |
 | `OMF_CYCLES` | Guest CPU speed in DOSBox cycles per ms (default 14500; 0 = unlimited). Fight speed depends on it |
 

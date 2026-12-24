@@ -8,11 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
+#include "os.h"
 #include "runtime.h"
 
 uint32_t pm_vec[256];
@@ -83,7 +83,7 @@ static int virtual_file(const char *dos_name) {
     if (!strcasecmp(base, "SETUP.INI")) { content = "LANG=\"1\"\r\n"; len = strlen(content); }
     else if (!strcasecmp(base, "SOUNDCRD.INF")) { content = "MASINOSNDCRD\0"; len = 13; }
     if (!content) return -1;
-    int fd = memfd_create(base, 0);
+    int fd = os_scratch_file();
     if (fd < 0) return -1;
     if (write(fd, content, len) != (ssize_t)len) { close(fd); return -1; }
     lseek(fd, 0, SEEK_SET);

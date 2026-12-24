@@ -4,9 +4,15 @@
  * a count. Operation 1 is followed by `count` raw pixel bytes. */
 #include <stdlib.h>
 
+#include "dents.h"
 #include "gates.h"
+#include "glow.h"
 #include "guest.h"
+#include "mirrors.h"
 #include "particles.h"
+#include "pearl.h"
+#include "shine.h"
+#include "shot.h"
 
 gptr sprite_init(gptr s) {
     ICOUNT(7);
@@ -319,6 +325,17 @@ static void draw_run(struct drawing *d, gptr dst, gptr src, uint32_t count) {
     else (mirrored ? copy_dithered_reversed : copy_dithered)(d->level, count, src, dst);
 }
 
+/* The work of drawing it, without its pixels: see sprite_draw_instead. What a blended pixel costs is counted where it is drawn,
+   so it is, but then what was there comes back. */
+static bool only_counting;
+static void draw_or_count_run(struct drawing *d, gptr dst, gptr src, uint32_t count) {
+    static uint8_t kept[SCREEN_PITCH];
+    bool keep = only_counting && count <= sizeof kept;
+    if (keep) memcpy(kept, mem + dst, count);
+    draw_run(d, dst, src, count);
+    if (keep) memcpy(mem + dst, kept, count);
+}
+
 static void draw_custom_run(struct drawing *d, gptr dst, gptr src, uint32_t count) {
     uint32_t fn = d->flags & MIRROR ? d->reversed : d->forward;
     if (fn == 0x5A158) remap_bytes(dst, src, count);
@@ -371,7 +388,13 @@ static void draw_runs(struct drawing *d, void (*run)(struct drawing *, gptr, gpt
                     if (d->flags & MIRROR) src += (uint32_t)(right - d->clip_x1);
                     right = d->clip_x1;
                 }
-                if (right > left) run(d, d->pixels + (uint32_t)(row * d->pitch + left), src, (uint32_t)(right - left));
+                if (right > left) {
+                    gptr at = d->pixels + (uint32_t)(row * d->pitch + left);
+                    glow_before(at, (uint32_t)(right - left));
+                    run(d, at, src, (uint32_t)(right - left));
+                    glow_after(at, (uint32_t)(right - left));
+                    if (dents_noted) dents_run(at, src, (uint32_t)(right - left), d->flags & MIRROR, d->flags & SHADE);
+                }
             }
             /* a plain sprite's hidden rows count the last visible run again, as in the original */
             if (left < changed_x0) changed_x0 = left < 0 ? 0 : left;
@@ -444,7 +467,7 @@ void sprite_draw(gptr sprite, int32_t x, int32_t y) {
     } else {
         place_y(&d);
     }
-    draw_runs(&d, draw_run);
+    draw_runs(&d, draw_or_count_run);
 }
 
 /* Draw a sprite without any effects but mirroring. */
@@ -454,7 +477,7 @@ void sprite_draw_plain(gptr sprite, int32_t x, int32_t y) {
     note_limits(&d);
     place_x(&d);
     place_y_plain(&d);
-    draw_runs(&d, draw_run);
+    draw_runs(&d, draw_or_count_run);
 }
 
 /* A row's height above the ground is quartered for a shadow. */
@@ -538,12 +561,46 @@ void sprite_draw_shadow(gptr sprite, int32_t x, int32_t y) {
 }
 
 /* What the entries show, for the smooth slow motion (glide.c). */
-static struct { uint16_t thing; bool new; } things[DRAW_ENTRIES];
+static struct { uint16_t thing; bool new; gptr instead, pose; } things[DRAW_ENTRIES];
 
 void draw_list_thing(int32_t entry, uint32_t thing, bool new) {
     if (entry <= 0 || entry >= DRAW_ENTRIES) return;
     things[entry].thing = (uint16_t)thing;
     things[entry].new = new;
+}
+
+/* Show another sprite, one of our own, in place of an entry's; 0 = none. For the fight nothing changes: the entry keeps its
+   sprite, and takes as long as if that one were drawn. */
+void draw_list_instead(int32_t entry, gptr sprite) {
+    if (entry > 0 && entry < DRAW_ENTRIES) things[entry].instead = sprite;
+}
+
+/* Show another pose of a robot in the window, but only there, as the game looks for robots in its frame: see poses.c. */
+void draw_list_pose(int32_t entry, gptr sprite) {
+    if (entry > 0 && entry < DRAW_ENTRIES) things[entry].pose = sprite;
+}
+
+/* Draw it, or its shadow, as a part for the window, and take it out of the frame again. */
+static void pose_draw(gptr pose, void (*draw)(gptr, int32_t, int32_t), int32_t x, int32_t y, uint32_t thing, bool shadow, bool in_front) {
+    cost_free_begin();
+    glide_part_begin();
+    dents_pose_begin();
+    if (!shadow) dents_sprite_begin(pose, thing);
+    draw(pose, x, y);
+    dents_sprite_end();
+    glide_part_end(thing, shadow, in_front);
+    glide_part_undo();
+    dents_pose_end();
+    cost_free_end();
+}
+
+static void sprite_draw_instead(gptr sprite, gptr other, int32_t x, int32_t y) {
+    cost_free_begin();
+    sprite_draw(other, x, y);
+    cost_free_end();
+    only_counting = true;
+    sprite_draw(sprite, x, y);
+    only_counting = false;
 }
 
 /* Draw the frame's sprites and texts in order. `before_robots` (a guest function, or 0) is
@@ -553,18 +610,24 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
     ICOUNT(13 + 13 * DRAW_ENTRIES);
     U8(g_mix_mode) = 0;
     bool smooth = drawing_fight && particles_smooth();
+    glow_frame_begin(drawing_fight);
+    dents_frame_begin(drawing_fight);
     if (smooth) particles_drawing_begin();
     for (int32_t i = 0; i < DRAW_ENTRIES; i++) {
         gptr e = DE(i), sprite;
         if (i == 15 && before_robots) {
             if (smooth) glide_part_begin();
+            glow_cover_begin();
             call_guest_at(before_robots, EAX, EDX, EBX, ECX);
+            glow_cover_end();
             if (smooth) glide_part_end(0, false, false);
         }
         if (i == GATES_FROM && gates_there) gates_behind();
         if (!(sprite = U32(e + DRAW_SPRITE))) continue;
         bool particle = drawing_fight && is_particle(sprite);
-        bool in_front = smooth && i >= PARTICLES_FROM;   /* where sparks and scrap would be themselves */
+        bool robot = things[i].thing >= GLIDE_ROBOT && things[i].thing < GLIDE_ANIMATION;
+        bool shot = smooth && !(U8(e + DRAW_MODE + 1) & TEXT) && shot_is(sprite);     /* the window draws it itself */
+        bool in_front = smooth && !shot && (i >= PARTICLES_FROM || robot);        /* of where sparks and scrap would be themselves */
         if (particle) cost_free_begin();
         ICOUNT(55);
         for (uint32_t k = 0; k < 5; k++) U8(g_draw_scale_x + k) = U8(e + DRAW_C52 + k);
@@ -577,30 +640,50 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
             if (!(U8(U32(g_font) + 0x1C) & 2)) {
                 if (in_front) particles_front_begin();
                 if (smooth) glide_part_begin();
+                glow_cover_begin();
                 font_draw_text(U32(g_font), sprite, x, y + 1, 0xF8, 0xFF);
                 font_draw_text(U32(g_font), sprite, x + 1, y, 0xF8, 0xFF);
                 font_draw_text(U32(g_font), sprite, x, y, 0xE7, 0xFF);
+                glow_cover_end();
                 U32(g_text_box + 4)++;
                 U32(g_text_box + 12)++;
                 if (smooth) glide_part_end(things[i].thing, false, in_front);
-                if (in_front) particles_front_end();
+                if (in_front) particles_front_end(robot);
             }
         } else {
+            gptr pose = smooth && glide_takes_apart() ? things[i].pose : 0;
             U16(g_draw_flags) = mode;
             if ((U8(e + DRAW_EXTRA + 1) & CASTS_SHADOW) && y <= GROUND_Y) {
                 int32_t offset = I16(sprite + SPRITE_Y);
-                if (smooth) glide_part_begin();
+                if (pose) {
+                    int32_t own = I16(pose + SPRITE_Y);
+                    pose_draw(pose, sprite_draw_shadow, x, GROUND_Y + (mode & FLIP ? -own : own) + I32(e + 0x10) - 12, things[i].thing, true, in_front);
+                }
+                if (smooth && !pose) glide_part_begin();
+                if (shot) shot_part_begin();
                 sprite_draw_shadow(sprite, x, GROUND_Y + (mode & FLIP ? -offset : offset) + I32(e + 0x10) - 12);
-                if (smooth) glide_part_end(things[i].thing, true, in_front);
+                if (smooth && !pose) glide_part_end(things[i].thing, true, in_front);
+                if (shot) shot_part_end(sprite, things[i].thing, true);
                 U16(g_draw_flags) = U16(e + DRAW_MODE);
                 U32(e + 0x40) = U32(g_text_box + 8);
                 U32(e + 0x44) = U32(g_text_box + 12);
             }
+            if (pose) pose_draw(pose, sprite_draw, x, y, things[i].thing, false, in_front);
             if (in_front) particles_front_begin();      /* not for its shadow */
-            if (smooth) glide_part_begin();
-            sprite_draw(sprite, x, y);
-            if (smooth) glide_part_end(things[i].thing, false, in_front);
-            if (in_front) particles_front_end();
+            if (smooth && !pose) glide_part_begin();
+            if (smooth) mirrors_part_begin(), pearl_part_begin(sprite), shine_part_begin(things[i].thing);
+            if (shot) shot_part_begin();
+            glow_sprite_begin(sprite, things[i].thing, !(mode & (SHADOW | REMAP_MASK)));
+            dents_sprite_begin(sprite, things[i].thing);
+            if (smooth && things[i].instead) sprite_draw_instead(sprite, things[i].instead, x, y);
+            else sprite_draw(sprite, x, y);
+            dents_sprite_end();
+            glow_sprite_end();
+            if (smooth && !pose) glide_part_end(things[i].thing, false, in_front);
+            if (smooth) pearl_part_end(things[i].thing, U8(e + DRAW_C52 + 2)), shine_part_end(things[i].thing);
+            if (shot) shot_part_end(sprite, things[i].thing, false);
+            else if (smooth) mirrors_part_end(things[i].thing);
+            if (in_front) particles_front_end(robot);
             if (kind & ADDS_LIGHT) U8(g_mix_mode) = 1;
         }
         if (kind & TEXT) dirty_mark(I32(g_text_box + 12), I32(g_text_box + 4), I32(g_text_box + 8), I32(g_text_box));
@@ -609,6 +692,8 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
         if (particle) cost_free_end();
     }
     if (smooth) particles_frame_end();
+    glow_frame_end();
+    dents_frame_end();
     memset(things, 0, sizeof things);
 }
 
@@ -671,6 +756,61 @@ uint32_t sprite_encode(gptr slot, int32_t x_arg, int32_t y_arg, int32_t width_ar
         if (run) size = put_pixels(data, size, line + column - run, (uint32_t)run);
     }
     return put_code(U32(slot), size, CODE_END, 1);
+}
+
+/* Write pixels as sprite data into the block `data`, 0 = nothing there. Returns its size; without a block that is all it does. */
+static uint32_t pixels_encode(gptr data, const uint8_t *pixels, int32_t pitch, int32_t width, int32_t height) {
+    uint32_t size = 0;
+    for (int32_t row = 0; row < height; row++) {
+        const uint8_t *line = pixels + row * pitch;
+        bool empty = true;
+        for (int32_t from = 0, to; from < width; from = to) {
+            for (to = from + 1; to < width && !line[to] == !line[from]; to++);
+            if (!line[from]) continue;
+            if (empty) size = put_code(data, size, CODE_ROW, (uint32_t)row);
+            empty = false;
+            size = put_code(data, size, CODE_COLUMN, (uint32_t)from);
+            size = put_pixels(data, size, line + from, (uint32_t)(to - from));
+        }
+    }
+    return put_code(data, size, CODE_END, 1);
+}
+
+/* Give a sprite a picture that our own code has made: rows of `pitch` colours, 0 = nothing there. Its left upper corner is
+   at (x, y). */
+void sprite_from_pixels(gptr sprite, const uint8_t *pixels, int32_t pitch, int32_t x, int32_t y, int32_t width, int32_t height) {
+    uint32_t size = pixels_encode(0, pixels, pitch, width, height);
+    gptr data = mem_alloc(size);
+    if (!data) return;                                  /* it keeps the one it has */
+    pixels_encode(data, pixels, pitch, width, height);
+    sprite_init(sprite_free(sprite));
+    U32(sprite + SPRITE_DATA) = data;
+    U16(sprite + SPRITE_SIZE) = (uint16_t)size;
+    U16(sprite + SPRITE_X) = (uint16_t)x;
+    U16(sprite + SPRITE_Y) = (uint16_t)y;
+    U16(sprite + SPRITE_WIDTH) = (uint16_t)width;
+    U16(sprite + SPRITE_HEIGHT) = (uint16_t)height;
+}
+
+/* Read a sprite drawn at (x, y) as it is on the screen, 0 = nothing there. */
+void sprite_to_pixels(gptr sprite, int32_t x, int32_t y, uint8_t colors[200][SCREEN_PITCH]) {
+    gptr data = U32(sprite + SPRITE_DATA);
+    int32_t column = 0, row = 0;
+    x += I16(sprite + SPRITE_X), y += I16(sprite + SPRITE_Y);
+    memset(colors, 0, 200 * SCREEN_PITCH);
+    for (uint32_t at = 0; at + 2 <= U16(sprite + SPRITE_SIZE);) {
+        uint32_t code = U16(data + at) & 3, n = U16(data + at) >> 2;
+        at += 2;
+        if (code == CODE_END) break;
+        if (code == CODE_COLUMN) column = (int32_t)n;
+        if (code == CODE_ROW) row = (int32_t)n, column = 0;
+        if (code != CODE_PIXELS) continue;
+        for (uint32_t i = 0; i < n; i++) {
+            int32_t u = x + column + (int32_t)i, v = y + row;
+            if (u >= 0 && v >= 0 && u < SCREEN_PITCH && v < 200) colors[v][u] = U8(data + at + i);
+        }
+        at += n;
+    }
 }
 
 /* Make a sprite of what a part of the screen shows, cut down to its edges; `x` and `y` of the sprite are

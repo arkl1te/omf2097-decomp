@@ -1,5 +1,6 @@
 /* setup.cpp - the configuration screens: gameplay, sound, players' controls, keys and joysticks,
  * rewritten from the recompiled code. */
+#include "glow.h"
 #include "guest.h"
 
 /* The menus of these screens share one place. */
@@ -24,15 +25,27 @@ void menu_screen_draw(void) {
     U8(g_screen_busy) &= 0xFE;
 }
 
+/* The VIDEO OPTIONS menu has an entry that the original never shows, for simpler menus. Here it sets how strongly things
+   glow (glow.c). */
+#define MSG_MENUS_HELP 0x184
+#define GLOW_HELP "Lightning, shots, flames and explosions glow.  Turn this off for the original look."
+
+/* The text of a message for the help bar. */
+static gptr help_text(int16_t id) {
+    gptr text = lang_string(id);
+    if (FIXED && id == MSG_MENUS_HELP && strlen(gstr(text)) >= strlen(GLOW_HELP)) strcpy(gstr(text), GLOW_HELP);
+    return text;
+}
+
 /* The box at the bottom, 36 pixels high, with message `id` centred in it. */
 static void help_bar_text(int16_t id, bool upper) {
     gptr font = U32(g_font);
     ICOUNT(50);
     draw_bevel_box(10, 0x96, 0x136, 0xBA);
     screen_draw_grid(g_screen, 10, 0x96, 0x136, 0xBA, 8, 0xFC);
-    int32_t height = (int16_t)text_wrapped_height(font, 0xA0, 0x9A, lang_string(id), 0xFD, 0xFF, 50, 6, 6, 0);
-    if (upper) scores_name_upper(lang_string(id));
-    text_draw_wrapped(font, 0xA4, (int16_t)(0x9A + (36 - height) / 2 - 3), lang_string(id), U8(g_help_color), 0xFF, 50, 6, 6, 0);
+    int32_t height = (int16_t)text_wrapped_height(font, 0xA0, 0x9A, help_text(id), 0xFD, 0xFF, 50, 6, 6, 0);
+    if (upper) scores_name_upper(help_text(id));
+    text_draw_wrapped(font, 0xA4, (int16_t)(0x9A + (36 - height) / 2 - 3), lang_string(id) /* as help_text left it */, U8(g_help_color), 0xFF, 50, 6, 6, 0);
 }
 
 static void help_bar_present(void) { screen_copy_rect(g_screen, 10, 0x96, 0x137, 0xBB); }
@@ -120,6 +133,17 @@ static void entry_effects_volume(int i, int32_t format) {
 static void entry_music_volume(int i, int32_t format) {
     entry_message(i, format, MSG_LEVELS + U8(g_music_volume_setting));
     if (!U8(g_music_volume_setting) || !(U8(g_options) & 1)) entry_message(i, format, MSG_OFF);
+}
+
+/* "GLOW" in place of MENUS, which can't be chosen. */
+static void entry_glow(int i) {
+    enum { MSG_NONE = 0xF5 /* then low, medium and high */ };
+    uint32_t level = glow_level();
+    gptr value = lang_string((int32_t)(level == GLOW_OFF ? MSG_OFF : MSG_NONE + level));
+    setting_entries |= 1u << i;
+    strcpy(gstr(MENU_TEXT(i)), "GLOW ");
+    gstrcat(MENU_TEXT(i), value);
+    strcat(gstr(MENU_TEXT(i)), "a");
 }
 
 /* Run the menu made of g_menu_strings, with the choice in the variable `choice`. */
@@ -395,7 +419,8 @@ void video_menu(void) {
         entry_message(PALETTE_ANIM, 0x179, MSG_OFF + (int32_t)option_get(g_options, 8, 1));
         entry_message(SNOW_CHECKING, 0x17A, MSG_OFF + (int32_t)option_get(g_options, 11, 1));
         entry_message(SCREEN_SHAKES, 0x17B, MSG_OFF + (int32_t)option_get(g_options, 6, 1));
-        entry_message(MENUS, 0x17C, 0xEE + (int32_t)option_get(g_options, 15, 1));
+        if (FIXED) entry_glow(MENUS);
+        else entry_message(MENUS, 0x17C, 0xEE + (int32_t)option_get(g_options, 15, 1));
         key = setup_menu(choice, lang_string(0x176));
         uint32_t entry = U32(choice);
         bool changed = false;
@@ -411,10 +436,12 @@ void video_menu(void) {
             if (entry == PALETTE_ANIM) option_flip(g_options, 8), changed = true;
             if (entry == SNOW_CHECKING) option_flip(g_options, 11), changed = true;
             if (entry == SCREEN_SHAKES) option_flip(g_options, 6), changed = true;
-            if (entry == MENUS) option_flip(g_options, 15), changed = true;
+            if (entry == MENUS && FIXED) glow_level_set(glow_level() + (key == KEY_LEFT ? GLOW_LEVELS - 1 : 1)), changed = true;
+            else if (entry == MENUS) option_flip(g_options, 15), changed = true;
             if (entry == RESET) {
                 ICOUNT(10);
                 U16(g_options) = (U16(g_options) & 0xF633) | 0x01CC;
+                if (FIXED) glow_level_set(GLOW_MEDIUM);
                 SETTINGS_REDRAW = 1;
                 animations_apply();
             }

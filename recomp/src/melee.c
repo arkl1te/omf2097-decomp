@@ -5,6 +5,7 @@
  * pilots.c draws the screens. */
 #include <stddef.h>
 
+#include "icepit.h"
 #include "melee.h"
 #include "mouse.h"
 #include "presence.h"
@@ -267,7 +268,7 @@ void melee_play(void) {
     call_guest(w_srand, (uint32_t)get_ticks(), 0, 0, 0);
     U32(g_rand_seed_count) = call_guest(w_rand, 0, 0, 0, 0);
     random_seed(U32(g_rand_seed_count));
-    if (by_computer(1)) U8(g_arena) = (uint8_t)random_below(ARENAS);
+    if (by_computer(1)) U8(g_arena) = (uint8_t)random_below(ARENA_COUNT);
     U8(g_melee_fought) = 0;
     U8(g_hidden_beaten) = 0;
     melee_shuffle_opponents();
@@ -276,7 +277,7 @@ void melee_play(void) {
         ICOUNT(30);
         if (by_computer(1)) {
             melee_next_opponent();
-            if (++U8(g_arena) >= ARENAS) U8(g_arena) = 0;
+            if (++U8(g_arena) >= ARENA_COUNT) U8(g_arena) = 0;
         }
         if (model_of(PILOT(1)) == NOVA) U8(g_arena) = STADIUM;
         if (!U8(g_melee_extra)) U8(g_arena) = POWER_PLANT;

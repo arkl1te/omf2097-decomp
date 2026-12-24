@@ -2,6 +2,7 @@
  * to choose, rewritten from the recompiled code. The mechanic's screen after a tournament fight (shop.c) uses the same
  * picture, and what is shared by both is here. */
 #include "har.h"
+#include "icepit.h"
 #include "mouse.h"
 #include "presence.h"
 #include "vs.h"
@@ -180,9 +181,9 @@ int32_t vs_demo_key(struct vs_wait *w, int32_t key) {
 
 /* Choose the arena before (-1) or after (1) the current one. */
 void vs_change_arena(struct vs_wait *w, int step) {
-    enum { LAST = 4 };
+    const uint32_t LAST = ARENA_COUNT - 1;
     ICOUNT(8);
-    if (step < 0) U8(g_arena) = U8(g_arena) ? U8(g_arena) - 1 : LAST;
+    if (step < 0) U8(g_arena) = (uint8_t)(U8(g_arena) ? U8(g_arena) - 1 : LAST);
     else U8(g_arena) = U8(g_arena) == LAST ? 0 : U8(g_arena) + 1;
     w->present = true;
 }
@@ -353,6 +354,7 @@ void vs_show(uint32_t dark) {
     if (!(uint16_t)dark) palette_fade_out(g_screen);
     loading_begin();
     vs_load(0x43, 0x810FC /* "vs.cpp" */, 0x81103 /* "vs.bk" */);
+    ice_pit_add_picture();
 
     frame_restore(U32(g_buttons));
     mirror_background();

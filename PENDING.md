@@ -62,11 +62,42 @@ The automated tests can't judge these. Start the windowed build and:
 - [x] Music and sound effects, a two-player match, and the news and mechanic screens (played on 2026-12-23, no problems).
 - [ ] Finish the one-player game and read its ending. It used to get stuck on the text.
 - [ ] Fight with `BIG` 9 (hold B, I, G and 9): the fight should keep its speed, and the scrap fly smoothly.
-- [ ] Beat and destroy opponents, Kreissack among them: the slow motion and the flash should last as long as in the original, but be smooth.
+- [ ] Destroy a robot in each arena: do sparks and scrap fly far enough in depth, and are they the right size? `DEEP` in `flight_begin`,
+      `LOWEST` in `room_prepare` and the table `rooms` (`recomp/src/particles.c`) set that.
+- [ ] Destroy robots of different sizes, such as Jaguar and Flail: do they get hot at the right pace, and are the pieces too many or too few?
+      `HEATS`, `STAYS` and `COOLS` in `recomp/src/heat.c` and `USUAL` in `explosion_pieces` (`recomp/src/hits.c`) set that.
+- [ ] Destroy a robot next to a rod in the Desert: do sparks and scrap bounce off the force field where you would expect it?
+- [ ] Destroy a robot in the Danger Room: does scrap get dark at the right pace towards the back and higher up? `light_on_ground` and
+      `light_at` (`recomp/src/particles.c`) set that.
+- [ ] Beat and destroy opponents, Kreissack among them: the slow motion and the flash should last as long as in the original, but be smooth. Also against a
+      wall, so that the screen shakes: everything should move together, without black strips or jumps.
 - [ ] Win the North American tournament, or press E in the mech lab with a pilot who has: the gates and the shadow behind them should
       close smoothly, in 20 seconds.
 - [ ] Win the Katushai tournament, or press E in the mech lab with a pilot who has: lightning and thunder should come every 5 to 6 seconds
       on average, at random.
+- [ ] Finish the one-player game and watch its ending: does the light in the lift go down evenly, also over the face, and does the ship fly smoothly until it is
+      at the moon? The ways in the lift are in `movers`, how long the light takes for a row of the face is `TAKES` in `lift_rest` (`recomp/src/finale.c`).
+- [ ] Look at the torches in the Fire Pit: do the flames move well, and at the right pace? `RISE` and `ALONE` in `recomp/src/flames.c` set how
+      far they rise and how much their pixels stay together.
+- [ ] Do Jaguar's scrap and destruction moves: do the pictures between the poses look right in motion? The joints in `poses` and the time in
+      `script_read` (`recomp/src/poses.c`) set that.
+- [ ] Look at the spikes in the Danger Room, with hazards on: do they and their shadows come out and go back smoothly (`recomp/src/spikes.c`)?
+- [ ] Throw a robot against a force field in the Desert: does the field go out smoothly, and at the right pace? The moments in `script_read`
+      (`recomp/src/fields.c`) set that.
+- [ ] Watch the spotlights behind the main menu for a while: do they move evenly, and do they wait often and long enough where they turn
+      around (`WAITS_OFTEN` and `wait` in `recomp/src/spotlight.c`)?
+- [ ] Fire Jaguar's Concussion Cannon (down, back, punch), and steer it in hyper mode: does the trail follow it well, and is it as long and as
+      bright as you like? `TRAIL` and `trail_end` in `recomp/src/shot.c` set that.
+- [ ] Fight in the Stadium: do the robots shine enough in the middle, and do the highlights look right in motion (the numbers at the top of
+      `recomp/src/shine.c`)?
+- [ ] Fight in the Ice Pit (left of the Stadium in a two-player game) and hit the spheres: does the ice feel right, do the spheres look right
+      in motion (the numbers at the top of `recomp/src/pearl.c`), and are the reflections in the walls too strong or too weak (`STRENGTH` in `recomp/src/mirrors.c`)?
+- [ ] Fight in the Power Plant with `OMF_RAIN=1`: does the rain look right in motion, and is it too hard or too light? `DROPS` in
+      `recomp/src/rain.c` sets how much, `wind_change` how the wind changes, `ONE_IN` how often it rains without `OMF_RAIN`.
+- [ ] Fight a few rounds in the Desert, with hazards on for the jets: are the marks in the sand clear enough, or too much after a while? `WEIGHT` in
+      `sand_robot` and `BY_DEPTH` in `color_at` (`recomp/src/sand.c`) set that, `LEFT` in `sand_time_goes_by` what is left of them in the next round.
+- [ ] Look at the dents and scratches on the robots while they lose health: are they the same as on the mechanic's screen, and do they stay in place well
+      enough in motion? `CLEARER` in `recomp/src/dents.c` sets how strong they are.
 - [ ] Press F9 and F10 in a fight, and throw a robot against a wall of the Power Plant with hazards on (20 damage, more in the air).
 - [ ] Buy colours with the PAINT button of the BUY menu (see "Buying colours" in the README), and try them in a few tournaments:
       do the prices feel right? They are in `paint_price` in `recomp/src/paint.c`.
@@ -75,8 +106,14 @@ The automated tests can't judge these. Start the windowed build and:
 - [ ] Use the mouse in the menus, for choosing pilots and robots, and in the mech lab (see "Mouse" in the README). Drag the robot there and let go:
       does it turn fast enough, and return to its usual speed at the right pace? `FRAMES_PER_PIXEL` and `SETTLES` in `robot_turn`
       (`recomp/src/labdraw.c`) set that.
+- [ ] Destroy an opponent, and beat Kreissack: does the blur during the flash have the right strength? So far only the same explosion and
+      a flash as strong as Kreissack's were seen, put into a fight for a test (`WIDEST` in `recomp/runtime/bloom.c`).
+- [ ] Glow (see "Glow" in the README): is MEDIUM right on your monitor, in every arena? The strengths are in `arena_strengths` and
+      `background_strengths` (`recomp/src/glow.c`), the width of the halos in `parts` (`recomp/runtime/bloom.c`).
 - [ ] Discord (see "Discord" in the README): create the application, enter its ID and upload the pictures, then look at the profile while playing.
       So far only a stand-in for Discord has received the texts.
+- [ ] Play the Windows build on a real Windows: picture, sound, keys, mouse and Discord. So far it only ran in Wine, where it stayed in
+      step with the Linux build in a network match.
 - [ ] Play a network match between two computers. So far only two copies on one computer have played each other.
 
 ## 4. Online play with rollback (proposal, for a separate repository)

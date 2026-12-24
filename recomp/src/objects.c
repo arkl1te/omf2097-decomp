@@ -6,8 +6,14 @@
  * (animate.c), what changes the fight and what only draws are apart: object_advance and object_draw. */
 #include <stdlib.h>
 
+#include "fields.h"
+#include "flames.h"
 #include "har.h"
+#include "icepit.h"
 #include "particles.h"
+#include "sand.h"
+#include "spikes.h"
+#include "spotlight.h"
 #include "float.h"
 #include "tags.h"
 
@@ -405,6 +411,7 @@ static void object_frame(gptr screen, gptr table, gptr o, int32_t index, struct 
     ICOUNT(75);
     struct shown shown = {.opacity = 0xFF};
     arena_object_move(o);
+    if (ice_pit_waits(o, target_of(o))) U16(o + OBJECT_FRAME) = 0;
     if (U8(o + OBJECT_FLAGS) & 0x80 && (U16(g_options) >> 2 & 3) > 1) shown.extra = CASTS_SHADOW;
     if (player_of(o)) {
         k->fly_x = flt_from_int(I32(har_of(player_of(o)) + HAR_FLY_X));
@@ -473,7 +480,8 @@ static void animation_frame(gptr screen, gptr table, int32_t i) {
     uint32_t opacity = 0xFF;
     U8(g_replay_flags) |= 0x10;
     set_script_place(I16(b + BTN_X), I16(b + BTN_Y));
-    anim_run_script(anim, I16(b + BTN_FRAME));
+    int32_t tick = I16(b + BTN_FRAME);
+    anim_run_script(anim, tick);
     if (U16(TAG_BEHIND)) place = 2;
     if (!paused()) {
         ICOUNT(24);
@@ -494,6 +502,10 @@ static void animation_frame(gptr screen, gptr table, int32_t i) {
     ICOUNT(46);
     int32_t entry = draw_list_add(table, place, I16(b + BTN_X) + I16(TAG_OFFSET_X), I16(b + BTN_Y) + I16(TAG_OFFSET_Y), sprite_of(anim), U16(TAG_DRAW), U8(TAG_POS_X), U8(TAG_POS_Y), opacity, 0xFF, 0xFF, 12, 0);
     draw_list_thing(entry, GLIDE_ANIMATION + (uint32_t)i, I16(b + BTN_FRAME) <= 1);
+    spotlight_note(i, sprite_of(anim));
+    gptr instead = flames_picture(i, tick, sprite_of(anim));
+    if (!instead) instead = spikes_picture(i, tick, sprite_of(anim));
+    draw_list_instead(entry, instead ? instead : fields_picture(i, tick, sprite_of(anim)));
 }
 
 /* A frame of a screen's objects and animations: move them, do what their scripts ask for, and add their sprites
@@ -514,6 +526,7 @@ void screen_collect_drawings(gptr screen, gptr table) {
             bool particle = drawing_fight && object_is_particle(screen, o);
             if (particle) cost_free_begin();
             if (particle && !U32(o + OBJECT_AGE)) particle_start((uint32_t)i, o);
+            if (drawing_fight && !U32(o + OBJECT_AGE)) sand_object(o);
             object_frame(screen, table, o, i, &kept);
             if (particle) cost_free_end();
         }

@@ -10,9 +10,16 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "dents.h"
+#include "glow.h"
 #include "har.h"
+#include "mirrors.h"
 #include "particles.h"
+#include "pearl.h"
+#include "rain.h"
 #include "runtime.h"
+#include "shine.h"
+#include "shot.h"
 
 enum { WIDTH = SCREEN_PITCH, HEIGHT = 200, N = PARTICLE_SCALE };
 #define LATE 0.004                      /* seconds: what comes too early only goes on from where it is, but too late it stands still */
@@ -36,7 +43,7 @@ struct scene {
     struct part parts[MOST_PARTS];
     int count;
     uint32_t used;
-    uint8_t colors[MOST_PIXELS], solid[MOST_PIXELS];
+    uint8_t colors[MOST_PIXELS], solid[MOST_PIXELS];    /* solid: 1 more than how strongly the pixel shines */
 };
 static struct scene scenes[2], *drawn = &scenes[0], *shown = &scenes[1];
 
@@ -52,7 +59,13 @@ static double began, lasts;             /* seconds */
 static double last_shown, last_extra;
 /* How long a frame takes besides what is known before, on average: in a fight, and after the last blow, where waits end late. */
 static double work[2] = {0.021, 0.031};
-static struct { bool known; double from_x, from_y, x, y, began; } shake;       /* in pixels */
+/* The shaking of the screen, in pixels: where it is seen when the frame comes, and where the game had it then. It takes as long to
+   get there as everything else, so that a robot hits the ground or a wall in the moment in which the screen begins to shake. */
+static struct { double from_x, from_y, x, y; } shake;
+/* So many columns at the edges of the screen's memory are black, as the game shakes them out of view. */
+static int32_t black_left, black_right;
+/* The frame being drawn, the one that is shown and the one before that, each complete. */
+static uint8_t drawn_frame[WIDTH * HEIGHT], shown_frame[WIDTH * HEIGHT], frame_before[WIDTH * HEIGHT];
 
 static double seconds(void) { return (double)now_ns() / 1e9; }
 
@@ -96,7 +109,8 @@ void glide_clear(void) {
     drawing_count = 0;
     last_shown = last_extra = lasts = 0;
     flashes = false;
-    shake.known = false;
+    memset(&shake, 0, sizeof shake);
+    black_left = black_right = 0;
 }
 
 /* ---- taking the frame apart --------------------------------------------------------------------------------- */
@@ -150,10 +164,15 @@ void glide_part_end(uint32_t thing, bool only_sideways, bool in_front) {
         for (int32_t x = 0; x < p->width; x++) {
             int32_t i = (top + y) * WIDTH + left + x;
             uint32_t to = p->at + (uint32_t)(y * p->width + x);
-            drawn->colors[to] = now[i];
-            drawn->solid[to] = now[i] != before[i];
+            drawn->colors[to] = dents_color((uint32_t)i, now[i]);
+            drawn->solid[to] = now[i] != before[i] ? (uint8_t)(1 + glow_drawn((uint32_t)i)) : 0;
         }
 }
+
+/* Whether what is drawn now ends up in parts, and so can be another picture in the window than in the frame. After such a
+   picture has become a part, glide_part_undo() takes it out of the frame. */
+bool glide_takes_apart(void) { return taking_apart; }
+void glide_part_undo(void) { memcpy(mem + U32(g_frame_buffer), before, sizeof before); }
 
 /* Note where a thing has just been drawn: g_text_box is the box it covers. One that is `new` doesn't come from anywhere. */
 void glide_note(uint32_t thing, int32_t x, int32_t y, bool new) {
@@ -167,7 +186,10 @@ void glide_note(uint32_t thing, int32_t x, int32_t y, bool new) {
     drawings[drawing_count++].middle_y = (I32(box + 8) + I32(box + 12)) / 2.0;
 }
 
-void glide_frame_end(void) { complete = !standing; }
+void glide_frame_end(void) {
+    complete = !standing;
+    if (complete) memcpy(drawn_frame, frame(), sizeof drawn_frame);
+}
 
 /* ---- the time between two frames ------------------------------------------------------------------------------ */
 
@@ -181,6 +203,23 @@ double glide_progress(void) { return progress(seconds()); }
 /* How far something has moved. With another pose the place a robot is drawn at can jump, while its picture lies as much the
    other way from it, so that nothing is seen of it; or an arm goes out, and the middle moves alone. What moved less is right. */
 static double moved(double place, double middle) { return fabs(place) < fabs(middle) ? place : middle; }
+
+/* The game's screen is shaken by so many pixels to the side: the columns that this moves out of view are black. */
+static void columns_hidden(int32_t dx) {
+    if (dx > black_left) black_left = dx;
+    if (-dx > black_right) black_right = -dx;
+}
+
+/* Where the window's corner is in the frame, as the game shakes the screen now. */
+static void shake_frame_shown(double part, bool was_gliding) {
+    int32_t from = (int32_t)(vga_origin() - U32(g_screen + SCREEN_PIXELS2));
+    int32_t dy = (from + (from < 0 ? -WIDTH / 2 : WIDTH / 2)) / WIDTH, dx = from - dy * WIDTH;
+    shake.from_x = was_gliding ? shake.from_x + (shake.x - shake.from_x) * part : dx;
+    shake.from_y = was_gliding ? shake.from_y + (shake.y - shake.from_y) * part : dy;
+    shake.x = dx, shake.y = dy;
+    black_left = black_right = 0;
+    columns_hidden(dx);
+}
 
 /* The frame goes to the screen now. What moves starts from where it is seen at this moment, which also evens out frames that
    came earlier or later than expected. */
@@ -202,6 +241,10 @@ void glide_frame_shown(void) {
         to->back_y = p->back_y * (1 - part) - y;
     }
     memcpy(places, next, sizeof places);
+
+    memcpy(frame_before, shown_frame, sizeof frame_before);
+    memcpy(shown_frame, drawn_frame, sizeof shown_frame);
+    shake_frame_shown(part, gliding);
 
     double extra = extra_time();
     gliding = taking_apart;
@@ -228,78 +271,89 @@ static void palette_read(void) {
     }
 }
 
-/* Draw a rectangle of the game's pixels with its corner at (x, y) of the window, in steps of 1/N. */
+/* Draw a rectangle of the game's pixels with its corner at (x, y) of the window, in steps of 1/N. Without `solid` it is the
+   background. */
 static void put_pixels(uint32_t *window, const uint8_t *colors, const uint8_t *solid, int32_t width, int32_t height, int32_t x, int32_t y) {
+    const uint8_t *shines = glow_of_background();
     for (int32_t v = y < 0 ? 0 : y; v < y + height * N && v < HEIGHT * N; v++) {
         int32_t row = (v - y) / N * width;
         for (int32_t u = x < 0 ? 0 : x; u < x + width * N && u < WIDTH * N; u++) {
             int32_t i = row + (u - x) / N;
-            if (!solid || solid[i]) window[v * WIDTH * N + u] = palette[colors[i]];
+            if (solid && !solid[i]) continue;
+            window[v * WIDTH * N + u] = palette[colors[i]];
+            glow_layer[v * WIDTH * N + u] = solid ? solid[i] - 1 : (v - y) / N < GLOW_FROM ? 0 : shines[colors[i]];
         }
     }
+}
+
+/* Whether the screen has something at `i` that isn't part of the fight, such as a menu. The window can be drawn while the game is
+   still copying the frame to the screen: what is left there of the one before doesn't count, nor do the black columns. */
+static bool is_other(const uint8_t *screen, int32_t i) {
+    int32_t x = i % WIDTH;
+    return screen[i] != shown_frame[i] && screen[i] != frame_before[i] && x >= black_left && x < WIDTH - black_right;
 }
 
 /* Draw the frame as it is at this moment into `window`, all of it. `screen` is what the game shows, with (dx, dy) in its
    corner. Returns false if there is nothing to glide; then the game's own picture is right. */
 bool glide_draw(uint32_t *window, const uint8_t *screen, int32_t dx, int32_t dy) {
-    double now = seconds(), part = gliding ? progress(now) : 1;
-    if (!shake.known || shake.x != dx || shake.y != dy) {       /* the shaking of the screen glides, too */
-        double done = gliding ? (now - shake.began) / lasts : 1;
-        if (done > 1) done = 1;
-        bool from_here = shake.known && gliding;
-        double x = from_here ? shake.from_x + (shake.x - shake.from_x) * done : dx;
-        double y = from_here ? shake.from_y + (shake.y - shake.from_y) * done : dy;
-        shake.known = true;
-        shake.from_x = x, shake.from_y = y, shake.x = dx, shake.y = dy, shake.began = now;
-    }
     if (!gliding) return false;
-    double shaken = (now - shake.began) / lasts;
-    if (shaken > 1) shaken = 1;
-    if (part >= 1 && shaken >= 1 && now - began > lasts + 0.1) {        /* no frame has come: it is over */
+    double now = seconds(), part = progress(now);
+    if (now - began > lasts + 0.1) {                    /* no frame has come: it is over */
         gliding = false;
         return false;
     }
 
     /* Something else has been drawn over the fight, or taken its place. */
-    static uint8_t whole[WIDTH * HEIGHT];
     uint32_t changed = 0;
-    memcpy(whole, shown->background, sizeof whole);
-    for (int i = 0; i < shown->count; i++) {
-        const struct part *p = &shown->parts[i];
-        for (int32_t y = 0; y < p->height; y++)
-            for (int32_t x = 0; x < p->width; x++) {
-                uint32_t at = p->at + (uint32_t)(y * p->width + x);
-                if (shown->solid[at]) whole[(p->y + y) * WIDTH + p->x + x] = shown->colors[at];
-            }
-    }
-    for (uint32_t i = 0; i < sizeof whole; i++) changed += screen[i] != whole[i];
-    if (changed > sizeof whole / 4) {
+    columns_hidden(dx);
+    for (int32_t i = 0; i < WIDTH * HEIGHT; i++) changed += is_other(screen, i);
+    if (changed > WIDTH * HEIGHT / 4) {
         gliding = false;
         return false;
     }
 
     palette_read();
-    int32_t left = -(int32_t)lround((shake.from_x + (shake.x - shake.from_x) * shaken) * N);
-    int32_t top = -(int32_t)lround((shake.from_y + (shake.y - shake.from_y) * shaken) * N);
+    int32_t left = -(int32_t)lround((shake.from_x + (shake.x - shake.from_x) * part) * N);
+    int32_t top = -(int32_t)lround((shake.from_y + (shake.y - shake.from_y) * part) * N);
     for (int32_t i = 0; i < WIDTH * N * HEIGHT * N; i++) window[i] = 0xFF000000u;
     put_pixels(window, shown->background, 0, WIDTH, HEIGHT, left, top);
-    bool particles_done = false;
+    mirrors_scene_begin();
     for (int i = 0; i < shown->count; i++) {
         const struct part *p = &shown->parts[i];
         const struct place *at = &places[p->thing];
-        if (p->in_front && !particles_done) particles_into(window, left, top), particles_done = true;
+        if (p->only_sideways) continue;                 /* shadows */
+        mirrors_scene_part(p->thing, shown->colors + p->at, shown->solid + p->at, p->width, p->height,
+                           p->x * N + (int32_t)lround(at->back_x * (1 - part) * N), p->y * N + (int32_t)lround(at->back_y * (1 - part) * N));
+    }
+    mirrors_scene_draw(window, left, top);
+    int last_robot = -1;                                /* sparks and scrap are in front of the robots or behind them */
+    for (int i = 0; i < shown->count; i++)
+        if (shown->parts[i].in_front && shown->parts[i].thing >= GLIDE_ROBOT && shown->parts[i].thing < GLIDE_ANIMATION) last_robot = i;
+    bool behind_done = false, front_done = false;
+    rain_robots_clear();
+    for (int i = 0; i < shown->count; i++) {
+        const struct part *p = &shown->parts[i];
+        const struct place *at = &places[p->thing];
+        if (p->in_front && !behind_done) particles_into(window, left, top, true), behind_done = true;
+        if (p->in_front && i > last_robot && !front_done) particles_into(window, left, top, false), front_done = true;
         double back_x = p->thing ? at->back_x * (1 - part) : 0;
         double back_y = p->thing && !p->only_sideways ? at->back_y * (1 - part) : 0;
-        put_pixels(window, shown->colors + p->at, shown->solid + p->at, p->width, p->height,
-                   left + p->x * N + (int32_t)lround(back_x * N), top + p->y * N + (int32_t)lround(back_y * N));
+        int32_t x = p->x * N + (int32_t)lround(back_x * N), y = p->y * N + (int32_t)lround(back_y * N);
+        if (shot_scene_draw(window, p->thing, p->only_sideways, left, top)) continue;
+        if (p->only_sideways || !pearl_scene_draw(window, p->thing, left + x - p->x * N, top + y - p->y * N))
+            put_pixels(window, shown->colors + p->at, shown->solid + p->at, p->width, p->height, left + x, top + y);
+        if (!p->only_sideways) shine_scene_part(window, p->thing, shown->colors + p->at, shown->solid + p->at, p->width, p->height, x, y, left, top);
+        if (rain_falls()) rain_robot_part(shown->colors + p->at, shown->solid + p->at, p->width, p->height, x, y);
     }
-    if (!particles_done) particles_into(window, left, top);
+    if (!behind_done) particles_into(window, left, top, true);
+    if (!front_done) particles_into(window, left, top, false);
+    particles_rain_into(window, left, top);
     if (!changed) return true;
     for (int32_t y = 0; y < HEIGHT; y++)
         for (int32_t x = 0; x < WIDTH; x++) {
             static const uint8_t solid[1] = {1};
             int32_t i = y * WIDTH + x;
-            if (screen[i] != whole[i]) put_pixels(window, screen + i, solid, 1, 1, left + x * N, top + y * N);
+            if (is_other(screen, i)) put_pixels(window, screen + i, solid, 1, 1, left + x * N, top + y * N);
         }
     return true;
 }

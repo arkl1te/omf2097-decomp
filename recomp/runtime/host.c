@@ -7,13 +7,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/mman.h>
 #include <unistd.h>
 #include "omf_ico.h"
 
+#include "../src/dents.h"
+#include "../src/glow.h"
 #include "../src/mouse.h"
 #include "../src/particles.h"
 #include "../src/presence.h"
+#include "bloom.h"
+#include "os.h"
 #include "runtime.h"
 #include "symbols.h"
 
@@ -23,7 +26,8 @@ static int headless;
 static bool presence;                                   /* Discord shows what is played */
 static SDL_Window *window;
 static SDL_GLContext glctx;
-static GLuint tex, layer_tex, prog, vao;
+static GLuint tex, layer_tex, layer_light_tex, prog, vao;
+static bool halos;                                      /* the graphics driver can draw them */
 static uint8_t frame_rgba[640 * 480 * 4];
 /* What is drawn over the game's picture, with more pixels: sparks and scrap (src/particles.c). */
 enum { LAYER_WIDTH = 320 * PARTICLE_SCALE, LAYER_HEIGHT = 200 * PARTICLE_SCALE };
@@ -32,6 +36,7 @@ static int32_t layer_top, layer_bottom;                 /* rows that aren't empt
 static uint64_t start_ns;
 static const char *dump_dir;
 static int dump_every = 35, frame_no;
+static bool dump_window;                                /* what the window shows, not the game's picture */
 
 uint64_t host_elapsed_ms(void) { return (now_ns() - start_ns) / 1000000; }
 
@@ -170,6 +175,21 @@ static GLuint compile(GLenum type, const char *src) {
     return s;
 }
 
+GLuint gl_program(const char *vertex, const char *fragment) {
+    GLuint p = glCreateProgram();
+    glAttachShader(p, compile(GL_VERTEX_SHADER, vertex));
+    glAttachShader(p, compile(GL_FRAGMENT_SHADER, fragment));
+    glLinkProgram(p);
+    GLint ok;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char buf[1024];
+        glGetProgramInfoLog(p, sizeof buf, NULL, buf);
+        fatal("shader program: %s", buf);
+    }
+    return p;
+}
+
 /* Decode the embedded OMF.ICO (palettized BMP payload + AND mask) and use it as the window icon. */
 static void set_window_icon(void) {
     const unsigned char *ico = OMF_ICO;
@@ -220,10 +240,7 @@ static void video_init(void) {
     glctx = SDL_GL_CreateContext(window);
     if (!glctx) fatal("SDL_GL_CreateContext: %s", SDL_GetError());
     SDL_GL_SetSwapInterval(0);
-    prog = glCreateProgram();
-    glAttachShader(prog, compile(GL_VERTEX_SHADER, vs_src));
-    glAttachShader(prog, compile(GL_FRAGMENT_SHADER, fs_src));
-    glLinkProgram(prog);
+    prog = gl_program(vs_src, fs_src);
     glGenVertexArrays(1, &vao);
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
@@ -239,12 +256,21 @@ static void video_init(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LAYER_WIDTH, LAYER_HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, layer);
+    glGenTextures(1, &layer_light_tex);
+    glBindTexture(GL_TEXTURE_2D, layer_light_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, LAYER_WIDTH, LAYER_HEIGHT, 0, GL_RED, GL_UNSIGNED_BYTE, glow_layer);
+    halos = bloom_start();
 }
 
 /* Draw the layer anew. Returns whether there is anything in it, and in `from` and `to` the rows that have changed. */
 static bool layer_draw(int32_t *from, int32_t *to) {
     int32_t old_top = layer_top, old_bottom = layer_bottom;
     memset(layer + layer_top * LAYER_WIDTH, 0, (size_t)(layer_bottom - layer_top) * LAYER_WIDTH * sizeof *layer);
+    memset(glow_layer + layer_top * LAYER_WIDTH, 0, (size_t)(layer_bottom - layer_top) * LAYER_WIDTH);
     layer_top = layer_bottom = 0;
     if (vga_mode() == 0x13 && !particles_draw(layer, vga_origin(), &layer_top, &layer_bottom)) layer_top = layer_bottom = 0;
     bool any = layer_top < layer_bottom, had = old_top < old_bottom;
@@ -261,6 +287,22 @@ static void layer_mix(int w, int h) {
         uint32_t c = layer[(i / w * PARTICLE_SCALE + PARTICLE_SCALE / 2) * LAYER_WIDTH + i % w * PARTICLE_SCALE + PARTICLE_SCALE / 2];
         for (int k = 0; k < 3; k++) frame_rgba[4 * i + k] = (uint8_t)((c >> 8 * k & 0xFF) + frame_rgba[4 * i + k] * (255 - (c >> 24)) / 255);
     }
+}
+
+/* What has just been drawn into the window, for tests. */
+static void dump_drawn(int w, int h) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/window_%05d.ppm", dump_dir, frame_no);
+    uint8_t *pixels = malloc((size_t)w * (size_t)h * 3);
+    FILE *f = pixels ? fopen(path, "wb") : NULL;
+    if (f) {
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+        fprintf(f, "P6\n%d %d\n255\n", w, h);
+        for (int y = h - 1; y >= 0; y--) fwrite(pixels + (size_t)y * (size_t)w * 3, 1, (size_t)w * 3, f);
+        fclose(f);
+    }
+    free(pixels);
 }
 
 static void dump_frame(int w, int h) {
@@ -391,6 +433,7 @@ void host_present(void) {
     if (headless) {
         if (dump_dir && frame_no % dump_every == 0) {
             vga_render(frame_rgba, &w, &h);
+            if (w == 320 && h == 200 && vga_mode() == 0x13) dents_show(frame_rgba, vga_origin());
             layer_mix(w, h);
             dump_frame(w, h);
         }
@@ -398,7 +441,11 @@ void host_present(void) {
     }
     vga_render(frame_rgba, &w, &h);
     int32_t from, to;
-    bool layered = layer_draw(&from, &to);
+    bool layered = layer_draw(&from, &to), shines = false;
+    double blur = 0;
+    if (w == 320 && h == 200 && vga_mode() == 0x13) dents_show(frame_rgba, vga_origin()), shines = glow_mark(frame_rgba, vga_origin()), blur = glow_flash();
+    for (size_t i = (size_t)from * LAYER_WIDTH; layered && !shines && i < (size_t)to * LAYER_WIDTH; i++) shines = glow_layer[i];
+    shines = (shines || blur > 0) && halos;
     int ww, wh;
     SDL_GetWindowSizeInPixels(window, &ww, &wh);
     int vx, vy, vw, vh;
@@ -411,16 +458,25 @@ void host_present(void) {
     glBindTexture(GL_TEXTURE_2D, tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, frame_rgba);
-    glUseProgram(prog);
-    glUniform1i(glGetUniformLocation(prog, "frame"), 0);
-    glUniform2f(glGetUniformLocation(prog, "scale"), w / 640.0f, h / 480.0f);
     glBindVertexArray(vao);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    if (!shines) {
+        glUseProgram(prog);
+        glUniform1i(glGetUniformLocation(prog, "frame"), 0);
+        glUniform2f(glGetUniformLocation(prog, "scale"), w / 640.0f, h / 480.0f);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
     if (from < to) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glBindTexture(GL_TEXTURE_2D, layer_light_tex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, from, LAYER_WIDTH, to - from, GL_RED, GL_UNSIGNED_BYTE, glow_layer + from * LAYER_WIDTH);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glBindTexture(GL_TEXTURE_2D, layer_tex);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, from, LAYER_WIDTH, to - from, GL_RGBA, GL_UNSIGNED_BYTE, layer + from * LAYER_WIDTH);
     }
-    if (layered) {
+    if (shines) {
+        struct bloom_picture picture = {tex, layer_tex, layer_light_tex, w / 640.0f, h / 480.0f, layered};
+        bloom_draw(&picture, glow_level(), blur, vx, wh - vy - vh, vw, vh);
+    } else if (layered) {
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);    /* the colours are multiplied already */
         glUniform2f(glGetUniformLocation(prog, "scale"), 1, 1);
@@ -428,8 +484,12 @@ void host_present(void) {
         glDisable(GL_BLEND);
     }
     if (dump_dir && frame_no % dump_every == 0) {
-        layer_mix(w, h);
-        dump_frame(w, h);
+        if (dump_window) {
+            dump_drawn(ww, wh);
+        } else {
+            layer_mix(w, h);
+            dump_frame(w, h);
+        }
     }
     SDL_GL_SwapWindow(window);
 }
@@ -683,6 +743,7 @@ static int find_file(const char *dir, const char *name, char *out, size_t n) {
 }
 
 int main(int argc, char **argv) {
+    os_start();
     start_ns = now_ns();
     const char *dir = getenv("OMF_DIR");
     char cmdline[256] = "";
@@ -693,6 +754,7 @@ int main(int argc, char **argv) {
     }
     dump_dir = getenv("OMF_DUMP_DIR");
     if (getenv("OMF_DUMP_EVERY")) dump_every = atoi(getenv("OMF_DUMP_EVERY"));
+    dump_window = getenv("OMF_DUMP_WINDOW") != NULL;
     if (getenv("OMF_KEYS")) parse_script(getenv("OMF_KEYS"));
     if (getenv("OMF_MOUSE")) parse_mouse_script(getenv("OMF_MOUSE"));
     if (getenv("OMF_RANDOM_KEYS")) parse_random_keys(getenv("OMF_RANDOM_KEYS"));
@@ -716,13 +778,14 @@ int main(int argc, char **argv) {
             fatal("MASTER.DAT not found in %s", dir);
     } else {
         /* No folder given (e.g. started from a file manager): look in the usual places. */
-        char exe_dir[1024] = ".";
-        char *exe = realpath("/proc/self/exe", NULL);
-        if (exe) {
-            snprintf(exe_dir, sizeof exe_dir, "%s", exe);
+        char exe_dir[1024];
+        if (!os_program_folder(exe_dir, sizeof exe_dir)) snprintf(exe_dir, sizeof exe_dir, ".");
+        /* The executable of an AppImage is in an image that is only there while it runs: look next to the AppImage. */
+        const char *appimage = getenv("APPIMAGE"), *mounted = getenv("APPDIR");
+        if (appimage && mounted && *mounted && !strncmp(exe_dir, mounted, strlen(mounted))) {
+            snprintf(exe_dir, sizeof exe_dir, "%s", appimage);
             char *slash = strrchr(exe_dir, '/');
             if (slash) *slash = 0;
-            free(exe);
         }
         const char *rel[] = {"", "/../C/OMF", "/C/OMF", "/OMF"};
         int ok = find_file(".", "MASTER.DAT", master, sizeof master);
@@ -736,15 +799,13 @@ int main(int argc, char **argv) {
                   "Start it with --dir <game folder> or set OMF_DIR.", exe_dir, exe_dir);
         dir = found_dir;
     }
-    char *abs = realpath(master, NULL);
-    if (!abs) fatal("cannot resolve %s", master);
-    snprintf(master, sizeof master, "%s", abs);
-    free(abs);
+    char master_path[1400];
+    if (!os_absolute_path(master, master_path, sizeof master_path)) fatal("cannot resolve %s", master);
     if (chdir(dir)) fatal("cannot enter %s", dir);
 
-    mem = mmap(NULL, (1ull << 32) + 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (mem == MAP_FAILED) fatal("cannot reserve guest address space");
-    load_le(master);
+    mem = os_reserve((1ull << 32) + 0x10000);
+    if (!mem) fatal("cannot reserve guest address space");
+    load_le(master_path);
     dos_init(".", cmdline);
 #ifdef OMF_TRACE
     run_originals = getenv("OMF_ORIGINAL") != NULL;

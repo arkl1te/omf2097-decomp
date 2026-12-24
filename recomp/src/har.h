@@ -120,6 +120,8 @@ enum { STATE_JUMP = 1, STATE_GET_UP = 2, STATE_STUNNED = 3, STATE_CROUCH = 4, ST
 enum { CAT_THROW = 2, CAT_LOW = 4, CAT_MIDDLE = 5, CAT_HIGH = 6, CAT_JUMPING = 7, CAT_PROJECTILE = 8, CAT_ARENA = 10,
        CAT_SPECIAL = 11, CAT_SCRAP = 12, CAT_DESTRUCTION = 13 };
 
+enum { EXPLOSION = 15 };        /* har_scatter: from this force on a robot is blown up */
+
 #define MOVES 70
 #define MOVE(har, i) ((har) + HAR_MOVES + (uint32_t)(i) * 0x230)
 #define MOVE_SCRIPT 0x19C       /* gptr: its animation script */
@@ -272,5 +274,6 @@ static inline void move_link(gptr next, uint32_t from) { U8(next + MOVE_NEXT) = 
 
 void har_end_combo(gptr har);                           /* hits.c */
 void add_points(uint32_t side, int32_t points);
+bool har_is_destroyed(gptr har);
 void player_enter_score(void);                          /* melee.c */
 void debug_border(uint8_t r, uint8_t g, uint8_t b);     /* arena.c */

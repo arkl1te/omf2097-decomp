@@ -2,6 +2,7 @@
  * the recompiled code. src/netlib.c has the library that exchanges them, src/talk.c the windows of a network game. */
 #include "float.h"
 #include "har.h"
+#include "icepit.h"
 
 /* A message (0x10 bytes) and its types. */
 enum { MSG_TYPE = 0x04 /* uint8 */, MSG_PLAYER = 0x05 /* uint8: number of the player, HAR_PLAYER */, MSG_TIME = 0x08 /* g_net_frame */, MSG_DATA = 0x0C /* gptr */ };
@@ -300,7 +301,7 @@ static void check_checksum(gptr data) {
         }
     }
     if (kind == ARENA) {
-        uint32_t arena = U8(g_arena);
+        uint32_t arena = arena_base();
         check_file(U32(U32(g_buttons)), theirs, g_arena_checksums + 4 * arena, g_arena_files + 4 * arena);
     }
     if (kind == FIRST || kind == SECOND) {

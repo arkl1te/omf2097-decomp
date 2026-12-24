@@ -10,6 +10,7 @@
  * Loops use 16-bit counters, as in the original, so very long strings behave the same.
  */
 #include "guest.h"
+#include "icepit.h"
 
 #define STRINGS_CPP 0x80ff0u                    /* "strings.cpp", for error reports */
 #define MSG_CACHE 35
@@ -156,15 +157,21 @@ gptr lang_string(int32_t id_arg) {
         uint32_t start = U32(span), len = U32(span + 4) - start;
         stack_free(8);
 
+        const char *own = ice_pit_text(id);
+        if (own) len = (uint32_t)strlen(own) + 1;
         MSG_TEXT(slot) = mem_alloc(len + 1);
         if (!MSG_TEXT(slot)) {
             lang_string(0);
             fatal_message(0xA7, 0xD9, STRINGS_CPP + 0x7B);
         }
         MSG_ID(slot) = (uint16_t)id;
-        call_guest(w_lseek, fd, start, 0, 0);
-        call_guest(w_read, fd, MSG_TEXT(slot), len, 0);
-        str_descramble(MSG_TEXT(slot), len);
+        if (own) {
+            memcpy(mem + MSG_TEXT(slot), own, len);
+        } else {
+            call_guest(w_lseek, fd, start, 0, 0);
+            call_guest(w_read, fd, MSG_TEXT(slot), len, 0);
+            str_descramble(MSG_TEXT(slot), len);
+        }
         U8(MSG_TEXT(slot) + len - 1) = 0;
     }
 

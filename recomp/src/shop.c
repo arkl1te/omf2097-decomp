@@ -1,5 +1,6 @@
 /* shop.cpp - the mechanic's screen after a tournament fight, rewritten from the recompiled code: what the repair costs,
  * what the fight brought, and its statistics. It looks like the screen before the fight (vs.c), with the player's robot. */
+#include "dents.h"
 #include "float.h"
 #include "lab.h"
 #include "presence.h"
@@ -34,6 +35,8 @@ static void damage_draw(void) {
         int32_t y = (int32_t)random_below(HEIGHT), x = (int32_t)random_below(WIDTH);
         gptr mark = BUTTON(U32(g_buttons), VS_DAMAGE);
         uint32_t which = random_below(U8(mark + BTN_SPRITE_COUNT));
+        uint32_t flags = U16(g_draw_flags);
+        if (dents_mark(i, &x, &y, &which, &flags)) U16(g_draw_flags) = (uint16_t)flags;         /* those it had in the fight */
         sprite_draw_with2(mark + BTN_SPRITES + which * 0x10, x, y, 0x1E618 /* damage_shade */, 0x1E678 /* .._reversed */);
     }
     ICOUNT(14);

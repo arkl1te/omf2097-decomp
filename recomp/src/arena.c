@@ -3,8 +3,18 @@
  * The arena holds 200 objects of 0x44 bytes starting at +0x63FC. */
 #include <stdlib.h>
 
+#include "dents.h"
+#include "fields.h"
+#include "flames.h"
 #include "har.h"
+#include "heat.h"
+#include "icepit.h"
+#include "newsphoto.h"
 #include "particles.h"
+#include "poses.h"
+#include "sand.h"
+#include "shine.h"
+#include "spikes.h"
 #include "tags.h"
 
 static uint32_t object_kind(gptr o) { return (uint16_t)(U16(o + OBJ_KIND) << 2) >> 8; }
@@ -579,7 +589,7 @@ void arena_spawn_scrap(int32_t x, int32_t y, uint32_t count_arg, uint32_t width_
 /* In a network game or a recording, announce the checksum of the arena in use (`name` tells
    whether `arena` is it), which is also stored at its start. */
 void arena_send_checksum(gptr arena, gptr name) {
-    if (strcmp(gstr(U32(g_arena_files + 4 * (uint32_t)U8(g_arena))), gstr(name))) return;
+    if (strcmp(gstr(U32(g_arena_files + 4 * arena_base())), gstr(name))) return;
     if (!U8(g_net_mode) && !U8(g_recording) && !U8(g_playing)) return;
     gptr data = stack_alloc(8);
     U8(data + 4) = 3;
@@ -787,13 +797,18 @@ void debug_border(uint8_t r, uint8_t g, uint8_t b) {
     io_out8(0x3C9, b);
 }
 
-/* Light a robot's colours by where it is: brightest on the ground in the middle of the arena,
-   darker towards the walls and in the air. */
-static void tint_by_place(gptr har, uint32_t first, uint32_t count) {
-    ICOUNT(50);
+/* How the Stadium's lamps light a robot by where it is: brightest on the ground in the middle of the arena, darker towards the
+   walls and in the air. Below 0 it is in the dark. */
+int32_t robot_light(gptr har) {
     int32_t from_wall = abs(160 - abs(160 - (I32(har + 0xA8) >> 8))), height = abs(GROUND - (I32(har + 0xAC) >> 8));
     int32_t level = (from_wall >> 1) - (height >> 1) - 30;
-    if (level < -41) level = -41;
+    return level < -41 ? -41 : level;
+}
+
+/* Light a robot's colours. */
+static void tint_by_place(gptr har, uint32_t first, uint32_t count) {
+    ICOUNT(50);
+    int32_t level = robot_light(har);
     uint32_t light = level > 0 ? 0x35 : 1;
     palette_tint(g_screen, light, light, light, abs(level), first, count, 1);
 }
@@ -829,10 +844,11 @@ static void columns_show(void) {
 void fight_frame_draw(void) {
     ICOUNT(45);
     debug_border(0x3F, 0, 0x3F);
-    uint8_t mode = U8(g_arena);
+    uint8_t mode = (uint8_t)arena_base();
     if (mode == 3) U8(g_replay_flags) &= 0xFB;
     random_seed(U32(g_net_frame) - 1);
     drawing_fight = true;
+    heat_robots();
     if (particles_smooth()) particles_frame_begin();
     screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
     har_animate(U32(g_player1), 30);
@@ -848,6 +864,7 @@ void fight_frame_draw(void) {
             tint_by_place(U32(g_player2), 0x30, 0x30);
         }
     }
+    sand_draw();
     draw_list_draw(U32(g_anim_table), 0x1E5C0 /* status_draw */);
     drawing_fight = false;
     columns_show();
@@ -872,6 +889,7 @@ void arena_start(gptr har1, gptr har2) {
     backdrop_replace(0x2F, 0x80198 /* "afover.cpp" */);
     gptr arena = U32(g_buttons);
     uint32_t hazards = U8(g_arena_variation) & 0xF;
+    if (U8(g_arena) == ARENA_ICE_PIT) hazards = 2;          /* the palette for Ice */
     if (U8(g_hidden_opponent) == 1) hazards = 1;
     if (U8(g_hidden_opponent) == 2) hazards = 2;
     U16(arena + 0x120) = (uint16_t)((U16(arena + 0x120) & 0xFF87) | hazards << 3);
@@ -885,8 +903,14 @@ void arena_start(gptr har1, gptr har2) {
         }
         U8(har1 + 0x943) &= 0xBF;
         U16(g_color_shift) = 0;
+        poses_prepare(har1);
+        poses_prepare(har2);
         U8(har2 + 0x943) |= 0x40;                           /* the second player's */
-        backdrop_load(U32(g_arena_files + U8(g_arena) * 4u) /* "arena0.bk".. */);
+        backdrop_load(U32(g_arena_files + arena_base() * 4u) /* "arena0.bk".. */);
+        if (U8(g_arena) == ARENA_ICE_PIT) ice_pit_prepare(U32(g_buttons));
+        if (U8(g_arena) == ARENA_DANGER_ROOM) spikes_prepare(U32(g_buttons));
+        if (U8(g_arena) == ARENA_FIRE_PIT) flames_prepare(U32(g_buttons));
+        if (U8(g_arena) == ARENA_DESERT) fields_prepare(U32(g_buttons));
     }
     U8(g_skip_unsaved) = 1;
     U16(0x8E498) = 320;
@@ -945,7 +969,7 @@ void round_lamps_show(void) {
 /* Take the picture for the newspaper: draw the fight without its numbers and shrink the part with both
    robots, whose colours are 0 to 95, to 140 x 100 pixels in g_scores_buffer, the background in grey. */
 void fight_photo_take(void) {
-    enum { WIDTH = 140, HEIGHT = 100, ROBOT_COLORS = 96, SCREEN_LINES = 200 };
+    enum { WIDTH = PHOTO_WIDTH, HEIGHT = PHOTO_HEIGHT, ROBOT_COLORS = PHOTO_ROBOT_COLORS, SCREEN_LINES = 200 };
     ICOUNT(60);
     U8(U32(g_font) + 0x1C) |= 2;
     U8(g_replay_flags) |= 2;
@@ -982,12 +1006,13 @@ void fight_photo_take(void) {
             int32_t x = x0 + (scale * column >> 8);
             uint8_t color = 0;
             if (y >= 0 && y < SCREEN_LINES && x >= 0 && x < SCREEN_PITCH) {
-                color = U8(U32(g_frame_buffer) + (uint32_t)(y * SCREEN_PITCH + x));
+                color = dents_color((uint32_t)(y * SCREEN_PITCH + x), U8(U32(g_frame_buffer) + (uint32_t)(y * SCREEN_PITCH + x)));
                 if (color >= ROBOT_COLORS) color = (uint8_t)((U8(g_shade_table + color) >> 1) + ROBOT_COLORS);
             }
             U8(U32(g_scores_buffer) + (uint32_t)(row * WIDTH + column)) = color;
         }
     }
+    news_photo_take(x0, y0, scale);
 }
 
 /* Shake the screen: start with (x, y) pixels, or go on with (0, 0). Each direction swings back, to the

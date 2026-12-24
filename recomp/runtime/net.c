@@ -9,17 +9,22 @@
  *
  * For tests OMF_NET_LOSS=N loses N of 100 packets that arrive, and OMF_NET_DELAY=N keeps them for N ms.
  */
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <errno.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <sys/socket.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <time.h>
-#include <unistd.h>
 
+#include "os.h"
 #include "runtime.h"
 
 /* The block, as src/netlib.c reads it. Addresses in it are in the form segment:offset. */
@@ -37,7 +42,37 @@ enum { PORT = 2097, MOST_LAG = 5 };
 enum { HELLO = 'H' /* whether the other one's was seen, the lag, the name */, DATA = 'D', BYE = 'B' };
 struct datagram { uint64_t due; int size; uint8_t bytes[1 + MOST_DATA]; };
 
-static int sock = -1, player, lag, loss, empty_looks;
+#ifdef _WIN32
+#define poll WSAPoll
+#define RECEIVE_FLAGS 0                 /* the socket itself never waits, see socket_set_up */
+typedef SOCKET socket_t;
+
+static void sockets_start(void) {
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2, 2), &data)) fatal("network: Windows has no sockets");
+}
+
+static bool socket_set_up(socket_t s) { return !ioctlsocket(s, FIONBIO, &(u_long){1}); }
+static bool other_not_there(void) { return WSAGetLastError() == WSAECONNRESET || WSAGetLastError() == WSAEWOULDBLOCK; }
+
+static const char *socket_error(void) {
+    static char text[32];
+    snprintf(text, sizeof text, "Windows error %d", WSAGetLastError());
+    return text;
+}
+#else
+#define INVALID_SOCKET (-1)
+#define RECEIVE_FLAGS MSG_DONTWAIT
+typedef int socket_t;
+
+static void sockets_start(void) {}
+static bool socket_set_up(socket_t s) { return !fcntl(s, F_SETFD, FD_CLOEXEC); }
+static bool other_not_there(void) { return errno == ECONNREFUSED || errno == EAGAIN; }
+static const char *socket_error(void) { return strerror(errno); }
+#endif
+
+static socket_t sock = INVALID_SOCKET;
+static int player, lag, loss, empty_looks;
 static unsigned packets_sent, packets_received, packets_lost;
 static uint64_t delay_time;
 static char name[NAME_SIZE];
@@ -47,7 +82,7 @@ static struct datagram waiting[256];    /* what has arrived, in this order */
 static unsigned first_waiting, end_waiting;
 
 static void send_bytes(const void *bytes, size_t size) {
-    if (send(sock, bytes, size, 0) < 0 && errno != ECONNREFUSED && errno != EAGAIN) logmsg("network: %s", strerror(errno));
+    if (send(sock, bytes, size, 0) < 0 && !other_not_there()) logmsg("network: %s", socket_error());
 }
 
 static void send_hello(void) {
@@ -62,7 +97,7 @@ static void collect(int ms) {
     if (poll(&p, 1, ms) <= 0) return;
     while (end_waiting - first_waiting < 256) {
         struct datagram *d = &waiting[end_waiting % 256];
-        d->size = (int)recv(sock, d->bytes, sizeof d->bytes, MSG_DONTWAIT);
+        d->size = (int)recv(sock, (void *)d->bytes, sizeof d->bytes, RECEIVE_FLAGS);
         if (d->size < 0) return;                       /* also when the other game isn't running yet: ECONNREFUSED */
         if (d->size < 1) continue;
         if (rand() % 100 < loss) { packets_lost++; continue; }
@@ -148,6 +183,7 @@ void net_driver_start(void) {
     if (colon) *colon = 0, first_port = atoi(colon + 1);
     if (first_port < 1 || first_port > 65534) fatal("network: bad port");
     snprintf(port, sizeof port, "%d", first_port + 2 - player);
+    sockets_start();
     struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_DGRAM}, *found;
     int error = getaddrinfo(host, port, &hints, &found);
     if (error) fatal("network: %s: %s", host, gai_strerror(error));
@@ -155,9 +191,9 @@ void net_driver_start(void) {
     freeaddrinfo(found);
     bool here = ntohl(peer.sin_addr.s_addr) >> 24 == 127;
     own.sin_addr.s_addr = htonl(here ? INADDR_LOOPBACK : INADDR_ANY);
-    sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-    if (sock < 0 || bind(sock, (struct sockaddr *)&own, sizeof own) || connect(sock, (struct sockaddr *)&peer, sizeof peer))
-        fatal("network: port %d: %s", first_port + player - 1, strerror(errno));
+    sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock == INVALID_SOCKET || !socket_set_up(sock) || bind(sock, (struct sockaddr *)&own, sizeof own) || connect(sock, (struct sockaddr *)&peer, sizeof peer))
+        fatal("network: port %d: %s", first_port + player - 1, socket_error());
 
     memset(mem + BLOCK, 0, TEXTS + TEXT_SLOTS * TEXT_SIZE - BLOCK);
     meet();
@@ -180,7 +216,7 @@ void net_driver_call(void) {
     uint16_t command = RD16(BLOCK + B_COMMAND);
     if (SELFTEST) { selftest_net(command); return; }
     note_write(BLOCK, B_TO_SEND);
-    if (sock < 0) return;
+    if (sock == INVALID_SOCKET) return;
     if (RD8(BLOCK + B_TEXT)) {                          /* for the other players in the arena, but here is none */
         logmsg("network: %.60s", (char *)mem + BLOCK + B_TEXT);
         WR8(BLOCK + B_TEXT, 0);
@@ -199,7 +235,7 @@ void net_driver_call(void) {
     if (command == RECEIVE) {
         struct datagram *d = next_data();
         if (!d && ++empty_looks > 1) {                  /* the game keeps looking until something comes: don't spin */
-            nanosleep(&(struct timespec){.tv_nsec = 300000}, NULL);
+            os_sleep(300000);
             collect(0);
         }
         if (!d) d = next_data();

@@ -22,10 +22,11 @@ void particle_note(uint32_t index, uint32_t o, uint32_t mode, uint32_t opacity, 
 void particles_frame_begin(void);
 void particles_drawing_begin(void);
 void particles_front_begin(void);
-void particles_front_end(void);
+void particles_front_end(bool robot);
 void particles_frame_end(void);
 void particles_frame_shown(void);
-void particles_into(uint32_t *window, int32_t left, int32_t top);
+void particles_into(uint32_t *window, int32_t left, int32_t top, bool behind);
+void particles_rain_into(uint32_t *window, int32_t left, int32_t top);
 
 /* ---- glide.c ---- */
 
@@ -39,6 +40,8 @@ void glide_clear(void);
 void glide_frame_begin(void);
 void glide_part_begin(void);
 void glide_part_end(uint32_t thing, bool only_sideways, bool in_front);
+bool glide_takes_apart(void);
+void glide_part_undo(void);
 void glide_note(uint32_t thing, int32_t x, int32_t y, bool new);
 void glide_frame_end(void);
 void glide_frame_shown(void);
@@ -46,3 +49,5 @@ bool glide_draw(uint32_t *window, const uint8_t *screen, int32_t dx, int32_t dy)
 
 /* Which thing an entry of the draw list shows, set by who adds it (sprite.c). */
 void draw_list_thing(int32_t entry, uint32_t thing, bool new);
+void draw_list_instead(int32_t entry, uint32_t sprite);
+void draw_list_pose(int32_t entry, uint32_t sprite);

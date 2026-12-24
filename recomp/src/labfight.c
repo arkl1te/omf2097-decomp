@@ -1,5 +1,6 @@
 /* mechlab.cpp, continued - the fights that start in the mech lab, rewritten from the recompiled code: those of the
  * tournament and those in the simulator, which don't count. */
+#include "icepit.h"
 #include "float.h"
 #include "lab.h"
 
@@ -24,10 +25,10 @@ static void come_back(void) {
 
 /* The arena a pilot always fights in, or a random one; the shareware version has only the Power Plant. */
 static void choose_arena(void) {
-    enum { ARENAS = 5, POWER_PLANT = 2 };
+    enum { POWER_PLANT = 2 };
     uint32_t own = U16(U32(g_pilot2) + PILOT_DIFFICULTY) >> 1 & 0x3F;
     ICOUNT(12);
-    U8(g_arena) = (uint8_t)(own ? own - 1 : random_below(ARENAS));
+    U8(g_arena) = (uint8_t)(own ? own - 1 : random_below(ARENA_COUNT));
     if (!U8(g_melee_extra)) U8(g_arena) = POWER_PLANT;
 }
 

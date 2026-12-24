@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=One Must Fall: 2097
+GenericName=Fighting Game
+Comment=Native recompilation of One Must Fall: 2097
+Exec=omf
+Icon=omf2097
+Terminal=false
+Categories=Game;ActionGame;

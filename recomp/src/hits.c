@@ -1,6 +1,7 @@
 /* afover.cpp - robots hitting each other: which moves hit, blocking, damage, points and the sparks and
  * scrap that fly, rewritten from the recompiled code. */
 #include "har.h"
+#include "sand.h"
 #include "tags.h"
 #include "float.h"
 
@@ -181,8 +182,30 @@ static double random_hundredths(uint32_t range, double from) {
     return from ? dbl_add(r, from) : r;
 }
 
+/* Whether the robot is being destroyed, by a move for that or as Kreissack is when beaten. Some moves only say so (PILOT_FLAGS)
+   after it has exploded. */
+bool har_is_destroyed(gptr har) {
+    return U8(har_pilot(har) + PILOT_FLAGS) & 4 || U8(har + HAR_STATE) == STATE_GIVES_UP ||
+           move_category(har_move(U32(har + HAR_OPPONENT))) == CAT_DESTRUCTION;
+}
+
+/* How many pieces a robot is blown into: the more, the heavier it is, whoever destroys it. The original has 20 to 50, by the
+   move, and mostly 40.
+
+   The game has no masses, so these are volumes, in 100 cubic pixels. They are measured in the pictures of the turning robots in
+   the mech lab: what lies inside the outline from all 20 sides (see "Explosions" in the README). */
+static int32_t explosion_pieces(gptr har) {
+    enum { USUAL = 80, MEDIUM = 249 /* the mean volume */ };
+    static const uint16_t volume[] = {
+        /* Jaguar */ 152, /* Shadow */ 211, /* Thorn */ 217, /* Pyros */ 327, /* Electra */ 154, /* Katana */ 220,
+        /* Shredder */ 204, /* Flail */ 427, /* Gargoyle */ 369, /* Chronos */ 163, /* Nova */ 296,
+    };
+    uint32_t model = U8(har_pilot(har) + PILOT_MODEL);
+    return USUAL * (model < sizeof volume / sizeof *volume ? volume[model] : MEDIUM) / MEDIUM;
+}
+
 /* Let sparks (move 7) and scrap (moves 12 to 14) of a robot fly from (x, y), away from the opponent or
-   in the direction the script's "angle" tag gives. `count` is a measure of the hit's force; 15 and more
+   in the direction the script's "angle" tag gives. `count` is a measure of the hit's force; EXPLOSION and more
    is a robot blown up. The random numbers restart from the network frame number, so both sides of a
    network game see the same. */
 void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32_t unused2, uint32_t facing_arg, int32_t count,
@@ -199,6 +222,8 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
     ICOUNT(60);
     uint16_t left = !(I32(har + HAR_X) > I32(U32(har + HAR_OPPONENT) + HAR_X));
     if (U32(g_fight_over)) left = facing;
+    if (FIXED && force >= EXPLOSION && har_is_destroyed(har)) count = explosion_pieces(har) + 1;
+    if (FIXED && force >= EXPLOSION) sand_explosion(x, y);
     if (U8(g_cheat_level)) count *= U8(g_cheat_level) + 1;
 
     float speed_x = left ? -3.0f : 3.0f, speed_y = -3.0f;
@@ -212,7 +237,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
     bool mirrored = !(facing & 1);
 
     cost_free_begin();
-    if (force < 15) {
+    if (force < EXPLOSION) {
         ICOUNT(15);
         gptr sparks = MOVE(har, MOVE_SPARKS);
         for (int32_t i = 0; (int16_t)i < count * 3; i++) {
@@ -259,7 +284,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
                 more = (int32_t)random_below((uint32_t)(cheat * 50)) - cheat * 35;
                 I32(o + OBJECT_SPEED_Y) += dbl_to_fixed(dbl_mul(dbl_from_int(more), 0.02));
             }
-        } else if (force >= 15) {                        /* from anywhere of the robot, far up */
+        } else if (force >= EXPLOSION) {                        /* from anywhere of the robot, far up */
             I32(o + OBJECT_Y) += U8(har + HAR_STATE) == STATE_HURT ? -(int32_t)random_below(20) * 256
                                                                    : (-(int32_t)random_below(90) - 5) * 256;
             I32(o + OBJECT_X) += ((int32_t)random_below(80) - 40) * 256;

@@ -1,0 +1,148 @@
+# Builds the game for Windows (omf2097.exe and its DLLs) and Linux (an AppImage). Both are at the bottom of the run's page, under
+# Artifacts. They contain no files of the original game: see "Build and run" in recomp/README.md for where to put those.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths: ['recomp/**', '.github/workflows/build.yml']
+  pull_request:
+    paths: ['recomp/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Keep line ends as they are
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sdl3
+            mingw-w64-ucrt-x86_64-libepoxy
+            mingw-w64-ucrt-x86_64-libopenmpt
+
+      - name: Build
+        run: make -C recomp -j"$(nproc)" CC=gcc
+
+      # Not called omf.exe: in the game's folder that would replace the original OMF.EXE.
+      - name: Collect the executable and its DLLs
+        run: |
+          mkdir dist
+          cp recomp/omf.exe dist/omf2097.exe
+          ldd dist/omf2097.exe | awk '$3 ~ "^/ucrt64/" {print $3}' | sort -u | xargs cp -t dist
+          ls -l dist
+
+      # Without the game's files it can only say that they are missing (exit code 70), but for that all DLLs have to be there.
+      - name: Check that it starts
+        shell: pwsh
+        timeout-minutes: 2
+        env:
+          OMF_HEADLESS: 1
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $game = Start-Process dist\omf2097.exe -Wait -PassThru -RedirectStandardError log.txt
+          Get-Content log.txt
+          if ($game.ExitCode -ne 70) { throw "exit code $($game.ExitCode)" }
+          exit 0
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: omf2097-windows-x86_64
+          path: dist/
+          if-no-files-found: error
+
+  linux:
+    name: Linux
+    # The AppImage runs on systems with at least this one's glibc (2.39).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SDL_VERSION: 3.4.22
+      SDL_SHA256: 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+      LINUXDEPLOY_VERSION: 1-alpha-20251107-1
+      LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+      RUNTIME_VERSION: '20251108'
+      RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+    steps:
+      - uses: actions/checkout@v7
+
+      # The second part is for SDL, which loads these libraries only where they exist.
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc g++ make pkg-config cmake ninja-build curl ca-certificates file icoutils libepoxy-dev libopenmpt-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdrm-dev libgbm-dev libgl-dev libegl-dev \
+            libgles-dev libdbus-1-dev libudev-dev
+
+      - uses: actions/cache@v6
+        id: sdl
+        with:
+          path: sdl
+          key: sdl-${{ env.SDL_VERSION }}-ubuntu-24.04-${{ hashFiles('.github/workflows/build.yml') }}
+
+      # Ubuntu 24.04 has no package of SDL 3.
+      - name: Build SDL
+        if: steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
+          echo "$SDL_SHA256  sdl.tar.gz" | sha256sum -c
+          tar -xzf sdl.tar.gz
+          cmake -S "SDL3-$SDL_VERSION" -B sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/sdl" \
+            -DCMAKE_INSTALL_LIBDIR=lib -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_X11_XTEST=OFF
+          cmake --build sdl-build
+          cmake --install sdl-build
+
+      - name: Build
+        run: PKG_CONFIG_PATH="$PWD/sdl/lib/pkgconfig" make -C recomp -j"$(nproc)"
+
+      - name: Pack the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          LDAI_RUNTIME_FILE: runtime
+          LDAI_OUTPUT: omf2097-x86_64.AppImage
+        run: |
+          curl -fsSL -o linuxdeploy "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_VERSION/linuxdeploy-x86_64.AppImage"
+          curl -fsSL -o runtime "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-x86_64"
+          printf '%s\n' "$LINUXDEPLOY_SHA256  linuxdeploy" "$RUNTIME_SHA256  runtime" | sha256sum -c
+          chmod +x linuxdeploy
+          icotool -x -i 1 -o omf2097.png recomp/OMF.ICO
+          LD_LIBRARY_PATH="$PWD/sdl/lib" ./linuxdeploy --appdir AppDir --executable recomp/omf \
+            --desktop-file recomp/omf2097.desktop --icon-file omf2097.png --output appimage
+
+      # As on Windows: without the game's files it can only say that they are missing.
+      - name: Check that it starts
+        timeout-minutes: 2
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          OMF_HEADLESS: 1
+        run: |
+          code=0
+          ./omf2097-x86_64.AppImage || code=$?
+          test "$code" = 70
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: omf2097-x86_64.AppImage
+          archive: false
+          if-no-files-found: error

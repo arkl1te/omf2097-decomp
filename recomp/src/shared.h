@@ -76,16 +76,25 @@ extern uint32_t menu_mouse_settings;
 uint16_t bios_keybrd(uint8_t cmd);          /* input.c */
 void bios_keys_drop(void);
 
+uint32_t text_input_as(bool field, gptr font, gptr text, int32_t x, int32_t y, int32_t size, uint32_t color, uint32_t background,
+                       uint32_t callback);  /* typing.c */
+
 /* scenes.c */
 void backdrop_replace(uint32_t line, gptr file);
 void backdrop_load(gptr name);
 void scene_draw(uint32_t time, uint32_t step);
+
+/* sprite.c */
+void sprite_from_pixels(gptr sprite, const uint8_t *pixels, int32_t pitch, int32_t x, int32_t y, int32_t width, int32_t height);
+void sprite_to_pixels(gptr sprite, int32_t x, int32_t y, uint8_t colors[200][SCREEN_PITCH]);
 
 /* random.c: for screen_animate, chances that don't repeat */
 extern bool lasting_chances;
 void lasting_chances_begin(void);
 void lasting_chances_end(void);
 uint32_t lasting_below(uint32_t n);
+
+gptr file_read(gptr name, uint32_t *size);  /* icepit.c */
 
 void inputs_make_different(void);           /* setup.c */
 
@@ -97,6 +106,7 @@ bool object_is_particle(gptr screen, gptr o);
 void object_cost(gptr screen, gptr o, uint32_t instructions);
 
 void cell_mark(uint32_t cell);              /* screen.c */
+void palette_work_set(gptr screen, uint32_t first, uint32_t count, const uint8_t (*colors)[3]);
 
 void wait_let_go(void);                     /* input.c */
 

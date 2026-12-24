@@ -5,6 +5,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "os.h"
 #include "runtime.h"
 
 int poll_counter = 1;
@@ -318,10 +319,7 @@ static uint8_t in8(uint16_t port) {
             if (!snap_active())                          /* which holds the timer back */
 #endif
             if (pit.next_tick_ns < until) until = pit.next_tick_ns;
-            if (until > t + 200000) {
-                struct timespec ts = {(time_t)((until - t) / 1000000000ull), (long)((until - t) % 1000000000ull)};
-                nanosleep(&ts, NULL);
-            }
+            if (until > t + 200000) os_sleep(until - t);
             irq_check();
             st = vga_status();
         }
@@ -438,10 +436,7 @@ void idle_until_next_tick(void) {
     if (getenv("OMF_NO_IDLE")) return;
     uint64_t t = now_ns(), until = pit.next_tick_ns;
     if (until > t + 20000000ull) until = t + 20000000ull;
-    if (until > t + 100000) {
-        struct timespec ts = {(time_t)((until - t) / 1000000000ull), (long)((until - t) % 1000000000ull)};
-        nanosleep(&ts, NULL);
-    }
+    if (until > t + 100000) os_sleep(until - t);
     irq_check();
 }
 
@@ -489,10 +484,7 @@ static void cpu_throttle(void) {
     vclock += (count - vcount) * (CYCLES_PER_100_INSTRUCTIONS * 10000ull) / cycles_per_ms;
     vcount = count;
     if (vclock < t) vclock = t;
-    else if (vclock > t + 1000000) {
-        struct timespec ts = {0, (long)(vclock - t)};
-        nanosleep(&ts, NULL);
-    }
+    else if (vclock > t + 1000000) os_sleep(vclock - t);
 }
 
 /* ---- time-driven events --------------------------------------------------------------- */

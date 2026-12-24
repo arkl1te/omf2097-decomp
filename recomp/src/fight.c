@@ -6,12 +6,17 @@
  * robots (read_input, apply_input), and the frame is drawn, waited for and shown (fight_frame_draw,
  * wait_frame, show_frame). What the loop itself remembers is in struct fight; everything else is in the
  * game's memory. */
+#include "dents.h"
 #include "har.h"
+#include "icepit.h"
+#include "mirrors.h"
 #include "particles.h"
 #include "presence.h"
+#include "rain.h"
+#include "sand.h"
+#include "shine.h"
 #include "float.h"
 
-enum { ARENA_FIRE_PIT = 3, ARENA_DESERT = 4 };
 enum { FIRE = 1, ICE = 2 };                             /* g_hidden_opponent */
 enum { REPLAY_LOADING = 0x01, REPLAY_PAUSED = 0x02, REPLAY_TINTS = 0x10 };     /* g_replay_flags */
 
@@ -165,6 +170,7 @@ void status_draw(void) {
     ICOUNT(120);
     gptr pilot1 = U32(g_pilot1), pilot2 = U32(g_pilot2);
     gptr robot1 = lang_string(ROBOTS + I8(pilot1 + PILOT_MODEL)), robot2 = lang_string(ROBOTS + I8(pilot2 + PILOT_MODEL));
+    rain_status_begin();
     health_bars_draw();
     stun_bars_draw();
     for (uint32_t i = 0; i < 2; i++)
@@ -182,6 +188,7 @@ void status_draw(void) {
     corner_texts(robot1, robot2, 26);
     points_draw(false);
     if (U8(U32(g_player2) + HAR_INPUT) != INPUT_COMPUTER) points_draw(true);
+    rain_status_end();
 }
 
 /* ---- a fight ------------------------------------------------------------------------------------- */
@@ -368,7 +375,7 @@ static bool hidden_possible(void) {
    the Fire Pit the background changes with Fire and Ice. */
 static void draw_background(void) {
     uint32_t hidden = U8(g_hidden_opponent);
-    bool fire_pit = U8(g_arena) == ARENA_FIRE_PIT;
+    bool fire_pit = arena_base() == ARENA_FIRE_PIT;
     ICOUNT(50);
     if (!hidden) {
         copy_palette(g_palette_faded, g_robot_palette);
@@ -376,6 +383,7 @@ static void draw_background(void) {
         copy_palette(g_palette_kept, g_palette_faded);
         if (!U8(g_playing)) palette_fade_out(g_screen);
         copy_palette(g_robot_palette, g_palette_kept);
+        if (U8(g_arena) == ARENA_ICE_PIT) ice_pit_put_out_torches(U32(g_buttons));
         if (U8(g_hidden_beaten) && fire_pit) {
             U8(g_hidden_possible) = 0;
             U16(button(0) + BTN_KIND) = 0;
@@ -398,7 +406,7 @@ static void draw_background(void) {
 /* Arenas can colour the robots, as Fire and Ice do. */
 static void tint_robots(void) {
     enum { FIRST = 1, FIRST_ROBOT = 0x2F, BOTH = 0x5F };
-    uint32_t arena = U8(g_arena), color = U8(g_arena_tint_colors + arena), hidden = U8(g_hidden_opponent);
+    uint32_t arena = arena_base(), color = U8(g_arena_tint_colors + arena), hidden = U8(g_hidden_opponent);
     if (!color) return;
     ICOUNT(55);
     U8(g_brightness) = 63;
@@ -461,7 +469,7 @@ static void prepare_fight(struct fight *f) {
     frame_restore(U32(g_buttons));
     U8(g_replay_flags) &= (uint8_t)~REPLAY_LOADING;
     palette_build_luminance(g_screen);
-    if (U8(g_arena) == ARENA_FIRE_PIT) U8(g_hidden_possible) = hidden_possible();
+    if (arena_base() == ARENA_FIRE_PIT) U8(g_hidden_possible) = hidden_possible();
     draw_background();
     for (uint32_t i = 0; i < 2; i++)
         for (uint32_t k = 0; k < 3; k++) anim_recolor(MOVE(U32(g_player1 + 4 * i), MOVE_SCRAP + k));
@@ -474,6 +482,11 @@ static void prepare_fight(struct fight *f) {
     tint_robots();
 
     particles_prepare();
+    dents_prepare();
+    rain_begin();
+    mirrors_begin();
+    shine_begin();
+    sand_begin();
     U32(g_screen + SCREEN_FRAMES) = 0;
     for (uint32_t i = 0; i < 2; i++) {
         gptr pilot = i ? pilot2 : pilot1;
@@ -761,7 +774,7 @@ static void decide_round(struct fight *f) {
         U8(g_net_sync + 6)++;
     }
     if (pilot_beaten(U32(g_pilot2))) {
-        if (U8(g_arena) == ARENA_FIRE_PIT && U8(g_hidden_opponent)) U8(g_hidden_beaten) = 1;
+        if (arena_base() == ARENA_FIRE_PIT && U8(g_hidden_opponent)) U8(g_hidden_beaten) = 1;
         U8(g_net_sync + 5)++;
         U16(g_rounds_won1)++;
         U8(g_net_sync + 42)++;
@@ -1010,6 +1023,7 @@ static bool another_round(void) {
         int32_t won = I16(g_rounds_won1) > I16(g_rounds_won2) ? I16(g_rounds_won1) : I16(g_rounds_won2);
         gmemcpy(g_robot_palette + 3 * FIRST, g_desert_palettes + (uint32_t)won * PALETTE_SIZE + 3 * FIRST, 3 * COUNT);
         palette_build_luminance(g_screen);
+        sand_time_goes_by();
     }
     return true;
 }
@@ -1018,6 +1032,7 @@ static bool another_round(void) {
 static void clean_up(void) {
     ICOUNT(110);
     particles_fight_ends();
+    sand_stop();
     copy_palette(g_robot_palette, g_screen + SCREEN_PALETTE_WORK);
     U8(g_pause_allowed) = 0;
     for (uint32_t i = 0; i < 2; i++) {
@@ -1072,7 +1087,13 @@ uint32_t fight_run(int32_t unused) {
         prepare_fight(&f);
         do {
             f.ends = false;
-            if (!start_round(&f)) return 0;
+            if (!start_round(&f)) {
+                rain_stop();
+                mirrors_stop();
+                shine_stop();
+                sand_stop();
+                return 0;
+            }
             while (!f.ends) run_frame(&f);
             players_leave();
             again = hidden_opponent_comes();

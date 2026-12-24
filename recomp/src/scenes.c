@@ -1,7 +1,12 @@
 /* intro.cpp, credits.cpp, end.cpp - the intro, the credits, the story endings and the help pages,
  * rewritten from the recompiled code. */
+#include "fields.h"
+#include "finale.h"
+#include "flames.h"
 #include "guest.h"
 #include "presence.h"
+#include "spikes.h"
+#include "spotlight.h"
 
 /* ---- shared by all screens ------------------------------------------------------------------ */
 
@@ -9,6 +14,10 @@
    memory. */
 void backdrop_replace(uint32_t line, gptr file) {
     loading_begin();
+    fields_leave();
+    flames_leave();
+    spikes_leave();
+    spotlight_leave();
     ICOUNT(16);
     if (U32(g_buttons)) call_guest(w_operator_delete, backdrop_free(U32(g_buttons)), 0, 0, 0);
     gptr screen = call_guest(w_operator_new, BACKDROP_SIZE, 0, 0, 0);
@@ -21,7 +30,12 @@ void backdrop_replace(uint32_t line, gptr file) {
 /* Load the .BK file `name` into the current screen. */
 void backdrop_load(gptr name) {
     loading_begin();
+    fields_leave();
+    flames_leave();
+    spikes_leave();
+    spotlight_leave();
     screen_load(U32(g_buttons), name);
+    spotlight_prepare(U32(g_buttons), name);
     loading_end();
 }
 
@@ -251,6 +265,7 @@ void ending_show(void) {
                 return;
             }
             if (id) text = str_first_line(lang_string(id));
+            finale_begin(part, photo);
             draw_list_clear();
             U8(g_screen_busy) |= 1;
             ticks_since_last_frame(g_screen, 0);
@@ -258,9 +273,12 @@ void ending_show(void) {
         ICOUNT(70);
         int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFF);
         ending_frame_draw();
+        finale_step(U32(g_ending_step));
+        finale_drawn();
         gptr font = U32(g_font);
         int32_t height = (int16_t)text_wrapped_height(font, 0xA0, 0xAF, g_message_buffer, 0xCF, 0xFF, 50, 8, 6, 0);
         text_draw_wrapped(font, 0xA0, (int16_t)((part == 0 ? 0x16 : 0xB0) - height / 2), g_message_buffer, 0xF8, 0xFF, 50, 8, 6, 0);
+        finale_frame_end();
         frame_present();
         if (present) screen_present_all();
         anim_table_new_frame(U32(g_anim_table));
@@ -274,6 +292,7 @@ void ending_show(void) {
             present = true;
             if (more) text = str_first_line(text + 1);
             else if (part < PARTS - 1) {
+                finale_leave();
                 part++;
                 load = true;
                 continue;
@@ -286,6 +305,7 @@ void ending_show(void) {
         }
         palette_take_current();
     }
+    finale_leave();
     if (!U8(g_melee_extra)) run_order_program();
     gmemcpy(g_settings_speed, saved, SETTINGS_SIZE);
     stack_free(SETTINGS_SIZE);

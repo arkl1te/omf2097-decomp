@@ -30,7 +30,7 @@ static const char *const pilots[] = {"Crystal", "Steffan", "Milano", "Christian"
 static const char *const robots[] = {"Jaguar", "Shadow", "Thorn", "Pyros", "Electra", "Katana", "Shredder", "Flail", "Gargoyle", "Chronos", "Nova"};
 static const struct { const char *name, *picture; } arenas[] = {        /* "in the ..." */
     {"Stadium", "arena_stadium"}, {"Danger Room", "arena_danger_room"}, {"Power Plant", "arena_power_plant"}, {"Fire Pit", "arena_fire_pit"},
-    {"Desert", "arena_desert"},
+    {"Desert", "arena_desert"}, {"Ice Pit", "arena_ice_pit"},
 };
 #define COUNT(list) ((int32_t)(sizeof(list) / sizeof(list)[0]))
 

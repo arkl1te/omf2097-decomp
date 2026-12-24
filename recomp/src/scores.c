@@ -4,8 +4,29 @@
  * the current list is the high word of g_scores_page. */
 #include "guest.h"
 #include "presence.h"
+#include "shared.h"
 
 #define SCORE_ENTRY(page, i) (g_scores + (uint32_t)(page) * 0x1E0 + (uint32_t)(i) * 0x18)
+
+enum { LETTERS = 15 };                                  /* of a name */
+#define LAST_NAME 0x8E5A0u                              /* the name typed last, in SETUP.CFG, where the original has nothing */
+
+/* Type the name of an entry. Not in the original: the name typed last is already there, highlighted as in a text field on a web
+   page. The entry stays blank until the end, as the list is drawn behind the line, and after Escape, so that it is dropped. A
+   blank name isn't remembered. */
+static void name_type(gptr font, int32_t entry) {
+    gptr name = SCORE_ENTRY(I16(g_scores_page + 2), entry) + 4, typed = FIXED ? LAST_NAME : name;
+    char before[LETTERS + 1] = "";
+    if (FIXED) {
+        U8(typed + LETTERS) = 0;
+        memcpy(before, mem + typed, sizeof before);
+    }
+    uint32_t key = text_input_as(FIXED, font, typed, 0x14, 0x1E + 8 * entry, LETTERS, 0xED, 0xFF,
+                                 0x1E5D0 /* scores_frame_draw, to draw what is behind */);
+    if (!FIXED) return;
+    if (key != KEY_ESCAPE) gstrcpy(name, typed);
+    if (str_is_blank(typed)) memcpy(mem + typed, before, sizeof before);
+}
 
 /* Sort the current list by score, highest first, following entry `pos` through the swaps
    (as far as the original manages: moving it down is undone by the next check). */
@@ -106,7 +127,7 @@ void scores_frame_draw(void) {
    all lists. With `entry` 0..19 a name is typed into that entry of the current page first. */
 void scores_show(int32_t entry_arg) {
     presence_scene(SCENE_SCORES);
-    enum { PAGES = 4, LETTERS = 15, SC_R = 19, SC_ALT = 56 };
+    enum { PAGES = 4, SC_R = 19, SC_ALT = 56 };
     int16_t entry = (int16_t)entry_arg;
     gptr font = U32(g_font), typing = g_scores_page;        /* byte: a name is being typed */
     ICOUNT(140);
@@ -154,8 +175,7 @@ void scores_show(int32_t entry_arg) {
         }
         if (U8(typing)) {
             ICOUNT(26);
-            text_input(font, SCORE_ENTRY(I16(g_scores_page + 2), entry) + 4, 0x14, 0x1E + 8 * entry, LETTERS, 0xED, 0xFF,
-                       0x1E5D0 /* scores_frame_draw, to draw what is behind */);
+            name_type(font, entry);
             scores_clear_blank();
             scores_sort(20);
             scores_frame_draw();

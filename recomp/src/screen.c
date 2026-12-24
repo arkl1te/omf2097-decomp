@@ -2,6 +2,8 @@
  * code. The back buffer is 320 bytes per row; coordinates are unsigned. */
 #include <stdlib.h>
 
+#include "dents.h"
+#include "glow.h"
 #include "guest.h"
 #include "particles.h"
 #include "runtime.h"
@@ -150,6 +152,15 @@ static void palette_work_touch(gptr screen, int32_t first, int32_t count) {
     }
     old = U8(screen + SCREEN_WORK_FIRST);
     if (first + count > old + U8(screen + SCREEN_WORK_COUNT)) U8(screen + SCREEN_WORK_COUNT) = (uint8_t)(first + count - old);
+}
+
+/* Give `count` working colours from `first` on others of our own, which takes the game no time. */
+void palette_work_set(gptr screen, uint32_t first, uint32_t count, const uint8_t (*colors)[3]) {
+    cost_free_begin();
+    palette_work_begin(screen);
+    palette_work_touch(screen, (int32_t)first, (int32_t)count);
+    memcpy(mem + screen + SCREEN_PALETTE_WORK + 3 * first, colors, 3 * count);
+    cost_free_end();
 }
 
 #define TINT_INDEX I32(0x9101C)         /* scratch variables of palette_tint, in guest memory */
@@ -462,6 +473,8 @@ void frame_present(void) {
     }
     ICOUNT(17 + 6 * 2000);
     if (particles_smooth()) particles_frame_shown();
+    glow_frame_shown();
+    dents_frame_shown();
     for (uint32_t i = 0; i < 2000; i++) {
         uint8_t left = U8(g_dirty_cells + i);
         if (!left) continue;

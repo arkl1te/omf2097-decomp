@@ -1,12 +1,13 @@
 /* newsroom.cpp - the news after a fight, rewritten from the recompiled code: the picture of the last hit shrinks from
  * where it happened into the frame behind the speaker, who then says two things about the fight, and a third if there is a
  * new champion. The same screen announces hidden opponents. */
+#include "dents.h"
 #include "float.h"
+#include "newsphoto.h"
 #include "presence.h"
 #include "vs.h"
 
 enum { WIDTH = 320, HEIGHT = 200 };
-enum { PHOTO_WIDTH = 140, PHOTO_HEIGHT = 100, PHOTO_X = 165, PHOTO_Y = 15 };    /* its place behind the speaker */
 
 /* ---- what is said ------------------------------------------------------------------------------------------------- */
 
@@ -224,6 +225,7 @@ static void slide_into_place(int16_t left, int16_t top, float dx, float dy) {
 static void show_last_hit(gptr first, uint8_t *robots) {
     ICOUNT(700);
     draw_list_clear();
+    dents_put(mem + U32(g_frame_buffer));
     frame_save(U32(g_buttons));
     gmemcpy(g_palette_faded, g_robot_palette, PALETTE_SIZE);
     int16_t left = (int16_t)(U16(first + PILOT_LAST_X) - PHOTO_WIDTH / 2), top = (int16_t)(U16(first + PILOT_LAST_Y) - PHOTO_HEIGHT);
@@ -334,6 +336,7 @@ void news_show(gptr first, gptr second) {
                 frame_restore(U32(g_buttons));
                 photo_place(U32(g_frame_buffer), U32(g_scores_buffer), PHOTO_WIDTH);
                 frame_save(U32(g_buttons));
+                news_photo_show();
             }
             U16(g_news_present) = 1;
         } else if (page == 2 && champion) {
@@ -349,5 +352,6 @@ void news_show(gptr first, gptr second) {
         }
         wait_key_release(U32(g_controls));
     }
+    news_photo_leave();
     if (!challenge) memcpy(mem + g_robot_palette, robots, sizeof robots);
 }

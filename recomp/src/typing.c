@@ -2,6 +2,7 @@
  * recompiled code. */
 #include "guest.h"
 #include "mouse.h"
+#include "shared.h"
 
 enum { GLYPH = 6 };                                     /* letters are 6 x 6 pixels, see font.c */
 enum { FONT_FIRST_COLOR = 0x00, FONT_LAST_COLOR = 0x01, FONT_TARGET = 0x18, FONT_GLYPHS = 0x704 };
@@ -13,6 +14,7 @@ struct typing {
     uint32_t color, background;
     int32_t cursor;                                     /* where the next letter goes, from 0 */
     bool insert;
+    bool selected;                                      /* the whole text is highlighted, the next letter replaces it */
     int32_t pulse, pulse_step;                          /* colour of the cursor, between two of the font */
 };
 
@@ -30,19 +32,38 @@ static void glyph_put(uint8_t *picture, gptr font, uint32_t letter, uint32_t col
             if (U8(font + FONT_GLYPHS + letter * GLYPH + row) >> (GLYPH - 1 - column) & 1) picture[row * GLYPH + column] = (uint8_t)color;
 }
 
-/* Draw the cursor and the letter on it: a line under it while letters are inserted, else a block behind it. */
-static void cursor_draw(struct typing *t) {
-    enum { SPACE = ' ', LINE = '_' - SPACE, BLOCK = 0x7F - SPACE, TRANSPARENT = 0xFF };
-    uint8_t letter = U8(t->line + (uint32_t)t->cursor), picture[GLYPH * GLYPH];
+/* Where the text ends, without the spaces that follow it. */
+static int32_t text_end(struct typing *t) {
+    int32_t end = t->size;
+    while (end > 0 && U8(t->line + (uint32_t)end - 1) == ' ') end--;
+    return end;
+}
+
+/* Draw the letter at `place` with `mark` in `mark_color` behind it. */
+enum { SPACE = ' ', LINE = '_' - SPACE, BLOCK = 0x7F - SPACE };
+static void letter_mark(struct typing *t, int32_t place, uint32_t mark, uint32_t mark_color) {
+    enum { TRANSPARENT = 0xFF };
+    uint8_t letter = U8(t->line + (uint32_t)place), picture[GLYPH * GLYPH];
     ICOUNT(90);
     if (letter >= 'a' && letter <= 'z') letter -= 'a' - 'A';
-    gptr target = U32(g_frame_buffer) + (uint32_t)((t->y - 1) * 320 + t->x + t->cursor * GLYPH);
+    gptr target = U32(g_frame_buffer) + (uint32_t)((t->y - 1) * 320 + t->x + place * GLYPH);
     memset(picture, (int)t->background, sizeof picture);
     if (t->background == TRANSPARENT)
         for (uint32_t row = 0; row < GLYPH; row++) ICOUNT(19), memcpy(picture + row * GLYPH, mem + target + row * 320, GLYPH);
-    glyph_put(picture, t->font, t->insert ? LINE : BLOCK, (uint32_t)t->pulse);
+    glyph_put(picture, t->font, mark, mark_color);
     glyph_put(picture, t->font, (uint32_t)letter - SPACE, t->color);
     for (uint32_t row = 0; row < GLYPH; row++) ICOUNT(24), memcpy(mem + target + row * 320, picture + row * GLYPH, GLYPH);
+}
+
+/* Draw the cursor and the letter on it: a line under it while letters are inserted, else a block behind it. A highlighted text
+   has blocks behind all its letters instead. */
+static void cursor_draw(struct typing *t) {
+    if (!t->selected) {
+        letter_mark(t, t->cursor, t->insert ? LINE : BLOCK, (uint32_t)t->pulse);
+        return;
+    }
+    uint32_t highlight = U8(t->font + FONT_FIRST_COLOR) + 3u;       /* dark, so that the letters stand out */
+    for (int32_t i = 0, end = text_end(t); i < end; i++) letter_mark(t, i, BLOCK, highlight);
 }
 
 static void cursor_pulse(struct typing *t) {
@@ -51,8 +72,26 @@ static void cursor_pulse(struct typing *t) {
     t->pulse = (int16_t)(t->pulse + t->pulse_step);
 }
 
+/* A key while the text is highlighted: a letter replaces it, Backspace and Delete remove it, and the arrows go to its start or
+   end. Returns whether `edit` still has to do something with the key. */
+static bool edit_selected(struct typing *t, uint32_t key) {
+    bool letter = key >= ' ' && key <= 0x7F;
+    if (letter || key == KEY_BACKSPACE || key == KEY_DELETE) {
+        U8(t->line) = 0;
+        str_pad(t->font, t->line, t->size);
+        t->cursor = 0;
+    } else if (key == KEY_LEFT) {
+        t->cursor = 0;
+    } else if (key != KEY_RIGHT) {
+        return true;                                    /* still highlighted; the cursor is at the end already */
+    }
+    t->selected = false;
+    return letter;
+}
+
 /* Change the line, or where the cursor is, as `key` says. */
 static void edit(struct typing *t, uint32_t key) {
+    if (t->selected && !edit_selected(t, key)) return;
     gptr at = t->line + (uint32_t)t->cursor;
     int32_t behind = t->size - t->cursor;               /* letters from the cursor on */
     ICOUNT(35);
@@ -78,27 +117,34 @@ static bool click(struct typing *t) {
     int32_t x = I16(U32(g_controls) + MOUSE_X), y = I16(U32(g_controls) + MOUSE_Y);
     ICOUNT(24);
     if (x >= t->x + t->size * GLYPH || x <= t->x || y <= t->y || y >= t->y + GLYPH) return false;
+    t->selected = false;
     t->cursor = (x - t->x) / GLYPH;
     if (!FIXED) return true;
-    int32_t end = t->size;                              /* not behind the text, which is followed by spaces */
-    while (end > 0 && U8(t->line + (uint32_t)end - 1) == ' ') end--;
+    int32_t end = text_end(t);                          /* not behind the text, which is followed by spaces */
     if (t->cursor > end) t->cursor = end;
     return true;
 }
 
 /* Let the player type a text of up to `size` letters over `text`, until Enter, Up, Down or Escape, which leaves it as it was.
-   Returns that key. `callback` draws what is behind the line for each frame; without one (0) nothing is drawn behind it. */
-uint32_t text_input(gptr font, gptr text, int32_t x, int32_t y, int32_t size, uint32_t color, uint32_t background, uint32_t callback) {
+   Returns that key. `callback` draws what is behind the line for each frame; without one (0) nothing is drawn behind it.
+   With `field` it works like a text field on a web page: the text is highlighted at first, and letters are inserted. */
+uint32_t text_input_as(bool field, gptr font, gptr text, int32_t x, int32_t y, int32_t size, uint32_t color, uint32_t background,
+                       uint32_t callback) {
     enum { LONGEST = 52 };
     gptr line = stack_alloc(LONGEST), target = U32(U32(g_font) + FONT_TARGET);
     struct typing t = {
         .font = font, .line = line, .x = (int16_t)x, .y = (int16_t)(y + 1), .size = (int16_t)size,
         .color = (uint8_t)color, .background = (uint8_t)background, .pulse = U8(font + FONT_FIRST_COLOR) + 1, .pulse_step = 1,
+        .insert = field,
     };
     ICOUNT(60);
     if (!callback) U32(U32(g_font) + FONT_TARGET) = U32(g_back_buffer);
     gstrcpy(line, text);
     str_pad(font, line, t.size);
+    if (field && text_end(&t)) {
+        t.selected = true;
+        t.cursor = text_end(&t) < t.size ? text_end(&t) : t.size - 1;
+    }
     uint32_t key;
     bool ended = false;
     while (!ended) {
@@ -134,4 +180,9 @@ uint32_t text_input(gptr font, gptr text, int32_t x, int32_t y, int32_t size, ui
     font_draw_text(font, line, t.x, t.y, t.color, t.background);
     stack_free(LONGEST);
     return key;
+}
+
+/* The same as in the original: the cursor starts on the first letter, and letters are typed over the old ones. */
+uint32_t text_input(gptr font, gptr text, int32_t x, int32_t y, int32_t size, uint32_t color, uint32_t background, uint32_t callback) {
+    return text_input_as(false, font, text, x, y, size, color, background, callback);
 }
