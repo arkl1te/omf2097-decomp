@@ -16,3 +16,6 @@ recomp/work/
 
 # Python caches
 __pycache__/
+
+# Claude skills, kept only on this machine
+/.claude/skills/
