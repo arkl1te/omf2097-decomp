@@ -1,8 +1,11 @@
 /* tend.cpp - what is shown when a player has won a tournament, rewritten from the recompiled code: the tournament's own
  * screen (.BK) with the player's robot, and its texts, one after another. */
+#include "banner.h"
+#include "champion.h"
 #include "gates.h"
 #include "har.h"
 #include "presence.h"
+#include "storm.h"
 
 /* In the tournament's file (.TRN). */
 enum {
@@ -101,6 +104,9 @@ void tournament_ending_show(void) {
         U8(BUTTON(U32(g_buttons), robot) + BTN_FLAGS) |= 1;
         draw_list_clear();
         gates_begin();
+        if (world) champion_begin(I8(U32(g_pilot1) + PILOT_MODEL));
+        storm_begin();
+        banner_begin(I8(U32(g_pilot1) + PILOT_MODEL));
         lasting_chances_begin();
         U16(g_timer_ticks) = 0;
         U8(g_screen_busy) |= 1;
@@ -120,6 +126,9 @@ void tournament_ending_show(void) {
             int32_t height = (int16_t)text_wrapped_height(U32(g_font), 0xA0, 0xAF, text, 0xCF, 0xFF, TEXT_WIDTH, 8, 7, 0);
             text_draw_wrapped(U32(g_font), 0xA0, (int16_t)(0xAF - height / 2 - (world ? 150 : 0)), text, TEXT_COLOR, 0xFF, TEXT_WIDTH, 8, 7, 0);
             gates_frame_end();
+            champion_frame_end();
+            storm_frame_end();
+            banner_frame_end();
             frame_present();
             if (present) screen_present_all();
             anim_table_new_frame(U32(g_anim_table));
@@ -146,6 +155,9 @@ void tournament_ending_show(void) {
         }
         lasting_chances_end();
         gates_leave();
+        champion_leave();
+        storm_leave();
+        banner_leave();
         ICOUNT(80);
         gmemcpy(g_settings_speed, saved, SETTINGS_SIZE);
         for (uint32_t i = 0; i < TEXTS; i++)

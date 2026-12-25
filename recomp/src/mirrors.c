@@ -1,4 +1,5 @@
 /* The walls of the Ice Pit reflect the robots, what they throw, the spheres, the ice and the floor. Not part of the original.
+ * Those of the Stadium do, too, but they are of steel: what is seen in them is worked out in steel.c, and the rest is done here.
  *
  * Reflections are drawn over the game's frame whenever the picture goes to the window, as rain is (rain.c), and only where that
  * frame shows a bare wall, so that everything is in front of them. They can't be in the frame itself: the game looks for the
@@ -16,7 +17,9 @@
 #include "mirrors.h"
 #include "particles.h"
 #include "runtime.h"
+#include "shadows.h"
 #include "shot.h"
+#include "steel.h"
 
 enum { WIDTH = SCREEN_PITCH, HEIGHT = 200, N = PARTICLE_SCALE, GROUND = 190 };
 enum { WALL_FIRST = 96, WALL_LAST = 135, JOINT = 104 };             /* the wall's colours in the arena's picture; darker than JOINT: between two slabs */
@@ -38,6 +41,7 @@ static const struct { struct point from, to; double turned; } walls[] = {
 };
 
 static bool there, worked_out;          /* the reflections of the frame that is shown */
+static bool steel;                      /* the walls are those of the Stadium */
 
 /* What each column of the frame shows. */
 static struct column {
@@ -157,10 +161,16 @@ static void walls_find(const uint8_t *picture) {
 /* A fight is about to begin; the arena is in the frame buffer. */
 void mirrors_begin(void) {
     static bool prepared;
-    there = U8(g_arena) == ARENA_ICE_PIT && particles_smooth();
+    steel = U8(g_arena) == ARENA_STADIUM;
+    there = (U8(g_arena) == ARENA_ICE_PIT || steel) && particles_smooth();
     if (!there) return;
     memset(&drawn, 0, sizeof drawn);
     memset(&shown, 0, sizeof shown);
+    worked_out = false;
+    if (steel) {
+        steel_begin(mem + U32(U32(g_buttons) + 0x14));
+        return;
+    }
     walls_find(mem + U32(U32(g_buttons) + 0x14));
     relief_find(mem + U32(U32(g_buttons) + 0x14));
     for (int32_t c = 0; c < WIDTH && !prepared; c++) column_prepare(c);
@@ -187,7 +197,7 @@ void mirrors_part_end(uint32_t thing) {
     enum { LAMPS_END = 20 /* the rows of the lamps for the rounds won */, TORCHES = 4 /* animations 1 to 4 */ };
     const uint8_t *now = mem + U32(g_frame_buffer);
     if (!there) return;
-    if (thing > GLIDE_ANIMATION && thing <= GLIDE_ANIMATION + TORCHES) {       /* their mist is no more than a haze on the wall */
+    if (!steel && thing > GLIDE_ANIMATION && thing <= GLIDE_ANIMATION + TORCHES) {       /* their mist is no more than a haze on the wall */
         for (uint32_t i = 0; i < WIDTH * HEIGHT; i++)
             if (now[i] != before[i]) drawn.background[i] = now[i];
     }
@@ -197,7 +207,7 @@ void mirrors_part_end(uint32_t thing) {
     for (uint32_t i = robot ? 0 : LAMPS_END * WIDTH; i < WIDTH * HEIGHT; i++) {
         if (now[i] == before[i]) continue;
         drawn.reflects[thing] = true;
-        bool sphere = now[i] >= 152 && now[i] <= 159;   /* they are pale, see pearl.c */
+        bool sphere = !steel && now[i] >= 152 && now[i] <= 159;   /* they are pale, see pearl.c */
         if (!drawn.colors[i]) drawn.colors[i] = sphere ? (uint8_t)(227 + (now[i] - 152) / 2) : dents_color(i, now[i]);
     }
 }
@@ -287,6 +297,18 @@ static void reflect(const uint8_t *colors) {
     }
 }
 
+/* How bright the arena's pixel `i` is in this colour, which a shadow has made of it, compared with its own. */
+static float left_in_shadow(int32_t i, uint8_t color) {
+    const struct color *a = &palette[color], *b = &palette[shown.background[i]];
+    float now = a->r + a->g + a->b, own = b->r + b->g + b->b;
+    return now < own ? now / own : 1;
+}
+static bool is_shadow(int32_t i, uint8_t color) {
+    const gptr darker = 0x8C37B;        /* REMAP_SHADOW in sprite.c */
+    uint8_t once = U8(darker + shown.background[i]);
+    return color == once || color == U8(darker + once);
+}
+
 /* Draw them into the window, where the frame's corner is at (left, top) in steps of 1/N. With a `frame` only where that shows the
    bare arena and no `menu`. */
 static void put(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last) {
@@ -311,10 +333,55 @@ static void put(uint32_t *window, int32_t left, int32_t top, const uint8_t *fram
     }
 }
 
+/* A colour with so much of its light, of 256. */
+static uint32_t darkened(uint32_t color, uint32_t light) {
+    return ((color & 0xFF00FF) * light >> 8 & 0xFF00FF) | ((color & 0xFF00) * light >> 8 & 0xFF00) | (color & 0xFF000000u);
+}
+
+/* The same for the steel walls, which hide what is there; also where a shadow falls on them. */
+static void put_steel(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last) {
+    enum { ALL_OF_IT = 256 };
+    for (int32_t y = 0; y < HEIGHT; y++) {
+        const uint32_t *walls = steel_row(y * N);
+        int32_t columns[WIDTH], count = 0;
+        uint32_t lights[WIDTH];
+        for (int32_t x = 0; x < WIDTH; x++) {
+            int32_t i = y * WIDTH + x;
+            if (!walls[x] || (menu && menu[i])) continue;
+            bool bare = !frame || frame[i] == shown.background[i];
+            if (!bare && !is_shadow(i, frame[i])) continue;
+            columns[count] = x;
+            lights[count++] = bare ? ALL_OF_IT : (uint32_t)(ALL_OF_IT * left_in_shadow(i, frame[i]));
+        }
+        for (int32_t v = y * N; v < (y + 1) * N && count; v++) {
+            int32_t sy = v + top;
+            if (sy < 0 || sy >= HEIGHT * N) continue;
+            uint32_t *line = window + sy * WIDTH * N;
+            walls = steel_row(v);
+            for (int32_t k = 0; k < count; k++) {
+                int32_t from = columns[k] * N + left, to = from + N;
+                uint32_t color = lights[k] == ALL_OF_IT ? walls[columns[k]] : darkened(walls[columns[k]], lights[k]);
+                if (from < 0) from = 0;
+                if (to > WIDTH * N) to = WIDTH * N;
+                for (int32_t u = from; u < to; u++) line[u] = color;
+            }
+            if (sy < *first) *first = sy;
+            if (sy >= *last) *last = sy + 1;
+        }
+    }
+}
+
 /* Over the frame that is shown. */
 void mirrors_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last) {
     if (!there) return;
-    if (palette_read() || !worked_out) reflect(shown.colors);           /* the window is drawn more often than the frame changes */
+    bool changed = palette_read() || !worked_out;
+    if (steel) {
+        steel_reflect(shown.colors);
+        put_steel(window, left, top, frame, menu, first, last);
+        shadows_draw(window, left, top, shown.colors, frame, shown.background, menu, first, last);
+        return;
+    }
+    if (changed) reflect(shown.colors);                 /* the window is drawn more often than the frame changes */
     worked_out = true;
     put(window, left, top, frame, menu, first, last);
 }
@@ -329,14 +396,33 @@ void mirrors_scene_part(uint32_t thing, const uint8_t *colors, const uint8_t *so
         for (int32_t column = 0; column < width; column++) {
             int32_t i = row * width + column, u = left + column, v = top + row;
             if (solid[i] && u >= 0 && v >= 0 && u < WIDTH && v < HEIGHT && !moving[v * WIDTH + u])
-                moving[v * WIDTH + u] = colors[i] >= 152 && colors[i] <= 159 ? (uint8_t)(227 + (colors[i] - 152) / 2) : colors[i];
+                moving[v * WIDTH + u] = !steel && colors[i] >= 152 && colors[i] <= 159 ? (uint8_t)(227 + (colors[i] - 152) / 2) : colors[i];
         }
 }
 void mirrors_scene_draw(uint32_t *window, int32_t left, int32_t top) {
     int32_t first = 0, last = 0;
     if (!there) return;
     palette_read();
+    if (steel) {
+        steel_reflect(moving);
+        put_steel(window, left, top, 0, 0, &first, &last);
+        shadows_draw(window, left, top, moving, 0, 0, 0, &first, &last);
+        return;
+    }
     reflect(moving);
     worked_out = false;
     put(window, left, top, 0, 0, &first, &last);
+}
+
+/* There a shadow has just been drawn, with its corner at (x, y): it falls on the steel, too. */
+void mirrors_over_shadow(uint32_t *window, int32_t left, int32_t top, const uint8_t *colors, const uint8_t *solid, int32_t width, int32_t height, int32_t x, int32_t y) {
+    if (!there || !steel) return;
+    for (int32_t v = 0; v < height * N; v++)
+        for (int32_t u = 0; u < width * N; u++) {
+            int32_t from = v / N * width + u / N, fx = x + u, fy = y + v;
+            if (!solid[from] || fx < 0 || fy < 0 || fx >= WIDTH * N || fy >= HEIGHT * N) continue;
+            int32_t i = fy / N * WIDTH + fx / N, sx = left + fx, sy = top + fy;
+            uint32_t color = steel_row(fy)[fx / N];
+            if (color && sx >= 0 && sy >= 0 && sx < WIDTH * N && sy < HEIGHT * N) window[sy * WIDTH * N + sx] = darkened(color, (uint32_t)(256 * left_in_shadow(i, colors[from])));
+        }
 }

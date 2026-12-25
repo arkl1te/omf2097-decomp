@@ -830,7 +830,7 @@ void pilot_save(gptr p) {
     call_guest(w_write, fd, U32(p + PILOT_RIVALS), size, 0);
     str_descramble(U32(p + PILOT_RIVALS), size);
     if (U32(p + PILOT_PHOTO)) photo_slot_write(p + PILOT_PHOTO, (int32_t)fd);
-    if (FIXED && U32(p + PILOT_PHOTO) && p == U32(g_pilot1)) paint_write((int32_t)fd);
+    if (FIXED && U32(p + PILOT_PHOTO) && p == U32(g_pilot1)) paint_write(p, (int32_t)fd);
     call_guest(w_close, fd, 0, 0, 0);
     stack_free(PATH_SIZE);
 }

@@ -110,8 +110,9 @@ void photos_of_rivals(gptr pilot);
 #define PAINT_SELECTED 0xF8                             /* colour behind the selected photo */
 void paint_start(gptr pilot);
 void paint_read(gptr pilot, int32_t fd);
-void paint_write(int32_t fd);
+void paint_write(gptr pilot, int32_t fd);
 void paint_note_win(gptr pilot, gptr rival);
+uint8_t paint_tournaments_won(const uint8_t *file, uint32_t size);
 void paint_make_offers(gptr pilot);
 void paint_swatches_begin(gptr pilot, uint32_t which);
 void paint_swatches_end(gptr pilot, bool keep);

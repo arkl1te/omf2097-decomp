@@ -4,6 +4,7 @@
 #include "finale.h"
 #include "flames.h"
 #include "guest.h"
+#include "painted.h"
 #include "presence.h"
 #include "spikes.h"
 #include "spotlight.h"
@@ -18,6 +19,7 @@ void backdrop_replace(uint32_t line, gptr file) {
     flames_leave();
     spikes_leave();
     spotlight_leave();
+    painted_clear();
     ICOUNT(16);
     if (U32(g_buttons)) call_guest(w_operator_delete, backdrop_free(U32(g_buttons)), 0, 0, 0);
     gptr screen = call_guest(w_operator_new, BACKDROP_SIZE, 0, 0, 0);
@@ -234,6 +236,25 @@ static int32_t ending_load(int32_t part, uint8_t photo) {
     return 0;
 }
 
+/* The fades of the endings are tints of their scripts. If a slow frame jumps over the end of one, nothing changes the colours any
+   more, and what is left of the fade would stay. So show the plain palette in the first frame without a tint. */
+static void ending_fade_finish(bool *tinted) {
+    bool now = palette_work_active(g_screen);
+    if (FIXED && *tinted && !now) palette_work_set(g_screen, 0, 0, NULL);
+    *tinted = now;
+}
+
+/* Until the key that turned to the next line is let go, ignore it, but don't wait for that: the picture and its fade go on. As in
+   wait_key_release, that lasts for at most 250 ticks. */
+static int32_t ending_key(int32_t key, bool *held, int32_t since) {
+    enum { LONGEST = 250 };
+    if (!*held) return key;
+    bool still = anything_held();
+    if (!still) wait_key_release(U32(g_controls));      /* returns at once, and forgets what the key has typed meanwhile */
+    *held = still && get_ticks() - since < LONGEST;
+    return 0;
+}
+
 /* Show the ending after the last fight of the story, line by line at each key press, or what
    there is instead for a player without it (see ending_load). */
 void ending_show(void) {
@@ -250,11 +271,12 @@ void ending_show(void) {
 
     int32_t part = 0;
     gptr text = 0;                          /* the end of the line shown, see str_first_line */
-    bool present = true, done = false, load = true;
+    bool present = true, done = false, load = true, tinted = false, held = false;
+    int32_t held_since = 0;
     while (!done) {
         if (load) {
             ICOUNT(210);
-            load = false;
+            load = tinted = false;
             backdrop_replace(0x4B, 0x80828 /* "end.cpp" */);
             palette_set_level(g_screen, 0);
             palette_keep();
@@ -271,8 +293,9 @@ void ending_show(void) {
             ticks_since_last_frame(g_screen, 0);
         }
         ICOUNT(70);
-        int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFF);
+        int32_t key = ending_key((int16_t)menu_input_read(U32(g_controls), 0xFF), &held, held_since);
         ending_frame_draw();
+        ending_fade_finish(&tinted);
         finale_step(U32(g_ending_step));
         finale_drawn();
         gptr font = U32(g_font);
@@ -288,7 +311,8 @@ void ending_show(void) {
         ICOUNT(230);
         bool more = U8(text) != 0;
         if (U8(g_melee_extra)) {
-            wait_key_release(U32(g_controls));
+            if (FIXED && more) held = true, held_since = get_ticks();
+            else wait_key_release(U32(g_controls));
             present = true;
             if (more) text = str_first_line(text + 1);
             else if (part < PARTS - 1) {
@@ -303,7 +327,7 @@ void ending_show(void) {
         } else {
             done = true;
         }
-        palette_take_current();
+        if (done || !FIXED) palette_take_current();     /* the next screen fades out from there; before that, a fade would get stuck */
     }
     finale_leave();
     if (!U8(g_melee_extra)) run_order_program();

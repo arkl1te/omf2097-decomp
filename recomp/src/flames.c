@@ -2,7 +2,9 @@
  *
  * Each torch has only four pictures, shown for 4 to 8 ticks each. When the arena has been loaded, seven more are made between
  * each of them and the next, so that a burning torch looks different in nearly every frame. Their scripts stay as they are, with
- * the light on the walls that belongs to them: only the picture is another one (flames_picture). The fight never sees any of this:
+ * the light on the walls that belongs to them: only the picture is another one (flames_picture). The four themselves are replaced,
+ * too, by ones that are made like the others: they also have some of the wall around the flame, and other corners, so among the
+ * others they would stand out for a moment, above all as the window draws the fire itself (fire.c). The fight never sees any of this:
  * what touches a robot looks for the colours of robots alone, and a frame takes as long as before (draw_list_instead).
  *
  * A picture in between comes from finding out where each pixel of a flame goes: to one of the next picture, such that all of them
@@ -14,7 +16,7 @@
 #include "flames.h"
 
 enum { FIRST_TORCH = 1, TORCHES = 4 };                  /* animations of the arena */
-enum { PICTURES = 4, STEPS = 8 /* from one picture to the next */, BETWEEN = STEPS - 1, MOST_TICKS = 200 };
+enum { PICTURES = 4, STEPS = 8 /* from one picture to the next */, MOST_TICKS = 200 };
 enum { WIDTH = 40, HEIGHT = 60, MOST_PIXELS = 500 /* of a flame */, SIDE = 2, ABOVE = 6 /* room around the pictures */ };
 
 /* The colours of flames, from the darkest to the brightest: the heat of a pixel is its place here. 0 = no flame. */
@@ -208,7 +210,7 @@ static void picture_between(double part, picture result) {
 
 /* ---- the torches -------------------------------------------------------------------------------------------- */
 
-static gptr sprites;                    /* BETWEEN after each of the PICTURES of each torch; made once and kept */
+static gptr sprites;                    /* STEPS for each of the PICTURES of each torch: itself and those after it; made once and kept */
 static bool made;                       /* without a mistake */
 static bool burning;                    /* the screen that is shown now is the Fire Pit, and has them */
 static struct {
@@ -217,7 +219,7 @@ static struct {
 } torches[TORCHES];
 
 static gptr sprite_between(int32_t torch, int32_t number, int32_t step) {
-    return sprites + (uint32_t)((torch * PICTURES + number) * BETWEEN + step - 1) * 0x10;
+    return sprites + (uint32_t)((torch * PICTURES + number) * STEPS + step) * 0x10;
 }
 
 /* Read the flame in a sprite; the wall around it is in there, too. (left, top) is the picture's corner on the screen. */
@@ -261,8 +263,9 @@ static bool torch_make_sprites(gptr button, int32_t torch) {
     for (int32_t i = 0; i < PICTURES; i++) {
         ways_find(pictures[i], pictures[(i + 1) % PICTURES], bottom - 1 - top);
         if (!from_count || !to_count) return false;
-        for (int32_t step = 1; step < STEPS; step++) {
-            picture_between((double)step / STEPS, between);
+        for (int32_t step = 0; step < STEPS; step++) {
+            if (step) picture_between((double)step / STEPS, between);
+            else memcpy(between, pictures[i], sizeof between);
             for (int32_t k = 0; k < WIDTH * HEIGHT; k++) between[k / WIDTH][k % WIDTH] = colors[between[k / WIDTH][k % WIDTH]];
             sprite_from_pixels(sprite_between(torch, i, step), between[0], WIDTH, left, top, WIDTH, bottom - top);
         }
@@ -294,7 +297,7 @@ static bool torch_read_script(gptr button, int32_t torch) {
 
 /* The Fire Pit has just been loaded. */
 void flames_prepare(gptr screen) {
-    enum { LOADED = 0x40, COUNT = TORCHES * PICTURES * BETWEEN };
+    enum { LOADED = 0x40, COUNT = TORCHES * PICTURES * STEPS };
     if (!FIXED) return;
     for (int32_t i = 0; i < TORCHES; i++) {
         gptr button = BUTTON(screen, FIRST_TORCH + i);
@@ -323,6 +326,6 @@ gptr flames_picture(int32_t number, int32_t tick, gptr sprite) {
     if (!burning || i < 0 || i >= TORCHES || tick < 0) return 0;
     tick %= torches[i].ticks;
     int32_t picture = torches[i].at[tick].picture, step = torches[i].at[tick].step;
-    if (!step || step >= STEPS || sprite != BUTTON(U32(g_buttons), number) + BTN_SPRITES + (uint32_t)picture * 0x10) return 0;
+    if (step >= STEPS || sprite != BUTTON(U32(g_buttons), number) + BTN_SPRITES + (uint32_t)picture * 0x10) return 0;
     return sprite_between(i, picture, step);
 }

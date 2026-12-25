@@ -5,6 +5,7 @@
 #include "dents.h"
 #include "glow.h"
 #include "guest.h"
+#include "newsphoto.h"
 #include "particles.h"
 #include "runtime.h"
 
@@ -153,6 +154,9 @@ static void palette_work_touch(gptr screen, int32_t first, int32_t count) {
     old = U8(screen + SCREEN_WORK_FIRST);
     if (first + count > old + U8(screen + SCREEN_WORK_COUNT)) U8(screen + SCREEN_WORK_COUNT) = (uint8_t)(first + count - old);
 }
+
+/* Has something changed the colours of this frame? */
+bool palette_work_active(gptr screen) { return U8(screen + SCREEN_STATE) & 8; }
 
 /* Give `count` working colours from `first` on others of our own, which takes the game no time. */
 void palette_work_set(gptr screen, uint32_t first, uint32_t count, const uint8_t (*colors)[3]) {
@@ -465,6 +469,7 @@ void dirty_mark_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
 
 /* Show the frame: palette changes, the timed message box if one is up, then every dirty cell. */
 void frame_present(void) {
+    news_photo_develop();
     palette_present(g_screen);
     if (U32(g_message_duration)) {
         uint32_t ends = U32(g_message_duration) + U32(g_message_start);

@@ -95,14 +95,14 @@ static void marks_load(void) {
 
 /* ---- the spots on each robot ---------------------------------------------------------------------------------- */
 
-enum { MOST_PICTURES = 400, NONE = -1 };
+enum { MOST_PICTURES = 1000, NONE = -1 };
 static struct robot {
     bool asked;
     SDL_AtomicInt ready;                /* the other thread is done with it */
     int32_t count;                      /* the first one is that of the mechanic's screen, as large as in fights */
     struct body bodies[MOST_PICTURES];
     struct spots *spots;                /* for each picture */
-    int16_t pictures[MOVES][SPRITES], poses[SPRITES];   /* their numbers; NONE = nothing to put marks on */
+    int16_t pictures[MOVES][SPRITES], poses[POSES_SPRITES];   /* their numbers; NONE = nothing to put marks on */
 } robots[MODELS];                       /* kept until the game ends, as the pictures of a robot are always the same */
 
 /* Go through a sprite's data: calls `run` with the place in the data of each run of pixels, and in the picture. */
@@ -202,7 +202,7 @@ static void pictures_copy(struct robot *r, gptr har) {
             if (before != NONE && (move == STATE_STAND || move == STATE_WON)) r->bodies[before].upright = true;
         }
     }
-    for (uint32_t i = 0; i < SPRITES; i++) {
+    for (uint32_t i = 0; i < POSES_SPRITES; i++) {
         gptr sprite = poses_sprite(har_side(har), i);
         if (sprite) r->poses[i] = picture_add(r, sprite, NONE);
     }
@@ -420,7 +420,7 @@ void dents_frame_begin(bool fight) {
 static int32_t picture_of(const struct robot *r, uint32_t side, gptr sprite) {
     uint32_t at = sprite - MOVE(U32(g_player1 + 4 * side), 0), move = at / 0x230, i = (at % 0x230 - 0x0C) / SPRITE_RECORD;
     if (move < MOVES && i < SPRITES) return r->pictures[move][i];
-    for (i = 0; i < SPRITES; i++)
+    for (i = 0; i < POSES_SPRITES; i++)
         if (sprite == poses_sprite(side, i)) return r->poses[i];
     return NONE;
 }

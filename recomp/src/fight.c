@@ -7,14 +7,21 @@
  * wait_frame, show_frame). What the loop itself remembers is in struct fight; everything else is in the
  * game's memory. */
 #include "dents.h"
+#include "elements.h"
 #include "har.h"
 #include "icepit.h"
 #include "mirrors.h"
+#include "newsphoto.h"
+#include "night.h"
 #include "particles.h"
+#include "plant.h"
+#include "smoke.h"
 #include "presence.h"
 #include "rain.h"
 #include "sand.h"
 #include "shine.h"
+#include "stadium.h"
+#include "wind.h"
 #include "float.h"
 
 enum { FIRE = 1, ICE = 2 };                             /* g_hidden_opponent */
@@ -60,17 +67,69 @@ static void bars_ends(int32_t y, int32_t rows, int32_t shown1, int32_t shown2, u
     }
 }
 
+/* What hits have just cost. Not part of the original, where a bar only shrinks by and by: here it shrinks at once, and what
+   was lost stays in another colour for a while and then goes away. A hit that comes meanwhile adds to it, so the damage of a
+   combo is seen as a whole. Only this drawing knows of it. */
+struct loss {
+    int32_t left;                       /* percent, in the last frame */
+    int32_t full, end;                  /* the bar's full part, and up to where it shows what was lost */
+    int32_t wait;                       /* frames until that begins to go away */
+    bool changed;                       /* to be shown again */
+};
+enum { HEALTH = 0, STAMINA = 2 };
+static struct loss losses[4];           /* health and stamina of both players */
+
+/* In a new frame there is `left` of a bar, and the game would show `shown`. */
+static void loss_advance(struct loss *l, int32_t left, int32_t shown, bool beaten) {
+    enum { STAYS = 24 /* frames: half a second */ };
+    int32_t full = shown, end = l->end;
+    if (!particles_smooth()) {
+        end = full;
+    } else {
+        if (left < 0) left = 0;
+        if (left < full) full = left;
+        if (!(U8(g_replay_flags) & REPLAY_PAUSED)) {
+            if (left < l->left) l->wait = STAYS;
+            else if (l->wait) l->wait--;
+            else end--;
+            l->left = left;
+        }
+        if (end < full || beaten) end = full;
+    }
+    if (full != l->full || end != l->end) l->changed = true;
+    l->full = full, l->end = end;
+}
+
+/* Draw what was lost next to the full parts of both bars, from where these end. */
+static void losses_draw(int32_t y, int32_t rows, const struct loss *l) {
+    enum { LIGHT = 0xCF, COLOR = 0xF3, DARK = 0xCC };   /* yellow */
+    int32_t lost1 = l[0].end - l[0].full, lost2 = l[1].end - l[1].full;
+    for (int32_t row = 0; row < rows; row++) {
+        gptr p = frame_row(y + row);
+        uint8_t color = row == 0 ? LIGHT : row == rows - 1 ? DARK : COLOR;
+        if (lost1) {
+            memset(mem + p + BAR1_X + BAR_WIDTH - l[0].end, color, (uint32_t)lost1);
+            U8(p + BAR1_X + BAR_WIDTH - (uint32_t)l[0].end) = LIGHT;
+        }
+        if (lost2) {
+            memset(mem + p + BAR2_X + l[1].full, color, (uint32_t)lost2);
+            U8(p + BAR2_X + (uint32_t)l[1].end) = DARK;
+        }
+    }
+}
+
 /* Draw both health bars. They move by one percent per frame towards the health there is. */
 void health_bars_draw(void) {
     enum { Y = 4, ROWS = 8 };
     ICOUNT(75);
     gptr pilot[2] = {U32(g_pilot1), U32(g_pilot2)};
+    int32_t left[2];
     if (!pilot[0] || !pilot[1]) return;
     if (U16(pilot[0] + PILOT_HEALTH) == U16(pilot[0] + PILOT_HEALTH_MAX) && U16(pilot[1] + PILOT_HEALTH) == U16(pilot[1] + PILOT_HEALTH_MAX))
         U16(g_health_shown1) = U16(g_health_shown2) = 100;
     for (uint32_t i = 0; i < 2; i++) {
         gptr shown = g_health_shown1 + 2 * i;
-        int32_t health = I16(pilot[i] + PILOT_HEALTH) * 100 / I16(pilot[i] + PILOT_HEALTH_MAX);
+        int32_t health = left[i] = I16(pilot[i] + PILOT_HEALTH) * 100 / I16(pilot[i] + PILOT_HEALTH_MAX);
         if (!U16(shown)) U16(shown) = (uint16_t)health;
         if (!(U8(g_replay_flags) & REPLAY_PAUSED) && health != I16(shown)) {
             U16(shown) = (uint16_t)(U16(shown) + (health < I16(shown) ? -1 : 1));
@@ -82,8 +141,11 @@ void health_bars_draw(void) {
 
     static const struct bar_colors top = {0xB9, 0xB9, 0xB7, 0xB7, 0xBE}, middle = {0xF9, 0xF9, 0xF6, 0xF6, 0xBE},
                                    bottom = {0xBE, 0xBE, 0xB4, 0xB4, 0xBE};
-    int32_t shown1 = I16(g_health_shown1), shown2 = I16(g_health_shown2);
+    struct loss *lost = &losses[HEALTH];
+    for (uint32_t i = 0; i < 2; i++) loss_advance(&lost[i], left[i], I16(g_health_shown1 + 2 * i), false);
+    int32_t shown1 = lost[0].full, shown2 = lost[1].full;
     for (int32_t row = 0; row < ROWS; row++) bars_row(Y + row, shown1, shown2, row == 0 ? top : row == ROWS - 1 ? bottom : middle);
+    losses_draw(Y, ROWS, lost);
     bars_ends(Y, ROWS, shown1, shown2, 0xB7, 0xB4);
 }
 
@@ -127,12 +189,15 @@ void stun_bars_draw(void) {
         }
     }
 
-    int32_t shown1 = I16(g_stun_shown1), shown2 = I16(g_stun_shown2);
+    struct loss *lost = &losses[STAMINA];
+    for (uint32_t i = 0; i < 2; i++) loss_advance(&lost[i], left[i], I16(g_stun_shown1 + 2 * i), pilot_beaten(U32(g_pilot1 + 4 * i)));
+    int32_t shown1 = lost[0].full, shown2 = lost[1].full;
     bool lit = U8(g_stun_blink) & BLINK_FRAMES;
     struct bar_colors top = {0xB9, 0xB9, 0xE2, 0xE2, 0xBD}, bottom = {0xBD, 0xBD, 0xE0, 0xE0, 0xBD}, middle = {0xF9, 0xF9, 0xF8, 0xF8, 0xBD};
     if (blinks[0] && lit) middle.empty1 = 0xBE, middle.full1 = blink_color[0];
     if (blinks[1] && lit) middle.empty2 = 0xBE, middle.full2 = blink_color[1];
     for (int32_t row = 0; row < ROWS; row++) bars_row(Y + row, shown1, shown2, row == 0 ? top : row == ROWS - 1 ? bottom : middle);
+    losses_draw(Y, ROWS, lost);
     bars_ends(Y, ROWS, shown1, shown2, 0xE2, 0xE0);
 }
 
@@ -171,6 +236,11 @@ void status_draw(void) {
     gptr pilot1 = U32(g_pilot1), pilot2 = U32(g_pilot2);
     gptr robot1 = lang_string(ROBOTS + I8(pilot1 + PILOT_MODEL)), robot2 = lang_string(ROBOTS + I8(pilot2 + PILOT_MODEL));
     rain_status_begin();
+    wind_status_begin();
+    stadium_status_begin();
+    night_status_begin();
+    plant_status_begin();
+    smoke_status_begin();
     health_bars_draw();
     stun_bars_draw();
     for (uint32_t i = 0; i < 2; i++)
@@ -189,6 +259,11 @@ void status_draw(void) {
     points_draw(false);
     if (U8(U32(g_player2) + HAR_INPUT) != INPUT_COMPUTER) points_draw(true);
     rain_status_end();
+    wind_status_end();
+    stadium_status_end();
+    night_status_end();
+    plant_status_end();
+    smoke_status_end();
 }
 
 /* ---- a fight ------------------------------------------------------------------------------------- */
@@ -473,6 +548,7 @@ static void prepare_fight(struct fight *f) {
     draw_background();
     for (uint32_t i = 0; i < 2; i++)
         for (uint32_t k = 0; k < 3; k++) anim_recolor(MOVE(U32(g_player1 + 4 * i), MOVE_SCRAP + k));
+    plant_shadow_draw();
     frame_save(U32(g_buttons));
     palette_set_brightness(g_screen, 0, 0, 0xFF);
     gmemcpy(U32(g_back_buffer), U32(g_frame_buffer), FRAME_SIZE);
@@ -484,8 +560,14 @@ static void prepare_fight(struct fight *f) {
     particles_prepare();
     dents_prepare();
     rain_begin();
+    wind_begin();
+    stadium_begin();
+    night_begin();
+    plant_begin();
+    smoke_begin();
     mirrors_begin();
     shine_begin();
+    elements_begin();
     sand_begin();
     U32(g_screen + SCREEN_FRAMES) = 0;
     for (uint32_t i = 0; i < 2; i++) {
@@ -576,6 +658,7 @@ static bool start_round(struct fight *f) {
     particles_clear();
     round_lamps_show();
     memset(mem + g_bars_changed, 1, 6);
+    memset(losses, 0, sizeof losses);
     voices_stop_all();
     U8(g_pause_allowed) = 1;
     if (U8(g_net_lost)) {
@@ -836,6 +919,7 @@ static void wait_frame(void) {
 
 /* Show the frame: what has changed of the arena, and of the bars. */
 static void show_frame(void) {
+    enum { FIRST_BAR = 2 };             /* in g_bars_changed, in the same order as `losses` */
     static const struct { uint8_t bar; int16_t x0, y0, x1, y1; } parts[] = {
         {4, 4, 13, 105, 17}, {5, 216, 13, 317, 17},     /* stun */
         {2, 4, 4, 105, 12}, {3, 216, 4, 317, 12},       /* health */
@@ -843,9 +927,14 @@ static void show_frame(void) {
     };
     ICOUNT(35);
     for (uint32_t i = 0; i < 6; i++) {
-        if (!U8(g_bars_changed + parts[i].bar)) continue;
+        struct loss *lost = parts[i].bar >= FIRST_BAR ? &losses[parts[i].bar - FIRST_BAR] : NULL;
+        bool changed = U8(g_bars_changed + parts[i].bar), only_lost = !changed && lost && lost->changed;
+        if (lost) lost->changed = false;
+        if (!changed && !only_lost) continue;
+        if (only_lost) cost_free_begin();               /* the original wouldn't do it */
         ICOUNT(8);
         screen_copy_rect(g_screen, parts[i].x0, parts[i].y0, parts[i].x1, parts[i].y1);
+        if (only_lost) cost_free_end();
         U8(g_bars_changed + parts[i].bar) = 0;
     }
     if (U16(g_redraw_all)) screen_present_all();
@@ -1031,6 +1120,7 @@ static bool another_round(void) {
 /* Free what the fight has needed. Two new robots take the place of the old ones, as other screens use them. */
 static void clean_up(void) {
     ICOUNT(110);
+    news_photo_fight_ends(by_computer(U32(g_player2)) && !U8(g_fight_left));
     particles_fight_ends();
     sand_stop();
     copy_palette(g_robot_palette, g_screen + SCREEN_PALETTE_WORK);
@@ -1089,8 +1179,14 @@ uint32_t fight_run(int32_t unused) {
             f.ends = false;
             if (!start_round(&f)) {
                 rain_stop();
+                wind_stop();
+                stadium_stop();
+                night_stop();
+                plant_stop();
+                smoke_stop();
                 mirrors_stop();
                 shine_stop();
+                elements_stop();
                 sand_stop();
                 return 0;
             }

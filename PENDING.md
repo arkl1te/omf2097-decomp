@@ -60,12 +60,17 @@ fixed" in [recomp/README.md](recomp/README.md)).
 The automated tests can't judge these. Start the windowed build and:
 
 - [x] Music and sound effects, a two-player match, and the news and mechanic screens (played on 2026-12-23, no problems).
-- [ ] Finish the one-player game and read its ending. It used to get stuck on the text.
+- [ ] Finish the one-player game and read its ending. It used to get stuck on the text, and too dark when a key was pressed while it faded in.
 - [ ] Fight with `BIG` 9 (hold B, I, G and 9): the fight should keep its speed, and the scrap fly smoothly.
-- [ ] Destroy a robot in each arena: do sparks and scrap fly far enough in depth, and are they the right size? `DEEP` in `flight_begin`,
+- [ ] Throw Flail and knock it down: do its chains only move by themselves then, do they feel heavy enough, and do they get back to the painted ones without a jump when it has
+      got up? `GRAVITY`, `AIR` and `SLIDES` at the top of `recomp/src/chains.c` and `hangs_loose` in `recomp/src/flail.c` set that.
+- [ ] Do Flail's two whirling attacks (down, then punch or kick) and its victory look smooth?
+- [ ] Destroy a robot in each arena: do sparks and scrap fly far enough in depth, and are they the right size? `DEEP` in `flight_deepen`,
       `LOWEST` in `room_prepare` and the table `rooms` (`recomp/src/particles.c`) set that.
 - [ ] Destroy robots of different sizes, such as Jaguar and Flail: do they get hot at the right pace, and are the pieces too many or too few?
       `HEATS`, `STAYS` and `COOLS` in `recomp/src/heat.c` and `USUAL` in `explosion_pieces` (`recomp/src/hits.c`) set that.
+- [ ] Destroy a robot with each robot, Pyros for the sparks: is twice the scrap and four times the sparks the right amount? `SCRAP_SHOWN` and
+      `SPARKS_SHOWN` (`recomp/src/hits.c`) set that. Flail's and Nova's destructions haven't been seen with it yet.
 - [ ] Destroy a robot next to a rod in the Desert: do sparks and scrap bounce off the force field where you would expect it?
 - [ ] Destroy a robot in the Danger Room: does scrap get dark at the right pace towards the back and higher up? `light_on_ground` and
       `light_at` (`recomp/src/particles.c`) set that.
@@ -74,30 +79,94 @@ The automated tests can't judge these. Start the windowed build and:
 - [ ] Win the North American tournament, or press E in the mech lab with a pilot who has: the gates and the shadow behind them should
       close smoothly, in 20 seconds.
 - [ ] Win the Katushai tournament, or press E in the mech lab with a pilot who has: lightning and thunder should come every 5 to 6 seconds
-      on average, at random.
+      on average, at random. Do the clouds drift at the right pace, and do lightning and thunder fade out as they should? The numbers are at the top of
+      `recomp/src/storm.c`, those of the thunder in `die_away` (`recomp/runtime/masi.c`).
+- [ ] Win the WAR Invitational, or choose it in ENDINGS in the main menu: does the flag wave well, is the wind uneven enough, and do the clouds drift at the right pace?
+      `WAVE_TAKES`, `FASTER`, `FARTHER`, `RIPPLE` and the table `layers` at the top of `recomp/src/banner.c` set that.
+- [ ] Win a one-player game, or a tournament, and look for its ending in ENDINGS in the main menu (see "Endings" in the README).
 - [ ] Finish the one-player game and watch its ending: does the light in the lift go down evenly, also over the face, and does the ship fly smoothly until it is
-      at the moon? The ways in the lift are in `movers`, how long the light takes for a row of the face is `TAKES` in `lift_rest` (`recomp/src/finale.c`).
+      at the moon? The ways in the lift are in `movers`, how fast the light crosses the face and how soft its edges are is in `FACE_SPEED` and `FACE_SOFT` (`recomp/src/finale.c`).
+- [ ] Win the World Championship, or press E in the mech lab with a pilot who has: does the robot move well from pose to pose? Look at Shadow's arms and
+      Katana's blades above all. The joints are in `recomp/src/champion_joints.h`, how early a robot leaves a pose it stays in is in `leaves` (`recomp/src/champion.c`).
+- [ ] Call Fire and Ice in the Fire Pit (on the higher levels, after a destruction): does the robot now really go down into the hole, whichever robot it is?
+- [ ] Fight in the Fire Pit: is the smoke below the ceiling just visible on your monitor, and does it drift at the right pace? `THICK` and `SPEED` in `recomp/src/smoke.c`.
 - [ ] Look at the torches in the Fire Pit: do the flames move well, and at the right pace? `RISE` and `ALONE` in `recomp/src/flames.c` set how
       far they rise and how much their pixels stay together.
-- [ ] Do Jaguar's scrap and destruction moves: do the pictures between the poses look right in motion? The joints in `poses` and the time in
+- [ ] Fight with Pyros, and in the Fire Pit: do the flames move at the right pace, do the jets have enough turbulence, and do too many flames come off or too few?
+      `JET`, `WILD`, `WAVES`, `FLAMES` and `EMBERS` at the top of `recomp/src/fire.c` set that.
+- [ ] Fight in the Desert with hazards on: do the planes' muzzle flashes look right in motion? `rays` in `flash_draw` (`recomp/src/fire.c`) sets their shape.
+- [ ] Do Pyros's Fire Spin (down, let go, punch), on the ground and in a jump: does the ring look right in motion, and is it wide and long enough? `SLASH`, `SLASH_LASTS`,
+      `SLASH_IN` and `SLASH_UP` at the top of `recomp/src/fire.c` set that.
+- [ ] Do Jaguar's scrap and destruction moves: do the pictures between the poses look right in motion? The joints in `finisher_poses` and the time in
       `script_read` (`recomp/src/poses.c`) set that.
+- [ ] Do Katana's scrap move (after the last blow: forward, down-forward, down, down-back, back and punch) and its destruction (during it: back, down-back,
+      down, down-forward, forward and punch): do the swords swing smoothly, and do their trails go away at the right pace? The joints are in `recomp/src/katana_joints.h`, `TRAIL_SHRINKS` is in `recomp/src/katana.c`.
+- [ ] Do Jaguar's suplex (forward and punch, close to the opponent), then hold back, seen from where the opponent is now, and kick: does the roundhouse kick come every
+      time? Jaguar now turns round as soon as the suplex ends, also without a key pressed.
+- [ ] Do Jaguar's overhead throw (in a jump: down and punch, above the opponent) on robots of different sizes: does it look smooth, and does the opponent stay in
+      Jaguar's hands? The joints in `throw_poses` and how the opponent turns in `holds` (`recomp/src/poses.c`) set that.
+- [ ] Do Jaguar's suplex (forward and punch, close to the opponent) on robots of different sizes: does the opponent go over Jaguar smoothly, and does it stay on its
+      head for long enough? `helds` and `STAYS` in `recomp/src/jaguar.c` set that.
+- [ ] Do Jaguar's strong crouching punch (down-back and punch): do the arms swing smoothly? The joints are in `recomp/src/jaguar_joints.h`.
+- [ ] Do Jaguar's roundhouse kick (back and kick): does the turn look right, above all when Jaguar turns its front to you again? The joints are in `kick_poses`
+      (`recomp/src/jaguar_joints.h`).
+- [ ] Do Jaguar's sweep (down-back and kick): is the turn smooth, above all where Jaguar is seen from the side before it faces you? The joints are in `sweep_poses`
+      (`recomp/src/jaguar_joints.h`).
+- [ ] Jump forwards and back with Jaguar, also right after crouching for a higher jump: is the flip smooth and even? `flip_way` in `recomp/src/jaguar_joints.h` sets when each pose comes.
+      Also pause in the middle of a flip: Jaguar must stay as it is.
+- [ ] Do Flail's spinning throw (forward, forward, kick) on robots of different sizes: does it look like a real turn, and do you like the opponent's stretched
+      arms? How far it leans is in `lean_at`, how far away it is in `opponent_make` (`FAR`, `LARGER`, `LOWER`), and Flail's joints are in `joints` (`recomp/src/spin.c`).
+- [ ] Fight with Gargoyle: is the wind of its jumps, charges and dives strong enough, and does it hide too much? `MIST`, `MIST_FADES`, `THRUST`, `RIBBON` and
+      `STREAK` at the top of `recomp/src/gusts.c` set that.
+- [ ] Look at the shadows that robots leave behind, in Jaguar's overhead throw and leap (down, forward, punch) and in the moves of Thorn, Electra, Katana and
+      Flail: are they dark enough, and do they fade at the right pace? `DARKEST`, `DENSITY` and `LASTS` in `recomp/src/trail.c` set that.
+- [ ] Destroy an opponent with each robot (Shadow has no victory pose after it): does the way to the victory pose look right in motion? The joints in
+      `recomp/src/victory_joints.h` set that.
 - [ ] Look at the spikes in the Danger Room, with hazards on: do they and their shadows come out and go back smoothly (`recomp/src/spikes.c`)?
+- [ ] Fight in the Danger Room: do the clouds at the top drift at the right pace, and are they clear enough (the numbers at the top of `recomp/src/night.c`)?
 - [ ] Throw a robot against a force field in the Desert: does the field go out smoothly, and at the right pace? The moments in `script_read`
       (`recomp/src/fields.c`) set that.
 - [ ] Watch the spotlights behind the main menu for a while: do they move evenly, and do they wait often and long enough where they turn
       around (`WAITS_OFTEN` and `wait` in `recomp/src/spotlight.c`)?
 - [ ] Fire Jaguar's Concussion Cannon (down, back, punch), and steer it in hyper mode: does the trail follow it well, and is it as long and as
       bright as you like? `TRAIL` and `trail_end` in `recomp/src/shot.c` set that.
+- [ ] Throw Chronos's crystal (down, back, punch, or a half circle back and punch for the slow one): does it turn well in motion, and do you like the colours on
+      the way, green between blue and yellow above all? `heat_colors` and `crystal_shape` in `recomp/src/shot.c` set that.
+- [ ] Fight with Electra, and in the Power Plant with hazards on: does the electricity flicker at the right pace, and are there too many sparks or too few?
+      `STRIKE`, `THIN`, `ROUGH`, `BRANCH_EACH` and `SPARKS` at the top of `recomp/src/electric.c` set that.
 - [ ] Fight in the Stadium: do the robots shine enough in the middle, and do the highlights look right in motion (the numbers at the top of
       `recomp/src/shine.c`)?
+- [ ] Slam robots against the walls of the Stadium: do the lamps bend enough, and do they flicker often enough after several slams? `SWING`, `CHANCE` and
+      `CHANCE_GROWS` at the top of `recomp/src/lamps.c` set that, `DIM` in `recomp/src/stadium.c` how dark it gets. Do the clouds drift at the right pace
+      (`CLOUDS_SPEED` there)?
+- [ ] Slam robots against the walls of the Stadium many times: do bulbs fall out of the lamps often enough, or too often (`FALL_CHANCE` and `FALL_CHANCE_GROWS` in
+      `recomp/src/lamps.c`), and do they fall and break well (the numbers at the top of `recomp/src/bulbs.c`)?
+- [ ] Fight in the Stadium: do the walls look like stainless steel in motion, and are the reflections too strong or too weak? Are the plates rough enough, and
+      are the grooves and dents as clear as you like? `ROBOTS`, `ROUGH_UP`, `DETAIL`, `BRUSH`, `GROOVE` and `DENTS` at the top of `recomp/src/steel.c` set that.
+- [ ] Fight in the Stadium with several robots: do the four shadows of each begin at its feet, and look right in motion, also in jumps and near the walls, and are they too dark or too faint? `AT_THE_BACK`,
+      `BEHIND_US`, `ON_WALLS`, `LAMP_HIGH` and `RACK_WIDE` (how blurred they are) at the top of `recomp/src/shadows.c` set that.
 - [ ] Fight in the Ice Pit (left of the Stadium in a two-player game) and hit the spheres: does the ice feel right, do the spheres look right
       in motion (the numbers at the top of `recomp/src/pearl.c`), and are the reflections in the walls too strong or too weak (`STRENGTH` in `recomp/src/mirrors.c`)?
+- [ ] Fight Fire and then Ice (call them in the Fire Pit, on the highest levels): do the flames, the mist and the ice look right in motion, can both still be seen well enough
+      to fight them, and do the flames hide too much of your own robot? The numbers at the top of `recomp/src/fireman.c`, `iceman.c` and `vapor.c` set that.
+      Neither has been seen yet while it is destroyed.
+- [ ] Fight in the Power Plant: do the clouds drift at the right pace, and is the parallax strong enough, or do the near clouds pass too fast? `SPEED` and the
+      table `layers` at the top of `recomp/src/plant.c` set that.
+- [ ] Fight in the Power Plant: does the shadow of the fence look right next to those of the robots, and is it dark enough? `SHADOW_LEFT` in `recomp/src/plant.c` sets that.
 - [ ] Fight in the Power Plant with `OMF_RAIN=1`: does the rain look right in motion, and is it too hard or too light? `DROPS` in
       `recomp/src/rain.c` sets how much, `wind_change` how the wind changes, `ONE_IN` how often it rains without `OMF_RAIN`.
 - [ ] Fight a few rounds in the Desert, with hazards on for the jets: are the marks in the sand clear enough, or too much after a while? `WEIGHT` in
       `sand_robot` and `BY_DEPTH` in `color_at` (`recomp/src/sand.c`) set that, `LEFT` in `sand_time_goes_by` what is left of them in the next round.
+- [ ] Fight in the Desert: does the wind undo the marks in the sand at the right pace (`LEVELS` in `blow`, `recomp/src/sand.c`), and do the clouds move at the right one
+      (the numbers at the top of `recomp/src/clouds.c`)?
+- [ ] Destroy a robot in the Desert, in a breeze, a gust and a sandstorm: does the wind take sparks and scrap along strongly enough (`SPEED` and `GRIPS` in `wind_carries`), does
+      scrap on the ground move well, and does it get covered at the right pace (`COVERED_IN` and `MOST`, `recomp/src/particles.c`)?
+- [ ] Fight in the Desert, also with `OMF_SANDSTORM=1`: do the sand and the storm look right in motion, do gusts and storms come often enough, and can everything
+      still be seen well? The numbers at the top of `recomp/src/wind.c` set that.
 - [ ] Look at the dents and scratches on the robots while they lose health: are they the same as on the mechanic's screen, and do they stay in place well
       enough in motion? `CLEARER` in `recomp/src/dents.c` sets how strong they are.
+- [ ] Hit and get hit, also with combos: does the yellow part of the health and stamina bars, what was just lost, stay long enough, and is it clear? `STAYS` in
+      `loss_advance` and the colours in `losses_draw` (`recomp/src/fight.c`) set that.
 - [ ] Press F9 and F10 in a fight, and throw a robot against a wall of the Power Plant with hazards on (20 damage, more in the air).
 - [ ] Buy colours with the PAINT button of the BUY menu (see "Buying colours" in the README), and try them in a few tournaments:
       do the prices feel right? They are in `paint_price` in `recomp/src/paint.c`.
@@ -110,11 +179,12 @@ The automated tests can't judge these. Start the windowed build and:
       a flash as strong as Kreissack's were seen, put into a fight for a test (`WIDEST` in `recomp/runtime/bloom.c`).
 - [ ] Glow (see "Glow" in the README): is MEDIUM right on your monitor, in every arena? The strengths are in `arena_strengths` and
       `background_strengths` (`recomp/src/glow.c`), the width of the halos in `parts` (`recomp/runtime/bloom.c`).
-- [ ] Discord (see "Discord" in the README): create the application, enter its ID and upload the pictures, then look at the profile while playing.
-      So far only a stand-in for Discord has received the texts.
-- [ ] Play the Windows build on a real Windows: picture, sound, keys, mouse and Discord. So far it only ran in Wine, where it stayed in
-      step with the Linux build in a network match.
-- [ ] Play a network match between two computers. So far only two copies on one computer have played each other.
+- [ ] Discord (see "Discord" in the README): upload `arena_ice_pit.png` from `recomp/work/discord/` to the application, then look at the profile
+      while playing, also in the Ice Pit. So far the Discord app has only accepted the texts; nobody has looked at how they are shown.
+- [ ] Play the Windows build on a real Windows: picture, sound, keys, mouse and Discord. So far it only ran there without a window and
+      sound, played by random keys (2026-12-24, no problems).
+- [ ] Play a network match with somebody on another computer, also over the internet. So far a Linux and a Windows PC in the same Wi-Fi
+      stayed in step for 3 minutes, played by random keys.
 
 ## 4. Online play with rollback (proposal, for a separate repository)
 

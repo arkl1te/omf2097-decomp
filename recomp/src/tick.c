@@ -5,6 +5,7 @@
 #include "har.h"
 #include "icepit.h"
 #include "float.h"
+#include "stadium.h"
 
 enum { GROUND = 190 * 256, GROUND_Y = 190, LEFT_WALL_X = 20, RIGHT_WALL_X = 300, CLOSE = 4 * 256 };
 
@@ -70,6 +71,25 @@ static void tint(gptr har) {
 
 /* ---- the end of a move --------------------------------------------------------------------------- */
 
+/* A throw can leave the opponent behind the robot, as Jaguar's suplex does. Turn round before the player's next input counts, and
+   take the direction that is held already for what it is now: back and kick was only a kick. The original turned a tick or more
+   later, once a direction had been read or the opponent was on the ground. */
+static void turn_after_throw(gptr har, gptr opponent) {
+    enum { HISTORY = 20 };
+    int32_t x = I32(har + HAR_X), other = I32(opponent + HAR_X);
+    if (har_faces_left(har) ? other - CLOSE <= x : other + CLOSE >= x) return;
+    har_face(har, !har_faces_left(har));
+    static const uint8_t mirrored[9] = {0, 1, 8, 7, 6, 5, 4, 3, 2};
+    uint32_t direction = U8(har + HAR_DIRECTION);
+    if (direction > 8 || mirrored[direction] == direction) return;
+    direction = mirrored[direction];
+    U8(har + HAR_DIRECTION) = (uint8_t)direction;
+    U32(har + HAR_DIR_LAST) = direction;
+    U32(har + HAR_DIR_TIME) = 0;
+    gmemcpy(har + HAR_HISTORY + 1, har + HAR_HISTORY, HISTORY - 1);
+    U8(har + HAR_HISTORY) = (uint8_t)"589632147"[direction];
+}
+
 /* The robot's move has ended: go on standing, crouching or falling. */
 static void end_move(gptr har, gptr opponent) {
     ICOUNT(80);
@@ -97,6 +117,7 @@ static void end_move(gptr har, gptr opponent) {
         }
         return;
     }
+    if (FIXED && move_category(m) == CAT_THROW) turn_after_throw(har, opponent);
     bool down = direction >= 4 && direction <= 6;
     bool crouches = down && ((U8(har + HAR_JUMP_FLAGS) & 0x40) || !(U8(har + HAR_FACING) & 0x7C));
     U8(har + HAR_STATE) = crouches ? STATE_CROUCH : STATE_STAND;
@@ -363,6 +384,7 @@ static void wall_bounce(gptr har, gptr opponent) {
         U8(har + HAR_BONUS) &= 0xF9;
         arena_shake(arena, pixel(push), 0);
         har_hit_wall(pixel(I32(har + HAR_X)), pixel(I32(har + HAR_Y)), (uint32_t)((speed >> 8) / 2), har_side(har));
+        stadium_slam(x, 0.45f + (float)speed / (20 << 8));
         U8(opponent + HAR_FLAGS) &= (uint8_t)~HAR_THROWING;
         bool left = I32(har + HAR_X) >> 8 < 160;
         har_face(har, left);
@@ -373,6 +395,7 @@ static void wall_bounce(gptr har, gptr opponent) {
         U32(har + HAR_SPEED_Y) = 0x4C;
     } else {
         (x < 160 ? button20_start : button21_start)(push >> 8);
+        stadium_slam(x, 0.1f + (float)speed / (20 << 8));
     }
     U32(har + HAR_SPEED_X) = 0;
 }

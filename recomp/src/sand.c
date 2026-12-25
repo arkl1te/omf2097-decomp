@@ -1,8 +1,8 @@
 /* Marks in the sand of the Desert: footprints, trails, and holes where something hits the ground. Not part of the original.
  *
  * The sand has a height at each place of the ground. Whatever touches it presses it down, and what it pushes away piles up
- * around it; where that gets too steep the sand slides back. The marks stay for the whole fight, but the wind fills them up in
- * part between the rounds, when it gets later in the Desert.
+ * around it; where that gets too steep the sand slides back. The wind (wind.c) undoes the marks: slowly while there is only a breeze,
+ * and within seconds in a gust. Between the rounds, when it gets later in the Desert, more time goes by.
  *
  * In the picture the sand has colours of its own, from dark to bright, at every time of day. A mark makes some pixels of the
  * background darker or brighter by choosing another one of these, before anything else is drawn on it. So shadows, the slow
@@ -15,6 +15,7 @@
 #include "particles.h"
 #include "sand.h"
 #include "tags.h"
+#include "wind.h"
 
 enum { WIDTH = SCREEN_PITCH, HEIGHT = 200, GROUND = 190 };
 enum { DARKEST = 97, BRIGHTEST = 127 };                 /* the colours of the sand; no others in the picture are among them */
@@ -194,6 +195,41 @@ static void settle(void) {
     moving = is_empty(next) ? nothing : wider(next, TIMES, TIMES);
 }
 
+/* The wind carries sand from the piles into the holes: marks move a little with it, get softer, and level out. What stands on the sand
+   holds it. */
+static void blow(void) {
+    enum { EACH = 3 /* frames */ };
+    const float SECONDS = EACH / 48.0f, LEVELS = 0.6f /* of a mark, in a second, by a wind of 1 */, CREEPS = 2.4f /* cells in a second */, GONE = 0.04f;
+    static int32_t waits;
+    static float levels[ACROSS], creeps[ACROSS], old[ACROSS];
+    if (!wind_blows() || ++waits % EACH) return;
+    int32_t from = wind_direction() > 0 ? -1 : 1;
+    for (int32_t x = 0; x < ACROSS; x++) {
+        float wind = wind_on_ground(x / FINER);
+        levels[x] = 1 - expf(-LEVELS * SECONDS * powf(wind, 1.35f));
+        creeps[x] = CREEPS * SECONDS * wind * fabsf(wind_direction());
+    }
+    struct area blown = nothing;
+    for (int32_t y = 0; y < DOWN; y++) {
+        float *row = height[y];
+        int32_t first = ACROSS, last = -1;
+        for (int32_t x = 0; x < ACROSS; x++)
+            if (row[x] != 0) first = x < first ? x : first, last = x;
+        if (last < 0) continue;
+        memcpy(old, row, sizeof old);
+        first = first ? first - 1 : 0, last = last < ACROSS - 1 ? last + 1 : last;
+        for (int32_t x = first; x <= last; x++) {
+            int32_t beside = x + from;
+            if (held[y][x]) continue;
+            float comes = beside >= 0 && beside < ACROSS && !held[y][beside] ? old[beside] : old[x];
+            float now = (old[x] + (comes - old[x]) * creeps[x]) * (1 - levels[x]);
+            row[x] = fabsf(now) < GONE ? 0 : now;
+        }
+        add(&blown, (struct area){first, y, last + 1, y + 1});
+    }
+    if (!is_empty(blown)) add(&changed, wider(blown, 3, 3));
+}
+
 /* ---- what leaves marks ---------------------------------------------------------------------------------------- */
 
 /* For each column of a sprite the row below its lowest pixel, 0 = nothing there. See draw_runs in sprite.c. Returns the lowest of all. */
@@ -270,6 +306,22 @@ void sand_hit(double x, double z, double speed) {
     hole(x, z, 1.8 + 0.22 * speed, 0.7 + 0.2 * speed);
 }
 
+/* Sand has gathered around something that lies at (x, z), so high. */
+void sand_heap(double x, double z, double radius, double high) {
+    double near = DISTANCE / (DISTANCE + z);
+    if (!leaves_marks() || near <= 0) return;
+    struct area a = clipped((struct area){(int32_t)floor((WIDTH / 2 + (x - radius) * near) * FINER), (int32_t)floor(row_at(z + radius)),
+                                          (int32_t)ceil((WIDTH / 2 + (x + radius) * near) * FINER) + 1, (int32_t)ceil(row_at(fmax(z - radius, 1 - DISTANCE))) + 1});
+    if (is_empty(a)) return;
+    for (int32_t row = a.y0; row < a.y1; row++)
+        for (int32_t column = a.x0; column < a.x1; column++) {
+            double part = hypot(x_of(column, row) - x, z_of(row) - z) / (radius * (1 + 0.3 * uneven(column, row))), to = high * (1 - part * part);
+            if (part < 1 && height[row][column] < to) height[row][column] = (float)to;
+        }
+    add(&moving, wider(a, 2, 2));
+    add(&changed, wider(a, 2, 2));
+}
+
 /* An object of the arena is new: is it a shot of the jets that hits the ground? */
 void sand_object(gptr o) {
     enum { SHOT = 13 /* the animation of the sand that it throws up */ };
@@ -331,6 +383,7 @@ void sand_stop(void) { there = false; }
 void sand_time_goes_by(void) {
     const float LEFT = 0.5f;
     if (!leaves_marks()) return;
+    particles_get_covered(1 - LEFT);
     for (int32_t y = 0; y < DOWN; y++)
         for (int32_t x = 0; x < ACROSS; x++) height[y][x] *= LEFT;
     changed = (struct area){0, 0, ACROSS, DOWN};
@@ -364,7 +417,8 @@ static uint8_t color_at(int32_t x, int32_t y) {
     if (fabs(more) < 0.5 && fabs(here) < 0.15) return own;
     int32_t least = own < MARK_DARKEST ? own : MARK_DARKEST, most = own > MARK_BRIGHTEST ? own : MARK_BRIGHTEST;
     if (more < 0 && own > least) more = (own - least) * (exp(more / (own - least)) - 1);        /* the darker, the slower */
-    int32_t color = own + (int32_t)lround(more + GRAINS * grain((uint32_t)x, (uint32_t)y));
+    double grains = fabs(more) + fabs(here) < 1 ? GRAINS * (fabs(more) + fabs(here)) : GRAINS;      /* a mark that is nearly gone has none */
+    int32_t color = own + (int32_t)lround(more + grains * grain((uint32_t)x, (uint32_t)y));
     return (uint8_t)(color < least ? least : color > most ? most : color);
 }
 
@@ -375,6 +429,7 @@ void sand_draw(void) {
     if (!leaves_marks()) return;
     if (!paused()) {
         settle();
+        blow();
         memset(held, 0, sizeof held);
     }
     cost_free_begin();

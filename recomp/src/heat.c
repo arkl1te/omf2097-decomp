@@ -29,37 +29,43 @@ double heat_of_color(uint32_t color) { return color < 96 ? heat[color / 48] : 0;
 static bool is_small(char c) { return c >= 'a' && c <= 'z'; }
 static bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
+/* The next part of a script, which is only read: a tag of one or two small letters with its number, without the sign, or a sprite
+   (a capital letter) and for how many ticks it is shown. False at the end. For the tags see anim.c. */
+bool script_next(const char **script, struct script_part *part) {
+    static const char *const seconds[26] = {['m' - 'a'] = "acdgimnoprsuxy", ['u' - 'a'] = "abcdefghjlnrsz"};
+    const char *s = *script;
+    while (*s && !is_small(*s) && !(*s >= 'A' && *s <= 'Z')) s++;
+    *part = (struct script_part){.first = *s};
+    if (*s) s++;
+    if (is_small(part->first)) {
+        const char *known = seconds[part->first - 'a'];
+        if (known ? is_small(*s) && strchr(known, *s) : is_small(*s) && strchr("abcjopsz", part->first)) part->second = *s++;
+        while (*s == '+' || *s == '-' || *s == '=') s++;
+    }
+    for (; is_digit(*s); s++) part->number = part->number * 10 + (*s - '0');
+    *script = s;
+    return part->first;
+}
+
 /* The ticks of a script in which the robot explodes: of the impact, which is the first fireball right before the pieces are scattered
-   if there is one, and of the pieces. False without an explosion. For the tags see anim.c: here only "m" with a number and "mi"
-   count, and the others are passed over in a way that doesn't take a part of them for these. */
+   if there is one, and of the pieces. False without an explosion. */
 static bool explosion_find(const char *s, int32_t *impact, int32_t *pieces) {
     enum { FIREBALL = 55, LARGE_FIREBALL = 57 /* moves of every robot */, SOON = 4 /* ticks */ };
-    static const char *const seconds[26] = {['m' - 'a'] = "acdgimnoprsuxy", ['u' - 'a'] = "abcdefghjlnrsz"};
     int32_t tick = 0, object = 0, count = 0, fireball = -1;
-    while (*s) {
-        if (is_small(*s)) {
-            char first = *s++, second = 0;
-            const char *known = seconds[first - 'a'];
-            if (known ? is_small(*s) && strchr(known, *s) : is_small(*s) && strchr("abcjopsz", first)) second = *s++;
-            int32_t n = 0;
-            while (*s == '+' || *s == '-' || *s == '=') s++;
-            for (; is_digit(*s); s++) n = n * 10 + (*s - '0');
-            if (first == 'm' && !second) object = n;
-            if (first == 'm' && second == 'i') count = n;
-        } else if (*s >= 'A' && *s <= 'Z') {            /* a sprite, for so many ticks */
-            if (object == MOVE_SCRAP && count + 1 >= EXPLOSION) {
-                *impact = fireball >= 0 && tick - fireball <= SOON ? fireball : tick;
-                *pieces = tick;
-                return true;
-            }
-            if ((object == FIREBALL || object == LARGE_FIREBALL) && (fireball < 0 || tick - fireball > SOON)) fireball = tick;
-            int32_t n = 0;
-            for (s++; is_digit(*s); s++) n = n * 10 + (*s - '0');
-            tick += n;
-            object = count = 0;
-        } else {
-            s++;
+    for (struct script_part part; script_next(&s, &part);) {
+        if (is_small(part.first)) {
+            if (part.first == 'm' && !part.second) object = part.number;
+            if (part.first == 'm' && part.second == 'i') count = part.number;
+            continue;
         }
+        if (object == MOVE_SCRAP && count + 1 >= EXPLOSION) {
+            *impact = fireball >= 0 && tick - fireball <= SOON ? fireball : tick;
+            *pieces = tick;
+            return true;
+        }
+        if ((object == FIREBALL || object == LARGE_FIREBALL) && (fireball < 0 || tick - fireball > SOON)) fireball = tick;
+        tick += part.number;
+        object = count = 0;
     }
     return false;
 }

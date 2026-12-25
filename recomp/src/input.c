@@ -10,7 +10,7 @@
 
 /* Set-1 scancodes. */
 enum {
-    SC_1 = 2, SC_2 = 3, SC_7 = 8, SC_9 = 10, SC_0 = 11, SC_E = 18, SC_R = 19, SC_I = 23, SC_O = 24, SC_P = 25,
+    SC_1 = 2, SC_2 = 3, SC_7 = 8, SC_9 = 10, SC_0 = 11, SC_BACKSPACE = 14, SC_E = 18, SC_R = 19, SC_I = 23, SC_O = 24, SC_P = 25,
     SC_A = 30, SC_S = 31, SC_F = 33, SC_G = 34, SC_L = 38, SC_C = 46, SC_B = 48, SC_N = 49, SC_M = 50,
     SC_ALT = 56, SC_F10 = 68, SC_HOME = 71, SC_UP = 72, SC_LEFT = 75, SC_RIGHT = 77, SC_END = 79, SC_DOWN = 80,
 };
@@ -152,14 +152,19 @@ void joystick_direction(gptr joy) {
 
 /* A layout is 10 scancodes: up, up-right, right, down-right, down, down-left, left, up-left,
    button 1, button 2. Devices 1 and 2 are the left/right keyboard layouts, 7 and 8 the custom
-   ones, 3 and 4 the joysticks. Returns buttons | direction code. */
+   ones, 3 and 4 the joysticks. */
+static gptr layout_of(uint8_t device) {
+    return device == 1 ? g_layout_left : device == 2 ? g_layout_right : device == 7 ? g_layout_custom1
+         : device == 8 ? g_layout_custom2 : 0;
+}
+
+/* Returns buttons | direction code. */
 uint32_t read_controls(gptr ctl, uint32_t device_arg) {
     ICOUNT(33);
     uint8_t device = (uint8_t)device_arg;
     int up = 0, down = 0, right = 0, left = 0;
     U8(g_cursor_key_used) = 0;
-    gptr layout = device == 1 ? g_layout_left : device == 2 ? g_layout_right : device == 7 ? g_layout_custom1
-                : device == 8 ? g_layout_custom2 : 0;
+    gptr layout = layout_of(device);
     if (device == 3) {
         joystick_direction(ctl + CTL_JOY_A);
         return U32(ctl + CTL_JOY_A + JOY_STATE);
@@ -213,6 +218,26 @@ static void cheat_digit(void) {
     if (KEY(SC_0)) U8(g_cheat_level) = 0;
 }
 
+enum { NOBODY = 0, BOTH = 100 };                         /* `players` of menu_input_read */
+
+/* Has the player chosen this key for a move or button? */
+static bool key_is_control(gptr player, uint32_t code) {
+    enum { DEVICE = 0x4E, KEYS = 10 };
+    gptr layout = layout_of(U8(player + DEVICE));
+    for (uint32_t i = 0; layout && i < KEYS; i++)
+        if (U8(layout + i) == code) return true;
+    return false;
+}
+
+/* Backspace goes back to the menu before, as Escape does. Not part of the original. It keeps its own meaning while a text is typed,
+   which is read without the players' controls, and in the main menu, where Escape leads to QUIT. Fights and net_talk don't
+   ask here, as they call menu_input_poll themselves. */
+static bool backspace_goes_back(uint32_t players) {
+    if (!FIXED || players == NOBODY || menu_stays) return false;
+    return !key_is_control(U32(g_player1), SC_BACKSPACE) && !(players == BOTH && key_is_control(U32(g_player2), SC_BACKSPACE));
+}
+static uint32_t backspace_key = KEY_BACKSPACE;            /* what it is for menu_input_poll */
+
 /* Turn the keyboard state and BIOS key buffer into a menu key in rec->MI_NEXT, then accept it. */
 void menu_input_poll(gptr rec) {
     ICOUNT(62);
@@ -259,7 +284,7 @@ void menu_input_poll(gptr rec) {
         if (key == 0x4700 || KEY(SC_HOME)) U32(rec + MI_NEXT) = KEY_HOME;
         for (uint32_t f = 0; f < 10; f++)                /* F1..F10 */
             if (key == 0x3B00 + (f << 8)) U32(rec + MI_NEXT) = KEY_F1 + f;
-        if (key == 0x0E08) U32(rec + MI_NEXT) = KEY_BACKSPACE;
+        if (key == 0x0E08) U32(rec + MI_NEXT) = backspace_key;
         if (key == 0x0F09) U32(rec + MI_NEXT) = KEY_TAB;
         if (key == 0x5300) U32(rec + MI_NEXT) = KEY_DELETE;
         if (key == 0x5200) U32(rec + MI_NEXT) = KEY_INSERT;
@@ -327,7 +352,9 @@ uint16_t menu_input_read(gptr rec, uint32_t players_arg) {
             player_menu_input(rec, p2, 0);
         if (U8(p1 + 0x969) == U32(g_local_player) || NET_MODE != 1) player_menu_input(rec, p1, 1);
     }
+    backspace_key = backspace_goes_back((uint8_t)players_arg) ? KEY_ESCAPE : KEY_BACKSPACE;
     menu_input_poll(rec);
+    backspace_key = KEY_BACKSPACE;
     net_end_frame();
     apply_cheat(rec, 0x153);
     if (players) har_read_inputs(U32(g_player1));
@@ -363,6 +390,17 @@ void wait_key_release(gptr ctl) {
     U8(ctl + CTL_BUTTONS) &= 0xFC;
 }
 
+/* Is a key or a button of a joystick held? */
+bool anything_held(void) {
+    gptr ctl = U32(g_controls);
+    bool held = false;
+    for (int16_t sc = 0; sc < 255; sc++) held |= KEY(sc) != 0;
+    joystick_read(ctl);
+    held |= U8(ctl + CTL_JOY_A_ENABLED) && U8(ctl + CTL_JOY_A + JOY_STATE) & 3;
+    held |= U8(ctl + CTL_JOY_B_ENABLED) && U8(ctl + CTL_JOY_B + JOY_STATE) & 3;
+    return held;
+}
+
 /* Before a new screen: wait until the key or button that led there is let go, or it would choose something at once. The
    original has no need for this, as loading takes it long enough. So it doesn't wait for longer than that, and
    unlike wait_key_release it isn't ended by a held key that repeats. */
@@ -371,13 +409,7 @@ void wait_let_go(void) {
     if (!loading_is_fast() || NET_MODE == 1) return;
     uint32_t start = ticks();
     for (;;) {
-        gptr ctl = U32(g_controls);
-        bool held = false;
-        for (int16_t sc = 0; sc < 255; sc++) held |= KEY(sc) != 0;
-        joystick_read(ctl);
-        held |= U8(ctl + CTL_JOY_A_ENABLED) && U8(ctl + CTL_JOY_A + JOY_STATE) & 3;
-        held |= U8(ctl + CTL_JOY_B_ENABLED) && U8(ctl + CTL_JOY_B + JOY_STATE) & 3;
-        if (!held || ticks() - start >= LOADING) return;
+        if (!anything_held() || ticks() - start >= LOADING) return;
         delay_ticks(10);
     }
 }

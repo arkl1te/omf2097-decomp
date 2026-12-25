@@ -1,4 +1,4 @@
-/* The shot of Jaguar's Concussion Cannon, as the window shows it (shot.c). */
+/* The shot of Jaguar's Concussion Cannon and Chronos's crystal, as the window shows it (shot.c). */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

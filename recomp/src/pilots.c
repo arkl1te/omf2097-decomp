@@ -6,6 +6,7 @@
 #include <stdlib.h>
 
 #include "melee.h"
+#include "painted.h"
 #include "tags.h"
 
 /* ---- the pilots ----------------------------------------------------------------------------------- */
@@ -388,7 +389,9 @@ void melee_frame_draw(void) {
     }
     screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
     arena_update_hazards(U32(g_buttons));
+    painted_choice_begin();
     draw_list_draw(U32(g_anim_table), 0);
+    painted_choice_end();
     if (two_players && !U16(g_melee_cursors_off)) melee_highlight_portrait(CHOICE(1));
 
     if (SCREEN_KIND == ROBOTS) {

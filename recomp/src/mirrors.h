@@ -1,4 +1,4 @@
-/* The walls of the Ice Pit, which reflect (mirrors.c). */
+/* The walls of the Ice Pit and the Stadium, which reflect (mirrors.c). */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -19,3 +19,4 @@ void mirrors_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *fr
 void mirrors_scene_begin(void);
 void mirrors_scene_part(uint32_t thing, const uint8_t *colors, const uint8_t *solid, int32_t width, int32_t height, int32_t x, int32_t y);
 void mirrors_scene_draw(uint32_t *window, int32_t left, int32_t top);
+void mirrors_over_shadow(uint32_t *window, int32_t left, int32_t top, const uint8_t *colors, const uint8_t *solid, int32_t width, int32_t height, int32_t x, int32_t y);

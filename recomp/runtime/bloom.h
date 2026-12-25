@@ -14,4 +14,4 @@ struct bloom_picture {
 GLuint gl_program(const char *vertex, const char *fragment);       /* host.c */
 
 bool bloom_start(void);
-void bloom_draw(const struct bloom_picture *p, unsigned level, double blur, int x, int y, int width, int height);
+void bloom_draw(const struct bloom_picture *p, unsigned level, double blur, GLuint target, int x, int y, int width, int height);

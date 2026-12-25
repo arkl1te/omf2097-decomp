@@ -48,6 +48,8 @@ static struct voice {
     int fade;              /* frames left of a fade-out; 0 = none */
     int rings;             /* nobody controls it any more, see masi_ring_out: its volume includes sfx_volume, */
     int left;              /* and it is stopped after so many frames */
+    int dies_away;         /* see masi_effects_fade */
+    float low;             /* what is left of it without its high tones */
 } voices[VOICES],
   tails[VOICES];           /* stopped voices still fading out */
 
@@ -85,6 +87,24 @@ static uint8_t *read_file(const char *dos_name, size_t *len) {
 }
 
 /* ---- mixer ------------------------------------------------------------------- */
+
+/* Not part of the original: thunder is loud for most of its sample and then ends quickly. Let it get quieter from soon after the start,
+   and lose its high tones, as if it rolled away. */
+static int effects_die_away;
+static int die_away(struct voice *vc, int x) {
+    const float LOUD = 0.12f, HIGHEST = 5000, LOWEST = 250;                    /* of its length; Hz */
+    float part = ((float)(vc->pos >> 32) / (float)vc->s->len - LOUD) / (1 - LOUD);
+    if (part < 0) part = 0;
+    float tone = HIGHEST * SDL_powf(LOWEST / HIGHEST, part);
+    vc->low += ((float)x - vc->low) * (1 - SDL_expf(-6.2832f * tone / RATE));
+    return (int)(vc->low * SDL_powf(1 - part, 1.5f));
+}
+void masi_effects_fade(bool on) {
+    if (lock) SDL_LockMutex(lock);
+    effects_die_away = on;
+    if (lock) SDL_UnlockMutex(lock);
+}
+
 static void mix_voice(struct voice *vc, int32_t *acc, int n) {
     int g = vc->rings ? vc->vol : vc->vol * sfx_volume / 255;                  /* 0..127 */
     int gl = g * (124 - vc->pan) / 124, gr = g * (124 + vc->pan) / 124;   /* 0..254 */
@@ -92,6 +112,7 @@ static void mix_voice(struct voice *vc, int32_t *acc, int n) {
         uint32_t idx = (uint32_t)(vc->pos >> 32);
         if (idx >= vc->s->len) { vc->active = 0; break; }
         int x = (int)vc->s->pcm[idx] - 128;
+        if (vc->dies_away) x = die_away(vc, x);
         if (vc->age < FADE_IN) x = x * vc->age++ / FADE_IN;
         if (vc->left && !--vc->left) vc->fade = FADE_OUT;
         if (vc->fade) {
@@ -377,6 +398,8 @@ static void play_sample(void) {
         vc->age = 0;
         vc->fade = 0;
         vc->rings = vc->left = 0;
+        vc->dies_away = effects_die_away;
+        vc->low = 0;
         vc->step = rate_step(RD16(desc + D_RATE));
         vc->vol = RD8(desc + D_VOL);
         vc->pan = (int8_t)RD8(desc + D_PAN);

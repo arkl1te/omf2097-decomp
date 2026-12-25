@@ -18,6 +18,7 @@ extern uint8_t glow_layer[320 * PARTICLE_SCALE * 200 * PARTICLE_SCALE];    /* th
 bool glow_mark(uint8_t *rgba, uint32_t origin);
 
 double glow_flash(void);
+bool glow_flashes(void);
 
 /* for scripts that colour the screen (anim.c) */
 void glow_flash_note(uint32_t level, uint32_t colors);
@@ -28,6 +29,8 @@ void glow_sprite_begin(uint32_t sprite, uint32_t thing, bool shines);
 void glow_before(uint32_t at, uint32_t count);
 void glow_after(uint32_t at, uint32_t count);
 void glow_sprite_end(void);
+void glow_pose_begin(void);
+void glow_pose_end(void);
 void glow_cover_begin(void);
 void glow_cover_end(void);
 void glow_frame_end(void);
@@ -37,5 +40,5 @@ void glow_frame_shown(void);
 uint8_t glow_drawn(uint32_t pixel);
 const uint8_t *glow_of_background(void);
 uint8_t glow_of_spark(uint8_t color);
-uint8_t glow_of_shot(void);
+uint8_t glow_of_shot(bool ray);
 uint8_t glow_shown(uint32_t pixel);

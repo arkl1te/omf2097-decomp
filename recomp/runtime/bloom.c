@@ -206,9 +206,9 @@ static void blur_picture(const struct bloom_picture *p, float deviation) {
     }
 }
 
-/* Draw the picture with its halos at (x, y) of the window, from the bottom left, blurred by 0..1. Without bloom_start nothing
+/* Draw the picture with its halos at (x, y) of the framebuffer `target` (0 = the window), from the bottom left, blurred by 0..1. Without bloom_start nothing
    is drawn. */
-void bloom_draw(const struct bloom_picture *p, unsigned level, double blur, int x, int y, int width, int height) {
+void bloom_draw(const struct bloom_picture *p, unsigned level, double blur, GLuint target, int x, int y, int width, int height) {
     const float WIDEST = 12;                            /* the standard deviation, of 640 pixels */
     static const float parts[SIZES] = {0.15f, 0.45f, 0.6f, 0.7f, 0.75f, 0.6f};      /* of each size in the halo */
     static const float strengths[GLOW_LEVELS] = {0, 0.5f, 1, 1.8f};
@@ -227,7 +227,7 @@ void bloom_draw(const struct bloom_picture *p, unsigned level, double blur, int 
     glDisable(GL_BLEND);
     if (blur > 0) blur_picture(p, 1 + (WIDEST - 1) * (float)blur);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
     glViewport(x, y, width, height);
     use_picture(show, p);
     use(show, 3, "halo", textures[0]);

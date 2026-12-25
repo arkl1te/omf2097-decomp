@@ -217,6 +217,7 @@ static void slide_into_place(int16_t left, int16_t top, float dx, float dy) {
             gmemset(row + (uint32_t)moved(step - 1, dx), 0, PHOTO_WIDTH + 1);
             gmemset(row + (uint32_t)(moved(step, dx) + PHOTO_X), 0, PHOTO_WIDTH + 1);
         }
+        news_photo_moved(left + moved(step, dx), top + moved(step, dy));
     }
 }
 
@@ -239,11 +240,13 @@ static void show_last_hit(gptr first, uint8_t *robots) {
     for (uint32_t i = 0; i < 32; i++) gmemset(g_robot_palette + (FINE_GREYS + i) * 3, i * 2, 3);
     frame_save(U32(g_buttons));
     turn_grey(left, top, false);
+    news_photo_all_grey(left, top);
     gmemcpy(U32(g_back_buffer), U32(g_frame_buffer), FRAME_SIZE);
     palette_set_all(g_screen, g_robot_palette);
     memcpy(robots, mem + g_robot_palette, 0x80 * 3);
     frame_restore(U32(g_buttons));
     turn_grey(left, top, true);
+    news_photo_all_grey(left, top);
     gmemcpy(U32(g_back_buffer), U32(g_frame_buffer), FRAME_SIZE);
     cut_out(left, top);
     fade_background(false);
@@ -259,6 +262,7 @@ static void show_last_hit(gptr first, uint8_t *robots) {
     ICOUNT(20 * WIDTH * HEIGHT);
     memset(mem + U32(g_back_buffer), 0, FRAME_SIZE);
     photo_place(U32(g_back_buffer), U32(g_frame_buffer), WIDTH);
+    news_photo_moved(PHOTO_X, PHOTO_Y);
     frame_restore(U32(g_buttons));
     photo_place(U32(g_frame_buffer), U32(g_back_buffer) + PHOTO_Y * WIDTH + PHOTO_X, WIDTH);
     frame_save(U32(g_buttons));

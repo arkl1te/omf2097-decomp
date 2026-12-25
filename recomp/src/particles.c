@@ -7,27 +7,42 @@
  *
  * They also fly away from the screen or towards it, which the game knows nothing of: it says how high they are, when they
  * bounce off the ground and how long they last, and what is sideways and in depth is worked out here (struct flight), in the
- * room that the arena's picture shows (struct room). The fight itself doesn't know: nothing in it may read what is here. */
+ * room that the arena's picture shows (struct room). When a robot is destroyed there are also more of them than the game has
+ * (struct extra). The fight itself doesn't know: nothing in it may read what is here. */
 #include <math.h>
 #include <stdlib.h>
 
+#include "banner.h"
+#include "champion.h"
 #include "finale.h"
 #include "gates.h"
 #include "dents.h"
+#include "chains.h"
+#include "elements.h"
 #include "glow.h"
+#include "gusts.h"
 #include "har.h"
+#include "heat.h"
 #include "icepit.h"
 #include "mirrors.h"
 #include "newsphoto.h"
+#include "night.h"
+#include "painted.h"
 #include "particles.h"
+#include "plant.h"
+#include "smoke.h"
 #include "pearl.h"
 #include "rain.h"
 #include "runtime.h"
 #include "sand.h"
+#include "shadows.h"
 #include "shine.h"
 #include "shot.h"
 #include "spotlight.h"
+#include "stadium.h"
+#include "storm.h"
 #include "tags.h"
+#include "wind.h"
 
 enum { WIDTH = SCREEN_PITCH, HEIGHT = 200, N = PARTICLE_SCALE };
 enum { GROUND = 190, FARTHEST = 60 /* pixels in a frame: more is no movement, as when REIN lets them rain */ };
@@ -71,11 +86,53 @@ struct flight {
     bool known;
     double x, y, z, speed_x, speed_y, speed_z;          /* y only counts for what the game lets fall through the ground */
     int32_t game_speed_y;
+    bool rests, tried, left;            /* it lies on the ground; whether it could go on as one of `lying`, and does */
 };
 static struct flight flights[ARENA_OBJECTS];
 
-/* One of the game's objects, by its place in the list, as the last frame shows it; and as the next one will, which is being
-   drawn. */
+/* Sparks and scrap that only the window has: when a robot is destroyed there are more than the game has room for. What the
+   game does with its own ones is done here (extra_advance). */
+enum { EXTRAS = 3 * ARENA_OBJECTS, LYING = 300, LYING_FROM = ARENA_OBJECTS + EXTRAS, PARTICLES = LYING_FROM + LYING };
+struct extra {
+    bool there, new, mirrored, casts_shadow, spark;
+    const struct sprite *sprites;
+    const struct course *course;
+    struct flight flight;
+    double gravity;                     /* 0: it lies on the ground */
+    float shadow;
+    int32_t frame;                      /* ticks into its animation */
+    uint32_t skips;                     /* how rarely it skips a frame, see OBJECT_TIMING */
+    uint32_t seed;
+};
+static struct extra extras[EXTRAS];
+
+/* What their scripts say, copied when the fight starts: which sprite is shown at each tick, how opaque it is, and at which tick
+   it goes on, or 0. */
+struct course {
+    int32_t ticks;
+    struct { uint8_t letter, opacity, go_to; } at[128];
+};
+static struct course courses[2][KINDS];
+
+/* Scrap that has come to rest in the Desert. It stays there: the wind pushes it on, or covers it with sand. */
+struct lying {
+    bool there, new, mirrored, casts_shadow;
+    const struct sprite *sprites;
+    const struct course *course;
+    struct flight flight;
+    float shadow;
+    double needs;                       /* the wind that moves it, 1 = the strongest gusts */
+    double moved;                       /* pixels, for its turns and hops */
+    double buried;                      /* 0..1 */
+    double sinks;                       /* how fast, compared to the others */
+    double stops;                       /* so far from a force field, or they would lie there in a line */
+    int32_t held;                       /* a force field keeps it from going to the right (1) or to the left (-1) */
+    int32_t age, fades;                 /* frames; the second one from when there are too many */
+};
+static struct lying lying[LYING];
+
+/* One of the game's objects, by its place in the list, or after them one of `extras`, and then of `lying`, as the last frame shows it; and as the
+   next one will, which is being drawn. */
 struct particle {
     bool there, new;
     const struct sprite *sprite;
@@ -83,8 +140,9 @@ struct particle {
     float shadow;                       /* how far below it its shadow is worked out from */
     uint8_t opacity;
     bool mirrored, casts_shadow, spark;
+    float buried;                       /* 0..1: how much of it is below the sand */
 };
-static struct particle particles[ARENA_OBJECTS], next[ARENA_OBJECTS];
+static struct particle particles[PARTICLES], next[PARTICLES];
 static int count, next_count;
 static bool next_complete;
 
@@ -115,10 +173,14 @@ void particles_clear(void) {
     memset(particles, 0, sizeof particles);
     memset(next, 0, sizeof next);
     memset(flights, 0, sizeof flights);
+    memset(extras, 0, sizeof extras);
     count = next_count = 0;
     next_complete = fight_ended = false;
     glide_clear();
+    chains_clear();
     shots_clear();
+    painted_clear();
+    gusts_clear();
 }
 
 /* The fight is over, but its picture stays until the next screen has faded it out. */
@@ -153,6 +215,26 @@ static void copy_sprite(struct sprite *to, gptr sprite) {
                 to->solid[row * SPRITE_MAX + column + i] = 1;
             }
         at += n;
+    }
+}
+
+/* Read a script, see script_show_letter in anim.c. */
+static void copy_course(struct course *to, gptr move) {
+    enum { MOST = sizeof to->at / sizeof *to->at };
+    const char *script = U32(move + MOVE_SCRIPT) ? gstr(U32(move + MOVE_SCRIPT)) : "";
+    int32_t opacity = 255, opacity_before = 0, go_to = 0;
+    *to = (struct course){0};
+    for (struct script_part part; script_next(&script, &part);) {
+        if (part.first == 'd') go_to = part.number;
+        if (part.first == 'b' && part.second == 'f') opacity = part.number;
+        if (part.first == 'b' && part.second == 's') opacity_before = part.number;
+        if (part.first > 'Z') continue;
+        for (int32_t i = 0; i < part.number && to->ticks < MOST; i++, to->ticks++) {
+            to->at[to->ticks].letter = (uint8_t)(part.first - 'A');
+            to->at[to->ticks].opacity = (uint8_t)(opacity_before ? i * (opacity - opacity_before) / part.number + opacity_before : opacity);
+            to->at[to->ticks].go_to = (uint8_t)go_to;
+        }
+        opacity = 255, opacity_before = go_to = 0;
     }
 }
 
@@ -271,19 +353,37 @@ static double chance(uint32_t *seed) {
     return (n ^ n >> 16) / 2147483647.5 - 1;
 }
 
+/* The wind of the Desert takes along what flies, `light` things more than others: the stronger it is, the faster they get to its speed.
+   Higher up there is more of it. A breeze is hardly felt. */
+static void wind_carries(struct flight *f, double light) {
+    const double SPEED = 11 /* pixels in a frame, of the strongest gusts */, GRIPS = 0.05, HIGH = 70;
+    if (!wind_blows()) return;
+    double strength = wind_on_ground((int32_t)(WIDTH / 2 + f->x * perspective(f->z))), height = (GROUND - f->y) / HIGH;
+    height = height < 0 ? 0 : height > 1 ? 1 : height;
+    double grip = GRIPS * light * strength * (0.6 + 0.6 * height);
+    f->speed_x += (wind_direction() * strength * SPEED - f->speed_x) * (grip > 0.5 ? 0.5 : grip);
+}
+enum { SPARK_LIGHT = 2 };               /* scrap = 1 */
+
 static double speed_sideways(gptr o) { return (I32(o + OBJECT_SPEED_X) + I32(o + OBJECT_MOVE_X)) / 256.0; }
 
-static void flight_begin(struct flight *f, uint32_t index, gptr o) {
+/* Its place and speed are known: find out those in depth. */
+static void flight_deepen(struct flight *f, uint32_t *seed) {
     enum { THICK = 6 /* the robot it comes off */ };
     const double DEEP = 0.75, SLOWEST = 1.5;            /* its speed in depth, compared to the one it has already */
+    f->known = true;
+    f->z = chance(seed) * THICK;
+    f->speed_z = chance(seed) * fmax(hypot(f->speed_x, f->speed_y) * DEEP, SLOWEST);
+    walls(f);
+}
+
+static void flight_begin(struct flight *f, uint32_t index, gptr o) {
     uint32_t seed = U32(g_net_frame) * 200 + index;
-    *f = (struct flight){.known = true, .x = I32(o + OBJECT_X) / 256.0 - WIDTH / 2, .y = I32(o + OBJECT_Y) / 256.0};
+    *f = (struct flight){.x = I32(o + OBJECT_X) / 256.0 - WIDTH / 2, .y = I32(o + OBJECT_Y) / 256.0};
     f->speed_x = speed_sideways(o);
     f->speed_y = I32(o + OBJECT_SPEED_Y) / 256.0;
     f->game_speed_y = I32(o + OBJECT_SPEED_Y);
-    f->z = chance(&seed) * THICK;
-    f->speed_z = chance(&seed) * fmax(hypot(f->speed_x, f->speed_y) * DEEP, SLOWEST);
-    walls(f);
+    flight_deepen(f, &seed);
 }
 
 /* Go on by one of the game's frames. The game has moved the object already. */
@@ -291,6 +391,7 @@ static void flight_go_on(struct flight *f, gptr o) {
     enum { FALLS_ONTO_GROUND = 2 };
     int32_t speed_y = I32(o + OBJECT_SPEED_Y);
     bool bounces;
+    if (!f->rests) wind_carries(f, U8(o + OBJECT_BOUNCE) & FALLS_ONTO_GROUND ? 1 : SPARK_LIGHT);
     f->x += f->speed_x;
     f->z += f->speed_z;
     walls(f);
@@ -298,7 +399,7 @@ static void flight_go_on(struct flight *f, gptr o) {
         f->y = I32(o + OBJECT_Y) / 256.0;
         bounces = f->game_speed_y > 0 && speed_y < 0;
         if (bounces) sand_hit(f->x, f->z, f->game_speed_y / 256.0);
-        if (!speed_y && !speed_sideways(o) && !U8(o + OBJECT_GRAVITY)) f->speed_x = f->speed_z = 0;     /* it lies there */
+        if (!speed_y && !speed_sideways(o) && !U8(o + OBJECT_GRAVITY)) f->speed_x = f->speed_z = 0, f->rests = true;
     } else {                                            /* sparks: here they bounce, too */
         f->y += f->speed_y;
         f->speed_y += U8(o + OBJECT_GRAVITY) / 100.0;
@@ -312,13 +413,16 @@ static void flight_go_on(struct flight *f, gptr o) {
 /* Copy both robots' sprites: the pictures can be shown for a moment longer than the robots are there. */
 void particles_prepare(void) {
     particles_clear();
+    memset(lying, 0, sizeof lying);                     /* between two rounds they stay */
     if (!particles_smooth()) return;
     room_prepare();
     light_prepare();
     for (uint32_t side = 0; side < 2; side++)
-        for (uint32_t kind = 0; kind < KINDS; kind++)
-            for (uint32_t i = 0; i < SPRITES; i++)
-                copy_sprite(&sprites[side][kind][i], MOVE(U32(g_player1 + 4 * side), kind_move(kind)) + 0x0C + i * 16);
+        for (uint32_t kind = 0; kind < KINDS; kind++) {
+            gptr move = MOVE(U32(g_player1 + 4 * side), kind_move(kind));
+            for (uint32_t i = 0; i < SPRITES; i++) copy_sprite(&sprites[side][kind][i], move + 0x0C + i * 16);
+            copy_course(&courses[side][kind], move);
+        }
 }
 
 /* The sprites of an object, or 0 if it isn't shown this way: dust and debris of the arena are drawn as before. */
@@ -330,7 +434,100 @@ static const struct sprite *sprites_of(gptr o) {
     return 0;
 }
 
+/* ---- lying on the sand ------------------------------------------------------------------------------------- */
+
+enum { LIES = 25 /* the tick of its script from which scrap lies there */, TURNS = 21 /* before that it turns in so many */, FADES = 40 /* frames, as in the script */ };
+
+static void lying_show(uint32_t i) {
+    const struct lying *l = &lying[i];
+    const double ROLLS = 0.35 /* pixels in a frame; slower it slides */, HOP = 13 /* pixels */;
+    struct particle *p = &next[LYING_FROM + i];
+    double speed = fabs(l->flight.speed_x), high = speed > ROLLS ? fmin(speed * 2, 7) * fabs(sin(l->moved * 3.14159265 / HOP)) : 0;
+    uint32_t letter = l->course->at[speed > ROLLS ? (int32_t)(l->moved * 0.4) % TURNS : LIES].letter;
+    if (letter >= SPRITES) return;
+    if (!p->there) next_count++;
+    *p = (struct particle){.there = true, .new = l->new, .sprite = l->sprites + letter, .x = l->flight.x, .y = GROUND - high, .z = l->flight.z, .shadow = l->shadow,
+                           .opacity = (uint8_t)(l->fades ? 255 - 255 * l->fades / FADES : 255), .mirrored = l->mirrored, .casts_shadow = l->casts_shadow, .buried = (float)l->buried};
+    p->from_x = p->x, p->from_y = p->y, p->from_z = p->z;
+}
+
+/* Scrap has come to rest at the place of `f`: in the Desert it stays there. Returns whether it does; otherwise it fades out as usual. */
+static bool lying_add(const struct flight *f, const struct sprite *looks, bool mirrored, bool casts_shadow, float shadow) {
+    if (!wind_blows()) return false;
+    uint32_t which = (uint32_t)(looks - sprites[0][0]) / SPRITES, i = 0;
+    while (i < LYING && lying[i].there) i++;
+    if (i == LYING) return false;
+    uint32_t seed = U32(g_net_frame) * LYING + i;
+    lying[i] = (struct lying){.there = true, .new = true, .mirrored = mirrored, .casts_shadow = casts_shadow, .shadow = shadow, .sprites = looks,
+                              .course = &courses[which / KINDS][which % KINDS], .flight = *f};
+    lying[i].needs = 0.75 + 0.4 * chance(&seed);
+    lying[i].sinks = 1 + 0.45 * chance(&seed);
+    lying[i].stops = 11 + 9 * chance(&seed);
+    lying[i].flight.speed_x = lying[i].flight.speed_y = 0;
+    lying[i].flight.speed_z = 0;
+    lying_show(i);
+    lying[i].new = false;
+    return true;
+}
+
+/* One of the game's frames goes by for a piece. False when it is gone. */
+static bool lying_advance(struct lying *l) {
+    const double STICKS = 0.8 /* how much more wind it needs when it is nearly covered */, SPEED = 5 /* pixels in a frame */, HOP = 13;
+    const double COVERED_IN = 24 * 48 /* frames, by a wind of 0.75 */, HEAP = 1.5;
+    struct flight *f = &l->flight;
+    double x = WIDTH / 2 + f->x * perspective(f->z), wind = wind_on_ground((int32_t)x), over = wind - l->needs - STICKS * l->buried;
+    if (x < -20 || x > WIDTH + 20 || (l->fades && ++l->fades >= FADES)) return false;
+    l->age++;
+    if (l->held * wind_direction() > 0) over = 0;
+    if (over > 0) f->speed_x += (wind_direction() * (over + 0.2) * SPEED - f->speed_x) * 0.06;
+    else f->speed_x *= 0.88;
+    if (fabs(f->speed_x) < 0.05) f->speed_x = 0;
+    if (f->speed_x == 0) {                              /* sand gathers around it */
+        l->buried += (0.25 + wind) / COVERED_IN * l->sinks;
+        if (l->age % 12 == 0) sand_heap(f->x, f->z, 5, HEAP * l->buried);
+        return l->buried < 1;
+    }
+    double before = l->moved, went = f->speed_x;
+    l->held = 0;
+    f->x += f->speed_x;
+    walls(f);
+    struct flight ahead = *f;
+    ahead.x += went > 0 ? l->stops : -l->stops;
+    walls(&ahead);
+    if (ahead.speed_x * went <= 0) l->held = went > 0 ? 1 : -1, f->speed_x = f->speed_z = 0;       /* it stays there and gets covered, too */
+    l->moved += fabs(f->speed_x);
+    l->buried -= 0.03 * fabs(f->speed_x);
+    if (l->buried < 0) l->buried = 0;
+    if (floor(l->moved / HOP) != floor(before / HOP)) sand_hit(f->x, f->z, 0.5);
+    return true;
+}
+
+static void lying_all_advance(void) {
+    enum { MOST = 160 };
+    int32_t count = 0, oldest = -1;
+    for (int32_t i = 0; i < LYING; i++) {
+        struct lying *l = &lying[i];
+        if (l->there && !(l->there = lying_advance(l))) next[LYING_FROM + i].there = false;
+        if (l->there && !l->fades) count++;
+    }
+    for (; count > MOST; count--) {                     /* too many: the oldest fade out as scrap usually does */
+        oldest = -1;
+        for (int32_t i = 0; i < LYING; i++)
+            if (lying[i].there && !lying[i].fades && (oldest < 0 || lying[i].age > lying[oldest].age)) oldest = i;
+        lying[oldest].fades = 1;
+    }
+    for (uint32_t i = 0; i < LYING; i++)
+        if (lying[i].there) lying_show(i);
+}
+
+/* Between two rounds the wind has blown for a while. */
+void particles_get_covered(double part) {
+    for (uint32_t i = 0; i < LYING; i++) lying[i].buried += part;
+}
+
 /* ---- following the game's objects -------------------------------------------------------------------------- */
+
+static float shadow_of(gptr o) { return (float)((int32_t)((uint32_t)U16(o + OBJECT_SHADOW) << 23) >> 23); }
 
 /* Whether the game leaves an object to be drawn here. */
 bool particle_replaces(gptr o) { return !taking_photo && sprites_of(o); }
@@ -352,6 +549,8 @@ void particle_note(uint32_t index, gptr o, uint32_t mode, uint32_t opacity, bool
     gptr m = U32(o + OBJECT_SCRIPT);
     uint32_t letter = U16(m + MOVE_FLAGS) & 0x1F;
     if (U8(m + MOVE_FLAGS) & 0x80 || letter >= SPRITES) return;             /* Z: nothing */
+    if (f->rests && !f->left && !f->tried) f->tried = true, f->left = lying_add(f, sprites_of(o), mode & 1, casts_shadow, shadow_of(o));
+    if (f->left) return;
     struct particle *p = &next[index];
     if (!p->there) next_count++;
     p->there = true;
@@ -360,10 +559,89 @@ void particle_note(uint32_t index, gptr o, uint32_t mode, uint32_t opacity, bool
     p->x = f->x + I16(TAG_OFFSET_X);
     p->y = f->y + I16(TAG_OFFSET_Y);
     p->z = f->z;
-    p->shadow = (float)((int32_t)((uint32_t)U16(o + OBJECT_SHADOW) << 23) >> 23);
+    p->shadow = shadow_of(o);
     p->opacity = (uint8_t)opacity;
     p->mirrored = mode & 1;
     p->casts_shadow = casts_shadow;
+}
+
+/* ---- more of them ------------------------------------------------------------------------------------------- */
+
+/* The game has made the object `o`, somewhere in `from`: let `more` others like it fly from there, each on its own way. */
+void particles_add(gptr o, uint32_t more, const struct scatter *from) {
+    const struct sprite *looks = sprites_of(o);
+    if (!looks) return;
+    uint32_t which = (uint32_t)(looks - sprites[0][0]) / SPRITES;
+    for (uint32_t i = 0; i < EXTRAS && more; i++) {
+        struct extra *e = &extras[i];
+        if (e->there) continue;
+        more--;
+        *e = (struct extra){.there = true, .new = true, .sprites = looks, .course = &courses[which / KINDS][which % KINDS]};
+        e->spark = which % KINDS == 0;
+        e->mirrored = U8(o + OBJECT_FLAGS) & 0x20;
+        e->casts_shadow = U8(o + OBJECT_FLAGS) & 0x80 && (U16(g_options) >> 2 & 3) > 1;      /* as in object_frame */
+        e->shadow = shadow_of(o);
+        e->gravity = U8(o + OBJECT_GRAVITY) / 100.0;
+        e->skips = U16(o + OBJECT_TIMING) >> 10 & 7;
+        e->seed = U32(g_net_frame) * PARTICLES + ARENA_OBJECTS + i;
+        struct flight *f = &e->flight;
+        f->x = from->x + chance(&e->seed) * from->around_x - WIDTH / 2;
+        f->y = from->y + chance(&e->seed) * from->around_y;
+        f->speed_x = from->speed_x + chance(&e->seed) * from->differs_x;
+        f->speed_y = from->speed_y + chance(&e->seed) * from->differs_y;
+        flight_deepen(f, &e->seed);
+        if (!e->spark) e->frame = (int32_t)((chance(&e->seed) + 1) * 9.99);     /* scrap turns: see har_scatter */
+    }
+}
+
+/* Move it by one of the game's frames, as arena_object_move and flight_go_on do together. False when it is gone. */
+static bool extra_advance(struct extra *e) {
+    const double BOUNCES = 4.2;                         /* when it falls at least so fast */
+    struct flight *f = &e->flight;
+    if (!f->rests) wind_carries(f, e->spark ? SPARK_LIGHT : 1);
+    f->x += f->speed_x, f->y += f->speed_y, f->z += f->speed_z;
+    f->speed_y += e->gravity;
+    walls(f);
+    e->frame++;
+    if (e->skips > 1 && chance(&e->seed) < 2.0 / e->skips - 1) e->frame++;
+    if (f->y > GROUND && f->speed_y > 0) {
+        f->y = GROUND;
+        if (e->spark || f->speed_y > BOUNCES) {
+            if (!e->spark) sand_hit(f->x, f->z, f->speed_y);
+            f->speed_x /= 2, f->speed_y /= -2, f->speed_z /= 2;
+        } else {
+            f->speed_x = f->speed_y = f->speed_z = e->gravity = 0;
+            f->rests = true;
+            e->frame = LIES;
+            if (lying_add(f, e->sprites, e->mirrored, e->casts_shadow, e->shadow)) return false;
+        }
+    }
+    return (e->spark || f->y >= 0) && e->frame < e->course->ticks;              /* scrap ends at the top of the screen */
+}
+
+/* All of them, for the next frame. */
+static void extras_advance(void) {
+    for (uint32_t i = 0; i < EXTRAS; i++) {
+        struct extra *e = &extras[i];
+        if (!e->there) continue;
+        struct particle *p = &next[ARENA_OBJECTS + i];
+        const struct flight *f = &e->flight;
+        *p = (struct particle){.new = e->new, .from_x = f->x, .from_y = f->y, .from_z = f->z};
+        e->new = false;
+        if (!(e->there = extra_advance(e))) continue;
+        uint32_t letter = e->course->at[e->frame].letter;
+        p->opacity = e->course->at[e->frame].opacity;
+        if (e->course->at[e->frame].go_to) e->frame = e->course->at[e->frame].go_to;
+        if (letter >= SPRITES) continue;
+        next_count++;
+        p->there = true;
+        p->sprite = e->sprites + letter;
+        p->spark = e->spark;
+        p->x = f->x, p->y = f->y, p->z = f->z;
+        p->shadow = e->shadow;
+        p->mirrored = e->mirrored;
+        p->casts_shadow = e->casts_shadow;
+    }
 }
 
 /* ---- the frame around them ---------------------------------------------------------------------------------- */
@@ -374,16 +652,22 @@ void particles_frame_begin(void) {
     memset(next, 0, sizeof next);
     next_count = 0;
     next_complete = false;
+    lying_all_advance();
+    extras_advance();
 }
 
 /* The drawings come now. */
 void particles_drawing_begin(void) {
     memset(drawn_front, 0, sizeof drawn_front);
     glide_frame_begin();
+    wind_frame_begin();
     mirrors_frame_begin();
+    shadows_frame_begin();
     pearls_frame_begin();
+    elements_frame_begin();
     shine_frame_begin();
     shots_frame_begin();
+    painted_frame_begin();
 }
 
 /* Around drawing something that is in front of them: what it changes covers them, but a robot only those behind it. */
@@ -399,7 +683,10 @@ void particles_frame_end(void) {
     memcpy(drawn, mem + U32(g_frame_buffer), sizeof drawn);
     memcpy(drawn_game, drawn, sizeof drawn_game);
     shots_frame_end(drawn);
+    painted_frame_end(drawn);
+    shadows_frame_end(drawn);
     shine_frame_end();
+    elements_frame_end();
     dents_put(drawn);
     if (!paused()) next_complete = true;
     glide_frame_end();
@@ -414,14 +701,25 @@ void particles_frame_shown(void) {
     memcpy(shown_game, drawn_game, sizeof shown_game);
     memcpy(shown, drawn, sizeof shown);
     memcpy(shown_front, drawn_front, sizeof shown_front);
+    wind_frame_shown();
     mirrors_frame_shown();
+    shadows_frame_shown();
     pearls_frame_shown();
+    elements_frame_shown();
     shine_frame_shown();
     shots_frame_shown(shown);
+    painted_frame_shown(next_complete);
+    gusts_frame_shown(next_complete);
+    bool goes_on = next_complete;
     if (next_complete) {
         double part = glide_progress();
         rain_frame_shown(part);
-        for (int i = 0; i < ARENA_OBJECTS; i++) {
+        wind_time_goes_by(part);
+        stadium_time_goes_by(part);
+        night_time_goes_by(part);
+        plant_time_goes_by(part);
+        smoke_time_goes_by(part);
+        for (int i = 0; i < PARTICLES; i++) {
             const struct particle *old = &particles[i];
             struct particle *p = &next[i];
             if (!p->there) continue;
@@ -436,6 +734,7 @@ void particles_frame_shown(void) {
         count = next_count;
         next_complete = false;
     }
+    chains_frame_shown(goes_on);
     glide_frame_shown();
 }
 
@@ -519,6 +818,7 @@ static bool under_menu(int32_t left, int32_t top, int32_t width, int32_t height)
 
 static void particle_draw(struct picture *pic, const struct particle *p, double part, bool shadow) {
     enum { SHADOW = 200, SHADOW_UP = 12, FLAT = 4 };
+    const float UNEVEN = 0.8f;                          /* pixels: the edge of the sand that covers it */
     const struct sprite *s = p->sprite;
     double z = seen(p->from_z, p->z, part), near = perspective(z), size = near * normal_size;
     double row_there = seen(p->from_y, p->y, part);
@@ -544,16 +844,17 @@ static void particle_draw(struct picture *pic, const struct particle *p, double 
             int32_t row = (2 * v + 1) * s->height / (2 * down), column = (2 * u + 1) * s->width / (2 * across);
             int32_t i = row * SPRITE_MAX + (p->mirrored ? s->width - 1 - column : column);
             if (!s->solid[i]) continue;
-            if (shadow) put_shadow(pic, u0 + u, v0 + v, SHADOW * p->opacity / 255u);
+            if (p->buried > 0 && !shadow && (float)(down - v) < p->buried * (float)(down + 2 * N) + UNEVEN * N * sinf((float)(u / N) * 1.9f + (float)p->x) * fminf(1, 5 * p->buried)) continue;
+            if (shadow) put_shadow(pic, u0 + u, v0 + v, (uint32_t)(SHADOW * (1 - p->buried) * (float)p->opacity / 255));
             else put(pic, u0 + u, v0 + v, s->color[i], &light, p->opacity, under);
         }
 }
 
 /* Draw those `behind` the robots and all shadows, or those in front, the ones far away first. */
 static void draw_some(struct picture *pic, bool behind) {
-    double part = glide_progress(), depth[ARENA_OBJECTS];
-    int order[ARENA_OBJECTS], n = 0;
-    for (int i = 0; i < ARENA_OBJECTS; i++) {
+    double part = glide_progress(), depth[PARTICLES];
+    int order[PARTICLES], n = 0;
+    for (int i = 0; i < PARTICLES; i++) {
         if (!particles[i].there) continue;
         if (behind && particles[i].casts_shadow) particle_draw(pic, &particles[i], part, true);
         double z = seen(particles[i].from_z, particles[i].z, part);
@@ -568,19 +869,27 @@ static void draw_some(struct picture *pic, bool behind) {
 /* Draw those behind the robots, or those in front of them, into a picture that is put together from its parts (glide.c), where
    nothing covers them yet. */
 void particles_into(uint32_t *window, int32_t left, int32_t top, bool behind) {
+    struct picture pic = {window, left, top, HEIGHT * N, 0};
+    if (behind) gusts_draw(window, left, top, true, 0, &pic.top, &pic.bottom);
+    painted_loose_draw(window, left, top, behind, 0, 0, &pic.top, &pic.bottom);
+    if (!behind) gusts_draw(window, left, top, false, 0, &pic.top, &pic.bottom);
     if (!count) return;
     memset(covered, 0, sizeof covered);
-    struct picture pic = {window, left, top, HEIGHT * N, 0};
     draw_some(&pic, behind);
 }
 
-/* The same for the rain, once everything else is there. */
-void particles_rain_into(uint32_t *window, int32_t left, int32_t top) {
+/* The same for the rain and the sand in front of the robots, once everything else is there. The rain is behind texts, but not where the frame
+   `bare`, if there is one, doesn't have them. */
+void particles_rain_into(uint32_t *window, int32_t left, int32_t top, const uint8_t *bare) {
     int32_t first = 0, last = 0;
-    rain_draw(window, left, top, shown, shown_front, 0, &first, &last);
+    static uint8_t front[WIDTH * HEIGHT];
+    for (uint32_t i = 0; i < sizeof front; i++) front[i] = bare && bare[i] != shown_game[i] ? 0 : shown_front[i];
+    stadium_dim(window, left, top, 0, &first, &last);
+    rain_draw(window, left, top, bare ? bare : shown, front, 0, &first, &last);
+    wind_front_draw(window, left, top, 0, &first, &last);
 }
 
-/* Whether the game's frame has a shot next to `i` or there, which the window draws in another place. */
+/* Whether the game's frame has a shot or a shadow next to `i` or there, which the window draws in another place. */
 static bool near_shot(int32_t i) {
     int32_t x = i % WIDTH, y = i / WIDTH;
     for (int32_t v = y ? y - 1 : 0; v <= y + 1 && v < HEIGHT; v++)
@@ -593,11 +902,16 @@ static bool near_shot(int32_t i) {
    menu: draw the new frame over it, or the reflections and spheres of the Ice Pit would have holes there. The same for what is
    below the game's own picture of a shot, and one pixel around it, as the picture may be stretched a little differently. */
 static void complete_frame(struct picture *pic, const uint8_t *screen) {
+    bool another = shots_there() || painted_there() || shadows_there(), differs[HEIGHT];        /* rows with anything that the window draws in another place */
+    for (int32_t y = 0; y < HEIGHT; y++) differs[y] = another && memcmp(shown + y * WIDTH, shown_game + y * WIDTH, WIDTH);
     for (int32_t i = 0; i < WIDTH * HEIGHT; i++) {
+        int32_t row = i / WIDTH;
         bool left_over = screen[i] != shown_game[i] && screen[i] == shown_before[i];
-        if (!left_over && (screen[i] != shown_game[i] || !shots_there() || !near_shot(i))) continue;
+        bool near = differs[row] || (row && differs[row - 1]) || (row < HEIGHT - 1 && differs[row + 1]);
+        if (!left_over && (!near || screen[i] != shown_game[i] || !near_shot(i))) continue;
         covered[i] &= (uint8_t)~BY_MENU;
-        uint8_t r, g, b, glow = shots_there() ? shots_glow_below((uint32_t)i, shown[i]) : 0;
+        uint8_t r, g, b, glow = shots_there() || painted_there() || shadows_there() ? shots_glow_below((uint32_t)i, shown[i]) : 0;
+        painted_glow_below((uint32_t)i, &glow);
         vga_palette_get(shown[i], &r, &g, &b);
         for (int32_t k = 0; k < N * N; k++) {
             uint32_t at;
@@ -615,14 +929,15 @@ bool particles_draw(uint32_t *pixels, uint32_t origin, int32_t *top, int32_t *bo
     const uint8_t *screen = mem + U32(g_screen + SCREEN_PIXELS2);           /* where the frame is */
     int32_t from = (int32_t)(origin - U32(g_screen + SCREEN_PIXELS2)), dy = (from + (from < 0 ? -WIDTH / 2 : WIDTH / 2)) / WIDTH;
     int32_t dx = from - dy * WIDTH;
-    if (gates_draw(pixels, screen) || finale_draw(pixels, screen) || glide_draw(pixels, screen, dx, dy)) {
+    if (news_photo_draw(pixels, screen, -dx * N, -dy * N, top, bottom)) return true;
+    if (gates_draw(pixels, screen) || champion_draw(pixels, screen) || storm_draw(pixels, screen) || banner_draw(pixels, screen) || finale_draw(pixels, screen) || glide_draw(pixels, screen, dx, dy)) {
         *top = 0;
         *bottom = HEIGHT * N;
         return true;
     }
     if (spotlight_draw(pixels, screen, -dx * N, -dy * N, top, bottom)) return true;
-    if (news_photo_draw(pixels, screen, -dx * N, -dy * N, top, bottom)) return true;
-    if (!count && !rain_falls() && !mirrors_there() && !shots_there() && !shine_there()) return false;
+    if (painted_choice_draw(pixels, screen, -dx * N, -dy * N, top, bottom)) return true;
+    if (!count && !rain_falls() && !wind_blows() && !mirrors_there() && !shots_there() && !shine_there() && !elements_there() && !painted_there() && !gusts_there() && !stadium_there() && !night_there() && !plant_there() && !smoke_there()) return false;
     uint32_t changed = 0;
     for (uint32_t i = 0; i < sizeof covered; i++) {
         bool other = screen[i] != shown_game[i];
@@ -636,23 +951,36 @@ bool particles_draw(uint32_t *pixels, uint32_t origin, int32_t *top, int32_t *bo
         dark = !(r | g | b);
     }
     bool another_screen = changed > sizeof covered / 2 && !paused();                  /* menus are large, too */
-    if (fight_ended && (dark || another_screen || now_ns() - ended_at > 2000000000ull)) particles_clear(), rain_stop(), mirrors_stop(), shine_stop();
-    if ((!count && !rain_falls() && !mirrors_there() && !shots_there() && !shine_there()) || another_screen || dark) return false;
+    if (fight_ended && (dark || another_screen || now_ns() - ended_at > 2000000000ull)) particles_clear(), rain_stop(), wind_stop(), stadium_stop(), night_stop(), plant_stop(), smoke_stop(), mirrors_stop(), shine_stop(), elements_stop();
+    if ((!count && !rain_falls() && !wind_blows() && !mirrors_there() && !shots_there() && !shine_there() && !elements_there() && !painted_there() && !gusts_there() && !stadium_there() && !night_there() && !plant_there() && !smoke_there()) || another_screen || dark) return false;
 
     struct picture pic = {pixels, -dx * N, -dy * N, HEIGHT * N, 0};
-    if (mirrors_there() || shots_there() || shine_there()) complete_frame(&pic, screen);
-    static uint8_t menu[WIDTH * HEIGHT];
-    for (uint32_t i = 0; i < sizeof menu; i++) menu[i] = covered[i] & BY_MENU;
+    if (mirrors_there() || shots_there() || shine_there() || elements_there() || painted_there() || gusts_there() || stadium_there() || night_there() || plant_there() || smoke_there()) complete_frame(&pic, screen);
+    static uint8_t menu[WIDTH * HEIGHT], over[WIDTH * HEIGHT];
+    for (uint32_t i = 0; i < sizeof menu; i++) menu[i] = covered[i] & BY_MENU, over[i] = covered[i] & (BY_MENU | BY_OTHERS);
     mirrors_draw(pixels, pic.left, pic.top_edge, shown, menu, &pic.top, &pic.bottom);
     pearls_draw(pixels, pic.left, pic.top_edge, shown, menu, &pic.top, &pic.bottom);
+    stadium_draw(pixels, pic.left, pic.top_edge, shown, menu, &pic.top, &pic.bottom);
+    night_draw(pixels, pic.left, pic.top_edge, shown, menu, &pic.top, &pic.bottom);
+    plant_draw(pixels, pic.left, pic.top_edge, shown, menu, &pic.top, &pic.bottom);
+    smoke_draw(pixels, pic.left, pic.top_edge, shown, menu, &pic.top, &pic.bottom);
     shine_draw(pixels, pic.left, pic.top_edge, menu, &pic.top, &pic.bottom);
+    elements_draw(pixels, pic.left, pic.top_edge, shown, over, menu, &pic.top, &pic.bottom);
     if (rain_falls()) {
         rain_robots_seen(shown);
         rain_draw(pixels, pic.left, pic.top_edge, shown, shown_front, menu, &pic.top, &pic.bottom);
     }
+    wind_draw(pixels, pic.left, pic.top_edge, shown, menu, &pic.top, &pic.bottom);
+    stadium_dim(pixels, pic.left, pic.top_edge, menu, &pic.top, &pic.bottom);
+    gusts_draw(pixels, pic.left, pic.top_edge, true, covered, &pic.top, &pic.bottom);
     draw_some(&pic, true);
+    painted_loose_draw(pixels, pic.left, pic.top_edge, true, shown_front, menu, &pic.top, &pic.bottom);
+    painted_draw(pixels, pic.left, pic.top_edge, menu, &pic.top, &pic.bottom);
     shots_draw(pixels, pic.left, pic.top_edge, menu, &pic.top, &pic.bottom);
+    gusts_draw(pixels, pic.left, pic.top_edge, false, over, &pic.top, &pic.bottom);
     draw_some(&pic, false);
+    painted_loose_draw(pixels, pic.left, pic.top_edge, false, 0, menu, &pic.top, &pic.bottom);
+    wind_front_draw(pixels, pic.left, pic.top_edge, over, &pic.top, &pic.bottom);
     *top = pic.top;
     *bottom = pic.bottom;
     return pic.top < pic.bottom;

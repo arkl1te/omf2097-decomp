@@ -4,15 +4,23 @@
  * a count. Operation 1 is followed by `count` raw pixel bytes. */
 #include <stdlib.h>
 
+#include "chains.h"
+#include "champion.h"
 #include "dents.h"
+#include "elements.h"
+#include "flail.h"
 #include "gates.h"
 #include "glow.h"
+#include "poses.h"
 #include "guest.h"
 #include "mirrors.h"
+#include "painted.h"
 #include "particles.h"
 #include "pearl.h"
+#include "shadows.h"
 #include "shine.h"
 #include "shot.h"
+#include "trail.h"
 
 gptr sprite_init(gptr s) {
     ICOUNT(7);
@@ -394,6 +402,7 @@ static void draw_runs(struct drawing *d, void (*run)(struct drawing *, gptr, gpt
                     run(d, at, src, (uint32_t)(right - left));
                     glow_after(at, (uint32_t)(right - left));
                     if (dents_noted) dents_run(at, src, (uint32_t)(right - left), d->flags & MIRROR, d->flags & SHADE);
+                    if (element_drawing) element_run(at, src, (uint32_t)(right - left), d->flags & MIRROR);
                 }
             }
             /* a plain sprite's hidden rows count the last visible run again, as in the original */
@@ -561,7 +570,7 @@ void sprite_draw_shadow(gptr sprite, int32_t x, int32_t y) {
 }
 
 /* What the entries show, for the smooth slow motion (glide.c). */
-static struct { uint16_t thing; bool new; gptr instead, pose; } things[DRAW_ENTRIES];
+static struct { uint16_t thing, pose_flags; bool new, left_behind; gptr instead, pose; } things[DRAW_ENTRIES];
 
 void draw_list_thing(int32_t entry, uint32_t thing, bool new) {
     if (entry <= 0 || entry >= DRAW_ENTRIES) return;
@@ -575,9 +584,15 @@ void draw_list_instead(int32_t entry, gptr sprite) {
     if (entry > 0 && entry < DRAW_ENTRIES) things[entry].instead = sprite;
 }
 
-/* Show another pose of a robot in the window, but only there, as the game looks for robots in its frame: see poses.c. */
-void draw_list_pose(int32_t entry, gptr sprite) {
-    if (entry > 0 && entry < DRAW_ENTRIES) things[entry].pose = sprite;
+/* Show another pose of a robot in the window, but only there, as the game looks for robots in its frame: see poses.c. It can be mirrored or upside
+   down when the game's own isn't, so it has g_draw_flags of its own. */
+void draw_list_pose(int32_t entry, gptr sprite, uint32_t flags) {
+    if (entry > 0 && entry < DRAW_ENTRIES) things[entry].pose = sprite, things[entry].pose_flags = (uint16_t)flags;
+}
+
+/* It is a shadow that a robot has left behind. */
+void draw_list_left_behind(int32_t entry) {
+    if (entry > 0 && entry < DRAW_ENTRIES) things[entry].left_behind = true;
 }
 
 /* Draw it, or its shadow, as a part for the window, and take it out of the frame again. */
@@ -585,13 +600,86 @@ static void pose_draw(gptr pose, void (*draw)(gptr, int32_t, int32_t), int32_t x
     cost_free_begin();
     glide_part_begin();
     dents_pose_begin();
-    if (!shadow) dents_sprite_begin(pose, thing);
+    glow_pose_begin();
+    if (!shadow) glow_sprite_begin(pose, thing, !(U16(g_draw_flags) & (SHADOW | REMAP_MASK))), dents_sprite_begin(pose, thing), element_part_begin(thing, true, x, y);
     draw(pose, x, y);
+    element_part_end();
+    if (!shadow && painted_is(pose, thing, U16(g_draw_flags))) painted_hide_begin(pose, x, y, U16(g_draw_flags));
     dents_sprite_end();
+    glow_sprite_end();
     glide_part_end(thing, shadow, in_front);
+    painted_hide_end();
     glide_part_undo();
+    glow_pose_end();
     dents_pose_end();
     cost_free_end();
+}
+
+/* A robot has just been drawn: in slow motion the window also needs what of it is outside of the frame (glide_edge_begin). */
+static void robot_beyond_edges(gptr sprite, int32_t x, int32_t y, uint32_t thing, bool in_front) {
+    uint8_t box[16];
+    int32_t dx, dy;
+    memcpy(box, mem + g_text_box, sizeof box);
+    cost_free_begin();
+    for (int edge = 0; edge < GLIDE_EDGES; edge++) {
+        if (!glide_edge_begin(edge, &dx, &dy)) continue;
+        dents_pose_begin();
+        glow_pose_begin();
+        glow_sprite_begin(sprite, thing, !(U16(g_draw_flags) & (SHADOW | REMAP_MASK)));
+        dents_sprite_begin(sprite, thing);
+        sprite_draw(sprite, x + dx, y + dy);
+        dents_sprite_end();
+        glow_sprite_end();
+        if (painted_is(sprite, thing, U16(g_draw_flags))) painted_hide_begin(sprite, x + dx, y + dy, U16(g_draw_flags));
+        glide_edge_end(edge, thing, in_front);
+        painted_hide_end();
+        glow_pose_end();
+        dents_pose_end();
+        memcpy(mem + g_text_box, box, sizeof box);
+    }
+    cost_free_end();
+}
+
+/* The shadows that robots leave behind are in the game's frame, but the window shows others (trail.c): how a pixel looks with one, and
+   without. */
+static struct { bool there; uint8_t with, without; } behind[SCREEN_PITCH * 200];
+static bool any_behind;
+
+static void left_behind_draw(gptr sprite, int32_t x, int32_t y) {
+    static uint8_t before[sizeof behind / sizeof *behind];
+    const uint8_t *frame = mem + U32(g_frame_buffer);
+    if (!any_behind) memset(behind, 0, sizeof behind);
+    any_behind = true;
+    memcpy(before, frame, sizeof before);
+    sprite_draw(sprite, x, y);
+    for (uint32_t i = 0; i < sizeof before; i++) {
+        if (frame[i] == before[i]) continue;
+        if (!behind[i].there || behind[i].with != before[i]) behind[i].there = true, behind[i].without = before[i];
+        behind[i].with = frame[i];
+    }
+}
+
+/* A shadow on the ground, or that of the `pose` that the window shows instead. What it makes of the colours below it becomes a part, so
+   it is drawn for the window without what is left behind there, and then for the game. */
+static void shadow_draw_apart(gptr sprite, int32_t y, gptr pose, int32_t pose_y, uint16_t pose_flags, int32_t x, uint32_t thing, bool in_front) {
+    static uint8_t kept[sizeof behind / sizeof *behind], shaded[sizeof kept];
+    uint8_t *frame = mem + U32(g_frame_buffer);
+    const uint16_t flags = U16(g_draw_flags);
+    memcpy(kept, frame, sizeof kept);
+    for (uint32_t i = 0; i < sizeof kept; i++)
+        if (behind[i].there && frame[i] == behind[i].with) frame[i] = behind[i].without;
+    cost_free_begin();
+    glide_part_begin();
+    if (pose) U16(g_draw_flags) = pose_flags;
+    sprite_draw_shadow(pose ? pose : sprite, x, pose ? pose_y : y);
+    U16(g_draw_flags) = flags;
+    glide_part_end(thing, true, in_front);
+    cost_free_end();
+    memcpy(shaded, frame, sizeof shaded);
+    memcpy(frame, kept, sizeof kept);
+    sprite_draw_shadow(sprite, x, y);
+    for (uint32_t i = 0; i < sizeof kept; i++)
+        if (frame[i] != kept[i] && behind[i].there && behind[i].with == kept[i]) behind[i].with = frame[i], behind[i].without = shaded[i];
 }
 
 static void sprite_draw_instead(gptr sprite, gptr other, int32_t x, int32_t y) {
@@ -613,16 +701,21 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
     glow_frame_begin(drawing_fight);
     dents_frame_begin(drawing_fight);
     if (smooth) particles_drawing_begin();
+    any_behind = false;
     for (int32_t i = 0; i < DRAW_ENTRIES; i++) {
         gptr e = DE(i), sprite;
+        if (i == 15 && smooth) glide_trail_here();
         if (i == 15 && before_robots) {
             if (smooth) glide_part_begin();
             glow_cover_begin();
             call_guest_at(before_robots, EAX, EDX, EBX, ECX);
             glow_cover_end();
+            glide_status(true);
             if (smooth) glide_part_end(0, false, false);
+            glide_status(false);
         }
         if (i == GATES_FROM && gates_there) gates_behind();
+        if (champion_there) champion_entry(i);
         if (!(sprite = U32(e + DRAW_SPRITE))) continue;
         bool particle = drawing_fight && is_particle(sprite);
         bool robot = things[i].thing >= GLIDE_ROBOT && things[i].thing < GLIDE_ANIMATION;
@@ -647,43 +740,69 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
                 glow_cover_end();
                 U32(g_text_box + 4)++;
                 U32(g_text_box + 12)++;
+                glide_status(true);
                 if (smooth) glide_part_end(things[i].thing, false, in_front);
+                glide_status(false);
                 if (in_front) particles_front_end(robot);
             }
         } else {
             gptr pose = smooth && glide_takes_apart() ? things[i].pose : 0;
+            bool left_behind = things[i].left_behind && smooth && glide_takes_apart();
+            const uint16_t pose_mode = things[i].pose_flags;
             U16(g_draw_flags) = mode;
             if ((U8(e + DRAW_EXTRA + 1) & CASTS_SHADOW) && y <= GROUND_Y) {
-                int32_t offset = I16(sprite + SPRITE_Y);
-                if (pose) {
-                    int32_t own = I16(pose + SPRITE_Y);
-                    pose_draw(pose, sprite_draw_shadow, x, GROUND_Y + (mode & FLIP ? -own : own) + I32(e + 0x10) - 12, things[i].thing, true, in_front);
-                }
-                if (smooth && !pose) glide_part_begin();
+                gptr pose_shown = pose;                 /* what comes now is about its shadow, */
+                if (pose && robot) pose = chains_with_shadow(things[i].thing - GLIDE_ROBOT, pose);
+                int32_t offset = I16(sprite + SPRITE_Y), own = pose ? I16(pose + SPRITE_Y) : 0, ground = GROUND_Y + I32(e + 0x10) - 12;
+                int32_t shadow_y = ground + (mode & FLIP ? -offset : offset), pose_y = ground + (pose_mode & FLIP ? -own : own);
+                if (pose && !any_behind) U16(g_draw_flags) = pose_mode, pose_draw(pose, sprite_draw_shadow, x, pose_y, things[i].thing, true, in_front), U16(g_draw_flags) = mode;
+                if (smooth && !pose && !any_behind) glide_part_begin();
                 if (shot) shot_part_begin();
-                sprite_draw_shadow(sprite, x, GROUND_Y + (mode & FLIP ? -offset : offset) + I32(e + 0x10) - 12);
-                if (smooth && !pose) glide_part_end(things[i].thing, true, in_front);
+                if (smooth && !shot) shadows_part_begin(things[i].thing);
+                if (any_behind) shadow_draw_apart(sprite, shadow_y, pose, pose_y, pose_mode, x, things[i].thing, in_front);
+                else sprite_draw_shadow(sprite, x, shadow_y);
+                if (smooth && !shot) shadows_part_end(things[i].thing, GROUND_Y - y);
+                if (smooth && !pose && !any_behind) glide_part_end(things[i].thing, true, in_front);
                 if (shot) shot_part_end(sprite, things[i].thing, true);
+                pose = pose_shown;                      /* and then about itself */
                 U16(g_draw_flags) = U16(e + DRAW_MODE);
                 U32(e + 0x40) = U32(g_text_box + 8);
                 U32(e + 0x44) = U32(g_text_box + 12);
             }
-            if (pose) pose_draw(pose, sprite_draw, x, y, things[i].thing, false, in_front);
+            const uint32_t steps = pose && robot ? poses_steps(things[i].thing - GLIDE_ROBOT) : 1;
+            if (pose) U16(g_draw_flags) = pose_mode;
+            for (uint32_t k = 0; k < steps && pose; k++) {              /* one after the other while this frame is shown */
+                gptr then = k ? poses_later(things[i].thing - GLIDE_ROBOT, k) : pose;
+                if (steps > 1) glide_step(k, steps);
+                pose_draw(then ? then : pose, sprite_draw, x, y, things[i].thing, false, in_front);
+            }
+            if (pose) glide_step(0, 0), U16(g_draw_flags) = mode;
             if (in_front) particles_front_begin();      /* not for its shadow */
-            if (smooth && !pose) glide_part_begin();
+            if (smooth && !pose && !left_behind) glide_part_begin();
             if (smooth) mirrors_part_begin(), pearl_part_begin(sprite), shine_part_begin(things[i].thing);
             if (shot) shot_part_begin();
+            gptr seen = smooth && things[i].instead ? things[i].instead : sprite;
+            bool paint = ((smooth && !shot) || painted_choice()) && painted_is(seen, things[i].thing, mode);
+            if (paint) painted_part_begin(seen, x, y, mode);
             glow_sprite_begin(sprite, things[i].thing, !(mode & (SHADOW | REMAP_MASK)));
             dents_sprite_begin(sprite, things[i].thing);
+            if (smooth) element_part_begin(things[i].thing, false, x, y);
             if (smooth && things[i].instead) sprite_draw_instead(sprite, things[i].instead, x, y);
+            else if (left_behind) left_behind_draw(sprite, x, y);
             else sprite_draw(sprite, x, y);
+            element_part_end();
             dents_sprite_end();
             glow_sprite_end();
-            if (smooth && !pose) glide_part_end(things[i].thing, false, in_front);
+            if (paint) painted_part_end(seen, pose ? pose : seen, painted_choice() ? (uint32_t)i : things[i].thing, x, y, mode, U8(e + DRAW_C52 + 2));
+            if (smooth && !pose && !left_behind) glide_part_end(things[i].thing, false, in_front);
+            painted_hide_end();
             if (smooth) pearl_part_end(things[i].thing, U8(e + DRAW_C52 + 2)), shine_part_end(things[i].thing);
             if (shot) shot_part_end(sprite, things[i].thing, false);
             else if (smooth) mirrors_part_end(things[i].thing);
             if (in_front) particles_front_end(robot);
+            if (pose) U16(g_draw_flags) = pose_mode;
+            if (smooth && robot) robot_beyond_edges(pose ? pose : sprite, x, y, things[i].thing, in_front);
+            U16(g_draw_flags) = mode;
             if (kind & ADDS_LIGHT) U8(g_mix_mode) = 1;
         }
         if (kind & TEXT) dirty_mark(I32(g_text_box + 12), I32(g_text_box + 4), I32(g_text_box + 8), I32(g_text_box));
@@ -790,6 +909,41 @@ void sprite_from_pixels(gptr sprite, const uint8_t *pixels, int32_t pitch, int32
     U16(sprite + SPRITE_Y) = (uint16_t)y;
     U16(sprite + SPRITE_WIDTH) = (uint16_t)width;
     U16(sprite + SPRITE_HEIGHT) = (uint16_t)height;
+}
+
+/* Give `sprite`, whose data has a block of `room` bytes of its own, the picture of another one with some more pixels over it, as above.
+   Returns false if it doesn't fit. */
+bool sprite_with_picture(gptr sprite, uint32_t room, gptr other, const uint8_t *pixels, int32_t pitch, int32_t x, int32_t y, int32_t width, int32_t height) {
+    enum { MOST = 1 << 16 };
+    static uint8_t both[MOST];
+    gptr data = U32(other + SPRITE_DATA);
+    int32_t column = 0, row = 0;
+    if (width * height > MOST) return false;
+    memset(both, 0, (size_t)(width * height));
+    for (uint32_t at = 0; data && at + 2 <= U16(other + SPRITE_SIZE);) {
+        uint32_t code = U16(data + at) & 3, n = U16(data + at) >> 2;
+        at += 2;
+        if (code == CODE_END) break;
+        if (code == CODE_COLUMN) column = (int32_t)n;
+        if (code == CODE_ROW) row = (int32_t)n, column = 0;
+        if (code != CODE_PIXELS) continue;
+        for (uint32_t i = 0; i < n; i++) {
+            int32_t u = I16(other + SPRITE_X) - x + column + (int32_t)i, v = I16(other + SPRITE_Y) - y + row;
+            if (u >= 0 && v >= 0 && u < width && v < height) both[v * width + u] = U8(data + at + i);
+        }
+        at += n;
+    }
+    for (int32_t i = 0; i < width * height; i++)
+        if (pixels[i / width * pitch + i % width]) both[i] = pixels[i / width * pitch + i % width];
+    uint32_t size = pixels_encode(0, both, width, width, height);
+    if (size > room) return false;
+    pixels_encode(U32(sprite + SPRITE_DATA), both, width, width, height);
+    U16(sprite + SPRITE_SIZE) = (uint16_t)size;
+    U16(sprite + SPRITE_X) = (uint16_t)x;
+    U16(sprite + SPRITE_Y) = (uint16_t)y;
+    U16(sprite + SPRITE_WIDTH) = (uint16_t)width;
+    U16(sprite + SPRITE_HEIGHT) = (uint16_t)height;
+    return true;
 }
 
 /* Read a sprite drawn at (x, y) as it is on the screen, 0 = nothing there. */

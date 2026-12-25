@@ -1,5 +1,6 @@
 /* mechlab.cpp, continued - the fights that start in the mech lab, rewritten from the recompiled code: those of the
  * tournament and those in the simulator, which don't count. */
+#include "endings.h"
 #include "icepit.h"
 #include "float.h"
 #include "lab.h"
@@ -149,6 +150,7 @@ static void rank_result(gptr pilot, gptr rival, bool won) {
     if (won) {
         U8(pilot + PILOT_RANK)--;
         if (U8(pilot + PILOT_RANK) == 1) {
+            endings_unlock_tournament(U32(g_pilot1));
             tournament_ending_show();
             if (!U8(g_melee_extra)) U8(g_order_wanted) = 1;
         }

@@ -2,6 +2,8 @@
  *
  * A screen's button list holds 50 buttons of 0x1F8 bytes; the fields used here sit at the end of
  * each button. */
+#include <stdio.h>
+
 #include "guest.h"
 #include "mouse.h"
 
@@ -301,7 +303,7 @@ void menu_item_present(gptr item) {
 /* What menu_run returns besides keys. */
 enum { MOUSE_SELECTS = 0x200, MOUSE_WHEEL_UP, MOUSE_WHEEL_DOWN };
 
-bool menu_mouse_stays;                      /* the right button doesn't leave the menu */
+bool menu_stays;                            /* neither the right button nor Backspace leaves the menu */
 uint32_t menu_mouse_settings;               /* bit for each entry of g_menu_strings: the wheel changes it, as Left and Right do */
 
 /* The selectable item at a place, -1 = none. */
@@ -323,7 +325,7 @@ static uint16_t menu_mouse(gptr m, const struct mouse *mouse) {
         menu_select(m, i);
     }
     if (mouse->left && i >= 0) return KEY_ENTER;
-    if (mouse->right && !menu_mouse_stays) return KEY_ESCAPE;
+    if (mouse->right && !menu_stays) return KEY_ESCAPE;
     if (mouse->wheel) return mouse->wheel > 0 ? MOUSE_WHEEL_UP : MOUSE_WHEEL_DOWN;
     return other ? MOUSE_SELECTS : 0;
 }
@@ -507,6 +509,63 @@ int32_t menu_popup(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t line_
     stack_free(0x34);
     stack_free(MENU_SIZE);
     return key;
+}
+
+/* A menu with any number of entries, of which some are seen at a time. Not part of the original. `chosen` is the selected one, before
+   and afterwards. False after Escape. */
+bool menu_list(const char *title, const char (*labels)[MENU_LABEL], int32_t count, int32_t *chosen, uint32_t callback) {
+    enum { SEEN = 12, LINE = 11, LEFT = 4, RIGHT = 316, TOP = 14, ABOVE = 18 /* the entries */, TITLE = 64 };
+    gptr m = stack_alloc(MENU_SIZE), text = stack_alloc(TITLE);
+    int32_t seen = count < SEEN ? count : SEEN, top = *chosen - seen / 2, before = *chosen, key = 0;
+    int32_t bottom = TOP + ABOVE + LINE * seen + 2;
+    while (key != KEY_ENTER && key != KEY_ESCAPE) {
+        if (*chosen < 0) *chosen = 0;
+        if (*chosen >= count) *chosen = count - 1;
+        if (top > *chosen) top = *chosen;
+        if (top < *chosen - seen + 1) top = *chosen - seen + 1;
+        if (top > count - seen) top = count - seen;
+        if (top < 0) top = 0;
+        if (count > seen) snprintf(gstr(text), TITLE, "%s  %i OF %i", title, *chosen + 1, count);
+        else snprintf(gstr(text), TITLE, "%s", title);
+        menu_items_reset(m);
+        menu_item_add(m, 0, LEFT, TOP, RIGHT, bottom, 2, text);
+        U8(U32(MENU_ITEM(m, 0)) + ITEM_FLAGS) &= 0xFE;                  /* the box can't be selected */
+        for (int32_t i = 0; i < seen; i++) {
+            int32_t y = TOP + ABOVE + LINE * i;
+            snprintf(gstr(text), TITLE, "%s", labels[top + i]);
+            menu_item_add(m, i + 1, LEFT + 5, y, RIGHT - 5, y + 10, 1, text);
+            U8(U32(MENU_ITEM(m, i + 1)) + ITEM_FLAGS) &= 0xFD;
+        }
+        U16(m) = 1;
+        menu_select(m, *chosen - top + 1);
+        U8(U32(MENU_ITEM(m, I16(m))) + ITEM_FLAGS) |= 4;
+        key = (int16_t)menu_run(m, callback);
+        int32_t now = I16(m) > 0 ? top + I16(m) - 1 : *chosen;          /* the mouse can have selected another one */
+        if (key == KEY_UP) now = now ? now - 1 : count - 1;
+        if (key == KEY_DOWN) now = now < count - 1 ? now + 1 : 0;
+        if (key == KEY_PAGE_UP || key == KEY_PAGE_DOWN) {
+            now += key == KEY_PAGE_UP ? -seen : seen;
+            now = now < 0 ? 0 : now >= count ? count - 1 : now;
+        }
+        if (key == KEY_HOME) now = 0;
+        if (key == KEY_END) now = count - 1;
+        if ((key == MOUSE_WHEEL_UP || key == MOUSE_WHEEL_DOWN) && count > seen) {       /* the list moves below the mouse */
+            int32_t by = key == MOUSE_WHEEL_UP ? -1 : 1;
+            if (top + by >= 0 && top + by <= count - seen) top += by, now += by;
+        }
+        if (now != *chosen) {
+            palette_pulse(g_screen, 0);
+            screen_play_menu_sound(U32(g_buttons), 0xA0, 1);
+        }
+        MENU_FRAME = 14;
+        *chosen = now;
+        menu_items_free(m);
+    }
+    if (key == KEY_ESCAPE) *chosen = before;
+    wait_key_release(U32(g_controls));
+    stack_free(TITLE);
+    stack_free(MENU_SIZE);
+    return key == KEY_ENTER;
 }
 
 /* Ask a question with the answers Yes (left) and No in the box (x0, y0)-(x1, y1); `answer` is

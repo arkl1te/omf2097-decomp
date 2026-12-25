@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <time.h>
 
+#include "endings.h"
 #include "lab.h"
 #include "presence.h"
 #include "runtime.h"
@@ -252,6 +253,10 @@ static void describe_scene(struct shown *s, int64_t started) {
 }
 
 static void describe(struct shown *s, int64_t started) {
+    if (endings_playing()) {
+        put(s->state, "Watching an ending");
+        return;
+    }
     describe_scene(s, started);
     if (scene < SCENE_VERSUS || !s->details[0] || U8(g_demo) || U8(g_playing)) return;
     bool fights = scene == SCENE_VERSUS || scene == SCENE_FIGHT;        /* elsewhere the second player's keys don't matter */

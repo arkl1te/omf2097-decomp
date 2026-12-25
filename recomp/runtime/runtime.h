@@ -85,6 +85,7 @@ void masi_hle_init(void);
 void masi_stats(int *sample_count, int *song_count);     /* loaded at the moment */
 void masi_hle_call(uint8_t fn);
 void masi_ring_out(void);                /* let the effects end by themselves */
+void masi_effects_fade(bool on);         /* let those that start from now on die away, such as thunder */
 
 /* network (net.c) */
 void net_driver_start(void);
@@ -98,6 +99,8 @@ void discord_show(const char *activity);
 /* devices (io.c) */
 void io_init(void);
 uint64_t now_ns(void);
+void clock_hold(uint64_t at);
+void host_halos(uint32_t *picture);
 void kbd_push_scancode(uint8_t sc);
 void kbd_key(int code, int down);
 void kbd_set_typematic(unsigned delay_ms, unsigned period_ms);

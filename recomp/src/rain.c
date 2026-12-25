@@ -5,13 +5,16 @@
  * the floor. Those behind the robots pass behind them, those in front pass in front, and those as far away as the robots hit
  * them, so that the floor below a robot stays dry. The fight itself doesn't know: nothing in it may read what is here.
  *
- * All of it is drawn in whole pixels of the game, so that it belongs to the picture and looks far away. Each drop has a path of
- * its own, nearly straight: see drop_start. The wind changes all the time, but only for the drops that start to fall. */
+ * The robots are giants, and the rain has to say so. The mechanic in the hangar is an eighth as tall as one: here that would be 10
+ * pixels, with a hand of one. So a drop is a hair, a quarter of a pixel wide, and falls slowly for its size on the screen. One alone
+ * is hardly seen. What is seen is all of them: thousands, from far behind the fence to in front of the robots, and curtains of rain
+ * and haze that drift through the picture (veil_draw). Drops that hit a robot leave a spray around it, and water runs off it. */
 #include <math.h>
 #include <stdlib.h>
 
 #include "guest.h"
 #include "particles.h"
+#include "plant.h"
 #include "rain.h"
 #include "runtime.h"
 #include "shared.h"
@@ -19,14 +22,18 @@
 enum { WIDTH = SCREEN_PITCH, HEIGHT = 200, N = PARTICLE_SCALE };
 enum { ARENA_POWER_PLANT = 2, ONE_IN = 3 /* fights there */ };
 enum { ROBOT_COLORS = 96 };             /* the first ones of the palette; nothing else in the arena has them */
-enum { RAIN_COLOR = 231 };              /* light blue: taken from the palette, to fade and flash along with everything */
-enum { DROPS = 560, BITS = 600 };
+enum { RAIN_COLOR = 231, HAZE_COLOR = 122 };    /* light blue and grey: taken from the palette, to fade and flash along with everything */
+enum { DROPS = 7000, BITS = 4000 };
 
 /* The floor, in rows of the screen: where it begins, and where drops land that can hit a robot (they stand at 190). */
 #define FLOOR_TOP 138.0
-#define HIT_FROM 185.0
-#define HIT_TO 194.0
-#define FLOOR_END 216.0
+#define HIT_FROM 184.0
+#define HIT_TO 196.0
+#define FLOOR_END 214.0
+#define HORIZON 115.0                   /* where the lines between its tiles would meet */
+#define BACK_VEIL 0.46                  /* how much the haze hides at most, behind the robots and in front of them */
+#define FRONT_VEIL 0.08
+#define LEDGE 124.0                     /* behind it drops fall out of sight */
 
 /* Lengths are in the game's pixels, times in its frames, of which a fight has about 48 per second. */
 struct drop {
@@ -42,12 +49,12 @@ struct drop {
 };
 static struct drop drops[DROPS];
 
-/* What a drop leaves where it lands: a ring on the floor, or a droplet that jumps off. */
+/* What drops leave behind: a glint on the floor where one lands, spray that jumps off a robot, and water that runs off it. */
 struct bit {
-    enum { NOTHING, RING, DROPLET } kind;
+    enum { NOTHING, GLINT, SPRAY, RUNOFF } kind;
     double x, y, speed_x, speed_y, size, age, lasts;
     double floor;
-    bool on_robot, outside;
+    bool outside;
 };
 static struct bit bits[BITS];
 static int next_bit;
@@ -80,7 +87,7 @@ static void fence_find(void) {
     if (!background) return;
     for (int32_t y = (int32_t)FLOOR_TOP - 1; y < HEIGHT; y++)
         for (int32_t x = 0; x < WIDTH; x++) {
-            uint8_t color = U8(background + (uint32_t)(y * WIDTH + x));
+            uint8_t color = plant_unshadowed((uint32_t)(y * WIDTH + x), U8(background + (uint32_t)(y * WIDTH + x)));
             fence[y * WIDTH + x] = (color >= BLUE_FROM && color <= BLUE_TO) || (color <= DARK_TO && x >= CHAINS_FROM && y < CHAINS_END);
         }
 }
@@ -102,7 +109,50 @@ static double wave(int i, double seconds) { return sin(phases[i] + clock_now / 4
 /* How far the wind of this moment blows a drop of middling weight to the right for each pixel it falls. */
 static double wind_now(void) { return 0.26 * wave(0, 19) + 0.14 * wave(1, 7.3) + 0.05 * wave(2, 2.9); }
 
+/* ---- the curtains -------------------------------------------------------------------------------------------- */
+
+enum { NOISE = 128 };                   /* it repeats after so many steps */
+static float noise[NOISE][NOISE];       /* 0..1, smooth */
+static double drifted, fallen;          /* how far the curtains have moved, in pixels */
+
+static void noise_make(void) {
+    static float rough[NOISE][NOISE];
+    float least = 1, most = 0;
+    for (int y = 0; y < NOISE; y++)
+        for (int x = 0; x < NOISE; x++) rough[y][x] = (float)random_part();
+    for (int y = 0; y < NOISE; y++)
+        for (int x = 0; x < NOISE; x++) {
+            float sum = 0;
+            for (int v = -2; v <= 2; v++)
+                for (int u = -2; u <= 2; u++) sum += rough[(y + v) & (NOISE - 1)][(x + u) & (NOISE - 1)] * (float)((3 - abs(u)) * (3 - abs(v)));
+            noise[y][x] = sum;
+            if (sum < least || (!x && !y)) least = sum;
+            if (sum > most) most = sum;
+        }
+    for (int y = 0; y < NOISE; y++)
+        for (int x = 0; x < NOISE; x++) noise[y][x] = (noise[y][x] - least) / (most - least);
+}
+
+static float noise_at(float x, float y) {
+    int u = (int)(x + 65536) - 65536, v = (int)(y + 65536) - 65536;         /* rounded down */
+    float a = x - (float)u, b = y - (float)v;
+    const float *upper = noise[v & (NOISE - 1)], *lower = noise[(v + 1) & (NOISE - 1)];
+    int u0 = u & (NOISE - 1), u1 = (u + 1) & (NOISE - 1);
+    return (upper[u0] * (1 - a) + upper[u1] * a) * (1 - b) + (lower[u0] * (1 - a) + lower[u1] * a) * b;
+}
+
+/* How hard it rains at a place, 0..1: gusts, much larger than a robot, that go with the wind. `depth` tells those apart that are
+   nearer or farther away. */
+static double hardness(double x, double y, double depth) {
+    double n = noise_at((float)((x - drifted * (0.5 + depth)) / 34 + 40 * depth), (float)((y - fallen * 0.4) / 75 + 17 * depth));
+    n = (n - 0.25) / 0.5;
+    return n < 0 ? 0 : n > 1 ? 1 : n;
+}
+
 /* ---- the drops ---------------------------------------------------------------------------------------------- */
+
+/* How large things look that stand on a row of the floor: 1 at the robots. */
+static double scale_at(double row) { return (row - HORIZON) / (190 - HORIZON); }
 
 static bool can_hit(const struct drop *d) { return d->floor >= HIT_FROM && d->floor <= HIT_TO; }
 
@@ -110,15 +160,16 @@ static bool can_hit(const struct drop *d) { return d->floor >= HIT_FROM && d->fl
    light drop falls slower than a heavy one, so that the wind takes it further, and none falls quite like the one beside it. */
 static void drop_start(struct drop *d, bool anywhere) {
     double which = random_part();
-    if (which < 0.5) d->floor = between(FLOOR_TOP, HIT_FROM);
-    else if (which < 0.85) d->floor = between(HIT_FROM, HIT_TO);
+    if (which < 0.42) d->floor = between(LEDGE - 3, 152);
+    else if (which < 0.62) d->floor = between(152, HIT_FROM);
+    else if (which < 0.9) d->floor = between(HIT_FROM, HIT_TO);
     else d->floor = between(HIT_TO, FLOOR_END);
-    d->size = 0.3 + 0.45 * (d->floor - FLOOR_TOP) / (190 - FLOOR_TOP);
-    d->length = 1 + d->size * between(2.5, 7);
     double weight = between(0.78, 1.25);                /* 1 = middling */
-    d->speed = (2.4 + 5 * d->size) * weight;
-    d->slope = wind_now() / weight + between(-0.1, 0.1) + between(-0.08, 0.08);
-    d->turns = between(-0.0007, 0.0007);
+    d->size = scale_at(d->floor);
+    d->speed = (1.1 + 2.1 * d->size) * weight;
+    d->length = d->speed * between(0.9, 1.5);           /* what the eye makes of its way */
+    d->slope = wind_now() / weight + between(-0.07, 0.07) + between(-0.05, 0.05);
+    d->turns = between(-0.0005, 0.0005);
     d->landed = false;
     d->y = anywhere ? between(0, d->floor) : -between(0, 40);
     /* Where it lands. On the side the wind blows to, that can be outside the screen: its upper corner needs those drops. */
@@ -133,13 +184,14 @@ static void bit_add(struct bit b) {
     next_bit = (next_bit + 1) % BITS;
 }
 
+/* A drop has landed. What jumps off a robot hangs around it for a while, as it is so small. */
 static void splash(double x, double y, double size, double floor, bool on_robot, bool outside) {
-    int droplets = on_robot ? 2 : random_part() < size * 0.7;
-    if (!on_robot) bit_add((struct bit){RING, x, y, 0, 0, size, 0, 9, floor, false, outside});
-    for (int i = 0; i < droplets; i++) {
-        double up = on_robot ? between(0.6, 1.8) : between(0.7, 1.5);
-        bit_add((struct bit){DROPLET, x, y, between(-1, 1) * size, -up * size, size, 0, between(6, 11), floor, on_robot, outside});
-    }
+    if (!on_robot && floor < FLOOR_TOP) return;
+    if (!on_robot) bit_add((struct bit){GLINT, x, y, 0, 0, size, 0, between(3, 7), floor, outside});
+    int drops = on_robot ? 3 + (random_part() < 0.5) : random_part() < 0.3 * size;
+    for (int i = 0; i < drops; i++)
+        bit_add((struct bit){SPRAY, x, y, between(-0.3, 0.3) * size + 0.4 * wind_now(), -between(0.1, on_robot ? 0.6 : 0.35) * size, size, 0,
+                             between(6, on_robot ? 26 : 11), floor, outside});
 }
 
 static bool is_robot(double x, double y) {
@@ -174,14 +226,35 @@ static void drop_move(struct drop *d, double frames) {
     }
 }
 
+/* Water runs off the robots where nothing of them is below: at elbows, fingers and the chin. */
+static void robots_drip(double frames) {
+    enum { TRIES = 26, LOWEST = 176 };
+    for (double tries = TRIES * frames; tries > 0; tries--) {
+        if (tries < 1 && random_part() > tries) break;
+        int32_t x = (int32_t)between(2, WIDTH - 2);
+        for (int32_t y = (int32_t)between(20, LOWEST); y < LOWEST; y++) {
+            if (!robots[y * WIDTH + x]) continue;
+            const uint8_t *below = &robots[(y + 1) * WIDTH + x];
+            if (below[-1] || below[0] || below[1] || below[WIDTH]) continue;
+            bit_add((struct bit){RUNOFF, x + random_part(), y + 1, 0.2 * wind_now(), between(0.2, 0.6), 1, 0, 200, 190 + between(-4, 4), false});
+            break;
+        }
+    }
+}
+
 static void bit_move(struct bit *b, double frames) {
-    enum { GRAVITY = 16 /* hundredths */ };
+    const double PULL = 0.03;                           /* pixels per frame, more each frame: little, for giants */
     if (b->kind == NOTHING) return;
     b->age += frames;
     b->x += b->speed_x * frames;
     b->y += b->speed_y * frames;
-    if (b->kind == DROPLET) b->speed_y += GRAVITY / 100.0 * b->size * frames;
-    if (b->age >= b->lasts || (b->kind == DROPLET && b->y > b->floor)) b->kind = NOTHING;
+    if (b->kind == SPRAY) b->speed_y += PULL * b->size * frames;
+    if (b->kind == RUNOFF) {
+        if (b->speed_y < 3) b->speed_y += 2 * PULL * frames;
+        if (b->y > b->floor) splash(b->x, b->floor, 1, b->floor, false, false);
+        if (is_robot(b->x, b->y + 1)) b->kind = NOTHING;
+    }
+    if (b->age >= b->lasts || (b->kind != GLINT && b->y > b->floor)) b->kind = NOTHING;
 }
 
 static void move_all(void) {
@@ -190,6 +263,9 @@ static void move_all(void) {
     moved_at = clock_now;
     if (frames <= 0) return;
     if (frames > MOST) frames = MOST;
+    drifted += 2.2 * wind_now() * frames;
+    fallen += 2.4 * frames;
+    robots_drip(frames);
     for (int i = 0; i < BITS; i++) bit_move(&bits[i], frames);
     for (int i = 0; i < DROPS; i++) drop_move(&drops[i], frames);
 }
@@ -207,6 +283,7 @@ void rain_begin(void) {
     if (!falling) return;
     fence_find();
     for (uint32_t i = 0; i < sizeof phases / sizeof *phases; i++) phases[i] = between(0, 6.283185307);
+    noise_make();
     for (int i = 0; i < DROPS; i++) drop_start(&drops[i], true);
 }
 
@@ -257,47 +334,112 @@ struct picture {
     uint32_t *pixels;                   /* RGBA with the colours multiplied by the opacity, WIDTH * N by HEIGHT * N */
     int32_t left, top;                  /* where the frame's corner is in it */
     int32_t first, last;                /* the rows drawn into */
-    uint32_t r, g, b;
+    uint32_t r, g, b;                   /* of the drops */
+    uint32_t haze_r, haze_g, haze_b;
 };
 static uint8_t covered[WIDTH * HEIGHT];     /* by something that all of it is behind */
 
 /* What something is behind of, besides what is `covered`. */
 enum { BEHIND_ROBOTS = 1, BEHIND_FENCE = 2 };
 
-/* Mix a pixel of the frame with the rain's colour. */
+static uint32_t mix(uint32_t t, uint32_t r, uint32_t g, uint32_t b, uint32_t a) {
+    uint32_t rest = 255 - a;
+    return (r * a + (t & 0xFF) * rest) / 255 | (g * a + (t >> 8 & 0xFF) * rest) / 255 << 8 | (b * a + (t >> 16 & 0xFF) * rest) / 255 << 16 |
+           (255 * a + (t >> 24) * rest) / 255 << 24;
+}
+
+static bool hidden(int32_t i, uint32_t behind) {
+    return covered[i] || (behind & BEHIND_ROBOTS && robots[i]) || (behind & BEHIND_FENCE && fence[i]);
+}
+
+/* Mix a step of the window, of which N by N are a pixel of the frame, with the drops' colour. (x, y) is in the frame. */
 static void put(struct picture *pic, double x, double y, double opacity, uint32_t behind) {
-    int32_t column = (int32_t)floor(x), row = (int32_t)floor(y), i = row * WIDTH + column;
+    int32_t u = (int32_t)floor(x * N), v = (int32_t)floor(y * N), sx = u + pic->left, sy = v + pic->top;
     uint32_t a = opacity <= 0 ? 0 : opacity >= 1 ? 255 : (uint32_t)(opacity * 255);
-    if (!a || column < 0 || row < 0 || column >= WIDTH || row >= HEIGHT) return;
-    if (covered[i] || (behind & BEHIND_ROBOTS && robots[i]) || (behind & BEHIND_FENCE && fence[i])) return;
-    for (int32_t v = 0; v < N; v++)
-        for (int32_t u = 0; u < N; u++) {
-            int32_t sx = column * N + u + pic->left, sy = row * N + v + pic->top;
-            if (sx < 0 || sy < 0 || sx >= WIDTH * N || sy >= HEIGHT * N) continue;
-            uint32_t *to = &pic->pixels[sy * WIDTH * N + sx], t = *to, rest = 255 - a;
-            *to = (pic->r * a + (t & 0xFF) * rest) / 255 | (pic->g * a + (t >> 8 & 0xFF) * rest) / 255 << 8 |
-                  (pic->b * a + (t >> 16 & 0xFF) * rest) / 255 << 16 | (255 * a + (t >> 24) * rest) / 255 << 24;
+    if (!a || u < 0 || v < 0 || u >= WIDTH * N || v >= HEIGHT * N || hidden(v / N * WIDTH + u / N, behind)) return;
+    if (sx < 0 || sy < 0 || sx >= WIDTH * N || sy >= HEIGHT * N) return;
+    uint32_t *to = &pic->pixels[sy * WIDTH * N + sx];
+    *to = mix(*to, pic->r, pic->g, pic->b, a);
+    if (sy < pic->first) pic->first = sy;
+    if (sy >= pic->last) pic->last = sy + 1;
+}
+
+/* A hair, brighter towards its lower end. The farther away, the fainter, and those nearest are out of focus. */
+static void drop_draw(struct picture *pic, const struct drop *d) {
+    int32_t steps = (int32_t)lround(d->length * N);
+    double near = d->size > 1.15 ? 0.6 : 1, most = (0.16 + 0.4 * d->size) * near * (0.35 + 0.65 * hardness(d->x, d->y, d->size));
+    uint32_t behind = (d->floor <= HIT_TO ? BEHIND_ROBOTS : 0) | (d->outside ? BEHIND_FENCE : 0);
+    if (d->y > d->floor + 1) return;
+    for (int32_t i = 0; i < steps; i++) put(pic, d->x - d->slope * i / N, d->y - (double)i / N, most * (1 - 0.7 * i / steps), behind);
+}
+
+static void bit_draw(struct picture *pic, const struct bit *b) {
+    double left = 1 - b->age / b->lasts;
+    uint32_t behind = (b->floor < HIT_FROM ? BEHIND_ROBOTS : 0) | (b->outside ? BEHIND_FENCE : 0);
+    if (b->kind == SPRAY) put(pic, b->x, b->y, 0.85 * left, behind);
+    if (b->kind == GLINT)                               /* flat on the floor */
+        for (int32_t i = 0; i < (b->size > 0.6 ? 2 : 1); i++) put(pic, b->x + (double)i / N, b->y, (0.2 + 0.35 * b->size) * left, behind | BEHIND_ROBOTS | BEHIND_FENCE);
+    if (b->kind == RUNOFF)
+        for (int32_t i = 0; i < (int32_t)(b->speed_y * 1.6 * N) + 1; i++) put(pic, b->x, b->y - (double)i / N, 0.5, 0);
+}
+
+/* How thick the veil is in a row, in 1/255: behind the robots, where that in front of them is added, and in front of them. */
+struct veil { float all[WIDTH + 1], front[WIDTH + 1]; };
+
+static void veil_row(struct veil *veil, int32_t y) {
+    enum { WIDE = 8 };                                  /* the gusts are so large that a value for some pixels is enough */
+    double far = y < LEDGE ? 0.45 + 0.55 * y / LEDGE : 1 - 0.85 * (y - LEDGE) / (HEIGHT - LEDGE), slope = wind_now();
+    double floor = y < FLOOR_TOP ? 0 : 1 - (y - FLOOR_TOP) / (HEIGHT - FLOOR_TOP), mist = 0.22 * floor * floor;    /* from the drops that burst there */
+    double behind = 0, behind_step = 0, front = 0, front_step = 0;
+    for (int32_t x = 0; x <= WIDTH; x++) {
+        double along = x - slope * y;                   /* the curtains hang the way the drops fall */
+        if (x % WIDE == 0) {
+            behind = hardness(along, y * 0.25, 0.2), behind_step = (hardness(along + WIDE, y * 0.25, 0.2) - behind) / WIDE;
+            front = hardness(along, y * 0.25, 0.9), front_step = (hardness(along + WIDE, y * 0.25, 0.9) - front) / WIDE;
+        }
+        double folds = 0.45 + 0.66 * noise_at((float)((along - drifted) / 5), (float)((y - fallen) / 60)) +
+                       0.44 * noise_at((float)((along - 1.4 * drifted) / 2.3 + 50), (float)((y - 1.3 * fallen) / 34));
+        veil->front[x] = (float)(255 * FRONT_VEIL * (0.15 + 0.85 * front) * folds);
+        veil->all[x] = (float)(255 * BACK_VEIL * (far * (0.15 + 0.85 * behind) * folds + mist)) + veil->front[x];
+        behind += behind_step, front += front_step;
+    }
+}
+
+/* The rain too far away to be seen as drops: curtains that hang from the clouds, and haze. It is thickest at the horizon and thin
+   above the floor nearby, which puts the towers far behind the robots. In front of the robots there is only a breath of it. */
+static void veil_draw(struct picture *pic) {
+    static struct veil rows[2];                         /* every other row is worked out, and those between are mixed */
+    for (int32_t y = 0; y < HEIGHT; y++) {
+        struct veil *here = &rows[y / 2 & 1], *next = &rows[(y / 2 + 1) & 1];
+        if (!y) veil_row(here, 0);
+        if (y % 2 == 0) veil_row(next, y + 2);
+        float part = y % 2 ? 0.5f : 0;
+        uint32_t add[WIDTH * N], rest[WIDTH * N];       /* what to add to what is left of the colour below */
+        float value = 0;
+        for (int32_t x = 0; x < WIDTH; x++) {
+            int32_t i = y * WIDTH + x;
+            const float *a = robots[i] ? here->front : here->all, *b = robots[i] ? next->front : next->all;
+            value = a[x] + (b[x] - a[x]) * part;
+            float step = (a[x + 1] + (b[x + 1] - a[x + 1]) * part - value) / N;
+            for (int32_t k = 0; k < N; k++, value += step) {
+                uint32_t thick = covered[i] ? 0 : (uint32_t)value;
+                add[x * N + k] = pic->haze_r * thick / 255 | pic->haze_g * thick / 255 << 8 | pic->haze_b * thick / 255 << 16 | thick << 24;
+                rest[x * N + k] = 256 - thick;
+            }
+        }
+        int32_t from = pic->left < 0 ? -pic->left : 0, to = WIDTH * N - (pic->left > 0 ? pic->left : 0);
+        for (int32_t v = 0; v < N; v++) {
+            int32_t sy = y * N + v + pic->top;
+            if (sy < 0 || sy >= HEIGHT * N) continue;
+            uint32_t *line = pic->pixels + sy * WIDTH * N + pic->left;
+            for (int32_t u = from; u < to; u++) {
+                uint32_t t = line[u];
+                line[u] = add[u] + ((t & 0xFF00FF) * rest[u] >> 8 & 0xFF00FF) + ((t >> 8 & 0xFF00FF) * rest[u] & 0xFF00FF00);
+            }
             if (sy < pic->first) pic->first = sy;
             if (sy >= pic->last) pic->last = sy + 1;
         }
-}
-
-/* A streak, one pixel wide and brighter towards its lower end. */
-static void drop_draw(struct picture *pic, const struct drop *d) {
-    int32_t rows = (int32_t)lround(d->length);
-    double most = 0.10 + 0.32 * d->size;
-    uint32_t behind = (d->floor <= HIT_TO ? BEHIND_ROBOTS : 0) | (d->outside ? BEHIND_FENCE : 0);
-    for (int32_t i = 0; i < rows; i++) put(pic, d->x - d->slope * i, d->y - i, most * (1 - 0.65 * i / rows), behind);
-}
-
-/* A droplet is a pixel, and a ring two that move apart: more can't be seen of it from here. */
-static void bit_draw(struct picture *pic, const struct bit *b) {
-    double left = 1 - b->age / b->lasts;
-    if (b->kind == DROPLET) put(pic, b->x, b->y, (b->on_robot ? 0.6 : 0.4) * left, (b->floor < HIT_FROM ? BEHIND_ROBOTS : 0) | (b->outside ? BEHIND_FENCE : 0));
-    if (b->kind != RING) return;
-    double radius = floor(0.5 + 3 * (1 - left) * b->size);
-    for (int32_t side = radius ? -1 : 1; side <= 1; side += 2)
-        put(pic, b->x + side * radius, b->y, 0.34 * left, (b->floor <= HIT_TO ? BEHIND_ROBOTS : 0) | BEHIND_FENCE);
+    }
 }
 
 /* Draw the rain as it is at this moment into the window, where the frame's corner is at (left, top) in steps of 1/N. `front`
@@ -307,25 +449,24 @@ void rain_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame
     clock_now = clock_from + (clock_to - clock_from) * glide_progress();
     move_all();
 
-    /* In a pause it is a menu, of which some pixels look like the frame below: take all of its box. */
     bool paused = U8(g_replay_flags) & 2;
-    int32_t x0 = WIDTH, x1 = 0, y0 = HEIGHT, y1 = 0;
-    for (int32_t i = 0; menu && paused && i < WIDTH * HEIGHT; i++) {
-        if (!menu[i]) continue;
-        int32_t x = i % WIDTH, y = i / WIDTH;
-        if (x < x0) x0 = x;
-        if (x >= x1) x1 = x + 1;
-        if (y < y0) y0 = y;
-        if (y >= y1) y1 = y + 1;
-    }
-    for (int32_t i = 0; i < WIDTH * HEIGHT; i++) {
-        int32_t x = i % WIDTH, y = i / WIDTH;
-        covered[i] = (menu && menu[i]) || (front[i] && !robots[i]) || (in_status[i] && frame[i] == status[i]) || (x >= x0 && x < x1 && y >= y0 && y < y1);
+    for (int32_t y = 0; y < HEIGHT; y++) {
+        /* In a pause it is a menu, of which some pixels look like the frame below: take all between its edges. */
+        int32_t x0 = WIDTH, x1 = 0;
+        for (int32_t x = 0; menu && paused && x < WIDTH; x++)
+            if (menu[y * WIDTH + x]) x0 = x < x0 ? x : x0, x1 = x + 1;
+        for (int32_t x = 0; x < WIDTH; x++) {
+            int32_t i = y * WIDTH + x;
+            covered[i] = (menu && menu[i]) || (front[i] && !robots[i]) || (in_status[i] && frame[i] == status[i]) || (x >= x0 && x < x1);
+        }
     }
 
-    uint8_t r, g, b;
+    uint8_t r, g, b, haze_r, haze_g, haze_b;
     vga_palette_get(RAIN_COLOR, &r, &g, &b);
-    struct picture pic = {window, left, top, *first, *last, r * 255u / 63, g * 255u / 63, b * 255u / 63};
+    vga_palette_get(HAZE_COLOR, &haze_r, &haze_g, &haze_b);
+    struct picture pic = {window, left, top, *first, *last, r * 255u / 63, g * 255u / 63, b * 255u / 63,
+                          haze_r * 255u / 63, haze_g * 255u / 63, haze_b * 255u / 63};
+    veil_draw(&pic);
     for (int i = 0; i < DROPS; i++) drop_draw(&pic, &drops[i]);
     for (int i = 0; i < BITS; i++) bit_draw(&pic, &bits[i]);
     *first = pic.first;

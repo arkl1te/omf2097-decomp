@@ -322,10 +322,26 @@ static void put(uint32_t *window, int32_t left, int32_t top, const uint8_t *meta
 /* Over the frame that is shown, whose corner is at (left, top) in steps of 1/N, but not over a `menu`. */
 void shine_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *menu, int32_t *first, int32_t *last) {
     if (!there) return;
-    if (!worked_out) light_find(shown.colors, WIDTH, HEIGHT, 0, 0, shown.lit, lights);    /* the window is drawn more often than the frame changes */
+    static uint8_t metal[ALL];
+    static int32_t x0, y0, width, height;               /* the part of the frame with both robots, and what is next to them */
+    if (!worked_out) {                                  /* the window is drawn more often than the frame changes */
+        enum { BESIDE = 2 };
+        int32_t x1 = 0, y1 = 0;
+        x0 = WIDTH, y0 = HEIGHT;
+        for (int32_t i = 0; i < ALL; i++) {
+            if (!shown.colors[i]) continue;
+            int32_t x = i % WIDTH, y = i / WIDTH;
+            x0 = x < x0 ? x : x0, x1 = x >= x1 ? x + 1 : x1, y0 = y < y0 ? y : y0, y1 = y + 1;
+        }
+        x0 = x0 > BESIDE ? x0 - BESIDE : 0, y0 = y0 > BESIDE ? y0 - BESIDE : 0;
+        x1 = x1 + BESIDE < WIDTH ? x1 + BESIDE : WIDTH, y1 = y1 + BESIDE < HEIGHT ? y1 + BESIDE : HEIGHT;
+        width = x1 > x0 ? x1 - x0 : 0, height = y1 > y0 && width ? y1 - y0 : 0;
+        for (int32_t y = 0; y < height; y++) memcpy(metal + y * width, &shown.colors[(y0 + y) * WIDTH + x0], (size_t)width);
+        light_find(metal, width, height, (float)x0, (float)y0, shown.lit, lights);
+    }
     worked_out = true;
-    for (int32_t i = 0; i < ALL; i++)
-        if (!menu[i]) put(window, left, top, shown.colors, lights, WIDTH, HEIGHT, i, first, last);
+    for (int32_t i = 0; i < width * height; i++)
+        if (!menu[(y0 + i / width) * WIDTH + x0 + i % width]) put(window, left + x0 * N, top + y0 * N, metal, lights, width, height, i, first, last);
 }
 
 /* In slow motion the picture is put together from its parts (glide.c): over one of them, with its corner at (x, y) of the frame,

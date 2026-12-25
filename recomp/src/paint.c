@@ -16,6 +16,7 @@
  * it is chosen, so whatever draws a robot, and the original game too, shows it without knowing about this. What has been
  * bought and who has been beaten is at the end of the pilot's file, where the original doesn't look; it is lost when the
  * original saves the pilot. */
+#include <stddef.h>
 #include <stdio.h>
 
 #include "lab.h"
@@ -40,6 +41,7 @@ static struct owner {
     uint16_t photo;             /* and its number there */
 } owners[MOST_OWNERS];
 static int owner_count;
+static const struct owner *best_rivals[TOURNAMENTS];
 
 static struct owner *find_owner(const char *name) {
     for (int i = 0; i < owner_count; i++)
@@ -140,7 +142,7 @@ static void add_rivals(int tournament) {
         else o->ranked |= (uint8_t)(1 << tournament);
         o->wins += U16(record + PILOT_WINS);
         o->losses += U16(record + PILOT_LOSSES);
-        if (i == 0) o->champion = true;                  /* the best one comes first */
+        if (i == 0) o->champion = true, best_rivals[tournament] = o;                 /* the best one comes first */
         take_photo(o, photos, tournaments[tournament], U16(record + PILOT_PHOTO_NUMBER) & 0x3FF);
         take_standard_colors(o, record + PILOT_COLORS);
     }
@@ -168,6 +170,8 @@ static struct paints {
     struct { char name[NAME_SIZE]; uint8_t tournaments; } beaten[MOST_OWNERS];
     char offers[MOST_OFFERS][NAME_SIZE];
     uint8_t levels[MOST_OWNERS];                         /* how many levels of `bought` */
+    /* what the player has last seen of the rivals, low byte first; a file from before this was noted ends here */
+    struct { char name[NAME_SIZE]; uint8_t wins[2], losses[2]; } records[MOST_OWNERS];
 } paints;
 static const char magic[8] = "PAINTS2", magic_without_levels[8] = "PAINTS1";
 
@@ -230,6 +234,24 @@ static bool for_sale(gptr pilot, const struct owner *o) {
     return beaten & o->ranked;
 }
 
+/* Note how often the rivals in the present tournament have won and lost, for the prices once it is over. Hidden ones only
+   fight the player, so theirs don't change. */
+static void note_records(gptr pilot) {
+    if (tournament_of(pilot) < 0) return;
+    for (int32_t i = 0; U32(pilot + PILOT_RIVALS) && i < I16(pilot + PILOT_RIVAL_COUNT); i++) {
+        gptr rival = RIVAL(pilot, i);
+        const struct owner *o = find_owner(gstr(rival));
+        if (!o || U8(rival + RIVAL_FLAGS) & RIVAL_HIDDEN || !(U16(rival + RIVAL_WINS) | U16(rival + RIVAL_LOSSES))) continue;
+        for (int k = 0; k < MOST_OWNERS; k++) {
+            if (paints.records[k].name[0] && strcmp(paints.records[k].name, o->name)) continue;
+            memcpy(paints.records[k].name, o->name, NAME_SIZE);
+            memcpy(paints.records[k].wins, mem + rival + RIVAL_WINS, 2);
+            memcpy(paints.records[k].losses, mem + rival + RIVAL_LOSSES, 2);
+            break;
+        }
+    }
+}
+
 /* Choose what is on offer until the next fight. */
 void paint_make_offers(gptr pilot) {
     int possible[MOST_OWNERS], count = 0;
@@ -250,6 +272,7 @@ void paint_start(gptr pilot) {
     memcpy(paints.magic, magic, sizeof magic);
     memcpy(paints.own, mem + pilot + PILOT_PHOTO + 4, OWN_COLORS);
     paint_make_offers(pilot);
+    note_records(pilot);
 }
 
 /* The original game leaves out what is behind the photo when it saves a pilot. A bought colour that the robot had then
@@ -288,12 +311,15 @@ void paint_read(gptr pilot, int32_t fd) {
     }
     for (int i = 0; i < MOST_OWNERS; i++)
         if (p.levels[i] > LEVELS) p.levels[i] = LEVELS;
+    for (int i = 0; i < MOST_OWNERS; i++) p.records[i].name[NAME_SIZE - 1] = 0;
     paints = p;
     find_owners();
+    note_records(pilot);
 }
 
-void paint_write(int32_t fd) {
+void paint_write(gptr pilot, int32_t fd) {
     enum { PIECE = 128 };
+    note_records(pilot);
     gptr piece = stack_alloc(PIECE);
     for (uint32_t done = 0; done < sizeof paints; done += PIECE) {
         uint32_t n = sizeof paints - done < PIECE ? (uint32_t)sizeof paints - done : PIECE;
@@ -316,6 +342,24 @@ void paint_note_win(gptr pilot, gptr rival) {
         paints.beaten_count++;
     }
     paints.beaten[i].tournaments |= (uint8_t)(1 << tournament);
+}
+
+/* The tournaments whose best rival has been beaten, and which have been won with that, from all of a saved pilot's file: a bit for each. */
+uint8_t paint_tournaments_won(const uint8_t *file, uint32_t size) {
+    static struct paints p;
+    uint32_t at = 0;
+    while (at + sizeof magic <= size && memcmp(file + at, magic, sizeof magic)) at++;
+    if (at + offsetof(struct paints, records) > size) return 0;
+    memset(&p, 0, sizeof p);
+    memcpy(&p, file + at, size - at < sizeof p ? size - at : sizeof p);
+    uint8_t won = 0;
+    find_owners();
+    for (int t = 0; t < TOURNAMENTS; t++)
+        for (int i = 0; i < p.beaten_count && i < MOST_OWNERS; i++) {
+            p.beaten[i].name[NAME_SIZE - 1] = 0;
+            if (best_rivals[t] && !strcmp(p.beaten[i].name, best_rivals[t]->name) && p.beaten[i].tournaments >> t & 1) won |= (uint8_t)(1 << t);
+        }
+    return won;
 }
 
 /* ---- choosing a colour ----------------------------------------------------------------------------------- */
@@ -537,12 +581,17 @@ int paint_offers(gptr pilot) {
 }
 
 /* What offer `n` costs: 1,000K, times the wins for each defeat of the pilot whose colours they are, times 1 (aluminum) to 4
-   (heavy metal). The portraits for new pilots and some hidden opponents have no fights: they count as having won as often as
-   they lost. */
+   (heavy metal). They are those of the last time the player was in a tournament with that pilot, or else those that the pilot starts
+   with. The portraits for new pilots and some hidden opponents have no fights: they count as having won as often as they lost. */
 int32_t paint_price(gptr pilot, int n) {
     enum { BASE = 1000 };
     const struct owner *o = offer(pilot, n);
     int32_t wins = o ? o->wins : 0, losses = o ? o->losses : 0;
+    for (int k = 0; o && k < MOST_OWNERS; k++) {
+        if (strcmp(paints.records[k].name, o->name)) continue;
+        wins = paints.records[k].wins[0] | paints.records[k].wins[1] << 8;
+        losses = paints.records[k].losses[0] | paints.records[k].losses[1] << 8;
+    }
     if (!wins && !losses) wins = 1;
     if (!losses) losses = 1;
     return BASE * (int32_t)(pilot_difficulty(pilot) + 1) * wins / losses;

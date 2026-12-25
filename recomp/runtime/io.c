@@ -12,7 +12,13 @@ int poll_counter = 1;
 uint32_t poll_addr;
 volatile int quit_requested;
 
+static uint64_t held_at;
+
+/* Let the clock stand still at `at`, so that a picture that is drawn more than once is the same each time; 0 = it goes on. */
+void clock_hold(uint64_t at) { held_at = at; }
+
 uint64_t now_ns(void) {
+    if (held_at) return held_at;
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
@@ -454,6 +460,10 @@ void idle_until_next_tick(void) {
 #define CYCLES_PER_100_INSTRUCTIONS 108
 static uint64_t vclock, vcount;          /* guest time implied by instructions run so far */
 
+/* Drawing the window takes the game's processor away for up to a few milliseconds, 70 times per second. The guest may run faster
+   afterwards until it has made up for that, or fights would get slower the more there is to see. */
+static uint64_t drawing_ns;              /* what it hasn't made up for yet */
+
 /* Work that is counted, but takes no guest time. */
 int cost_free_depth;                     /* only of the work on particles, see cell_mark() in src/screen.c */
 static int free_depth;                   /* of all */
@@ -483,8 +493,10 @@ static void cpu_throttle(void) {
     uint64_t t = now_ns(), count = (free_depth ? free_from : icount) - free_count;
     vclock += (count - vcount) * (CYCLES_PER_100_INSTRUCTIONS * 10000ull) / cycles_per_ms;
     vcount = count;
-    if (vclock < t) vclock = t;
-    else if (vclock > t + 1000000) os_sleep(vclock - t);
+    enum { LATE = 300000 };              /* a busy guest can be so far behind when it looks at the clock */
+    if (vclock >= t) drawing_ns = 0;
+    else if (vclock + drawing_ns + (drawing_ns ? LATE : 0) < t) vclock = t, drawing_ns = 0;     /* it waits for something */
+    if (vclock > t + 1000000) os_sleep(vclock - t);
 }
 
 /* ---- time-driven events --------------------------------------------------------------- */
@@ -523,6 +535,9 @@ void irq_check(void) {
         last_frame_index = frame;
         host_pump();
         host_present();
+        enum { MOST = 12000000 };        /* when something has held up the window, that is lost */
+        drawing_ns += now_ns() - t;
+        if (drawing_ns > MOST) drawing_ns = MOST;
         guard_check();
     }
     if (quit_requested) { logmsg("quit requested"); _exit(0); }

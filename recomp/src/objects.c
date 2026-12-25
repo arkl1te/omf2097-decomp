@@ -16,6 +16,7 @@
 #include "spotlight.h"
 #include "float.h"
 #include "tags.h"
+#include "trail.h"
 
 enum { GROUND = 190, ANIM = 0x18C /* a button's animation */, BTN_POINTS = 0x37F, BTN_HAZARD = 0x37D };
 enum { CASTS_SHADOW = 0x1000, TEXT_SPRITE = 0x2000 };
@@ -432,13 +433,13 @@ static void object_frame(gptr screen, gptr table, gptr o, int32_t index, struct 
 }
 
 /* A sprite left behind (make_afterimage): it fades in up to eight steps, bits 4..6 of OBJECT_TIMING, of as many
-   ticks as bits 0..3 say. It is only shown with the best shadows. */
+   ticks as bits 0..3 say. It is only shown with the best shadows. The window shows others instead (trail.c). */
 static void afterimage_frame(gptr table, gptr o) {
     ICOUNT(38);
     if (!paused()) U16(o + OBJECT_FRAME)++;
     uint32_t step = U16(o + OBJECT_TIMING) >> 4 & 7;
     if ((U16(g_options) >> 2 & 3) == 3)
-        draw_list_add(table, 2, pixel(I32(o + OBJECT_X)), pixel(I32(o + OBJECT_Y)), U32(o + OBJECT_SPRITE), (step + 1) << 5 | U16(o + OBJECT_DRAW_FLAGS), 100, 100, 0xFF, 0xFF, 0xFF, 0, 10);
+        draw_list_left_behind(draw_list_add(table, 2, pixel(I32(o + OBJECT_X)), pixel(I32(o + OBJECT_Y)), U32(o + OBJECT_SPRITE), (step + 1) << 5 | U16(o + OBJECT_DRAW_FLAGS), 100, 100, 0xFF, 0xFF, 0xFF, 0, 10));
     if (paused() || I16(o + OBJECT_FRAME) <= (U16(o + OBJECT_TIMING) & 0xF)) return;
     ICOUNT(16);
     U16(o + OBJECT_FRAME) = 0;

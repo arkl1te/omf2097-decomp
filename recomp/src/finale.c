@@ -6,8 +6,8 @@
  * starts to show it, so everything takes as long as before.
  *
  * In the lift, the lamps of the shaft, their light on the wall and their reflections in the visor and on the helmet go along the
- * way that they take in the pictures (`movers`). The light on the face goes down with the lamps. The rest fades from one picture
- * to the next.
+ * way that they take in the pictures (`movers`). The light on the face is a round spot that goes down at one constant speed. The
+ * rest fades from one picture to the next.
  *
  * Of the ship it is worked out from its light where each picture has it, and how large and how slanted it is. In between, both
  * pictures are laid on top of each other where the ship is by then, and one fades into the other.
@@ -121,9 +121,15 @@ enum { MOVERS = sizeof movers / sizeof *movers };
 static struct box { int32_t left, top, right, bottom; } boxes[MOVERS][PICTURES];       /* of its pixels in each picture */
 static uint8_t seen_on[MOVERS][ALL];                    /* nothing else of the picture is in front of it here */
 
-/* The light on the face comes and goes between these pictures, from top to bottom. */
+/* The light on the face: a round spot with soft edges, which crosses it once. The pictures from `FACE_FROM` to `FACE_TO`, dark in the
+   first and the last one, show it only three times. Its lower edge is at `lower` in picture 6 and its upper edge at `upper` in picture
+   8, both measured in the middle of the edge and bent as said here, and all of it moves by `FACE_SPEED` rows in the time of a picture.
+   That is so for each of the pilots. */
 enum { FACE_FROM = 5, FACE_TO = 9, FACE_LEFT = 118, FACE_TOP = 50, FACE_RIGHT = 214, FACE_BOTTOM = 113 };
-static int32_t face_rows[FACE_TO - FACE_FROM][2];
+#define FACE_SPEED 40.0
+#define FACE_SOFT 20.0                  /* rows from dark to light */
+static uint8_t face_there[ALL];         /* this pixel gets light */
+static uint8_t face_lit[ALL];           /* its colour in full light */
 
 /* Where a mover is at `time`, in pictures. It goes on at the same speed before the first one and after the last one. */
 static void way_at(const struct mover *m, double time, double *x, double *y) {
@@ -187,19 +193,42 @@ static void movers_prepare(void) {
                 }
         }
     }
-    for (int32_t k = 0; k < FACE_TO - FACE_FROM; k++) {
-        enum { MUCH = 12 };
-        int32_t top = FACE_BOTTOM, bottom = FACE_TOP;
-        for (int32_t y = FACE_TOP; y < FACE_BOTTOM; y++)
-            for (int32_t x = FACE_LEFT; x < FACE_RIGHT; x++) {
-                int32_t at = y * WIDTH + x, more = 0;
-                for (int c = 0; c < 2; c++) more += own_color(pictures[FACE_FROM + k + 1][at], c) - own_color(pictures[FACE_FROM + k][at], c);
-                if (abs(more) < MUCH || taken[FACE_FROM + k][at] || taken[FACE_FROM + k + 1][at]) continue;
-                if (y < top) top = y;
-                if (y > bottom) bottom = y;
+}
+
+/* Find what the light on the face falls on, and what that looks like in full light. */
+static void face_prepare(void) {
+    enum { MUCH = 12, NEAR = 2, ENOUGH = 8 /* pixels of skin or hair around one, such as an eye */ };
+    static uint8_t warm[ALL];                           /* gets redder: no reflection of a lamp */
+    memset(warm, 0, sizeof warm);
+    memset(face_there, 0, sizeof face_there);
+    for (int32_t y = FACE_TOP; y < FACE_BOTTOM; y++)
+        for (int32_t x = FACE_LEFT; x < FACE_RIGHT; x++) {
+            int32_t at = y * WIDTH + x, most = 0;
+            uint8_t dark = pictures[FACE_FROM][at];
+            for (int32_t k = FACE_FROM + 1; k < FACE_TO; k++) {
+                int32_t more = 0;
+                for (int c = 0; c < 3 && !taken[k][at]; c++) more += own_color(pictures[k][at], c) - own_color(dark, c);
+                if (more > most) most = more, face_lit[at] = pictures[k][at];
             }
-        face_rows[k][0] = top, face_rows[k][1] = bottom > top ? bottom : top + 1;
-    }
+            face_there[at] = most >= MUCH;
+            warm[at] = face_there[at] && own_color(face_lit[at], 0) - own_color(dark, 0) >= MUCH / 2;
+        }
+    for (int32_t y = FACE_TOP; y < FACE_BOTTOM; y++)
+        for (int32_t x = FACE_LEFT; x < FACE_RIGHT; x++) {
+            int32_t around = 0;
+            for (int32_t v = y - NEAR; v <= y + NEAR; v++)
+                for (int32_t u = x - NEAR; u <= x + NEAR; u++) around += warm[v * WIDTH + u];
+            if (around < ENOUGH) face_there[y * WIDTH + x] = 0;
+        }
+}
+
+/* How much of the light a point of the face has at `time`, in pictures, 0..1. */
+static double face_light(int32_t x, int32_t y, double time) {
+    const double MIDDLE = 163, lower = 91.5, upper = 88;
+    double aside = (x - MIDDLE) * (x - MIDDLE);
+    double below = lower - 0.007 * aside + (time - 6) * FACE_SPEED - y, above = upper + 0.016 * aside + (time - 8) * FACE_SPEED - y;
+    double light = clamp01(below / FACE_SOFT + 0.5) - clamp01(above / FACE_SOFT + 0.5);
+    return light < 0 ? 0 : light;
 }
 
 static bool lift_prepare(uint32_t photo) {
@@ -214,6 +243,7 @@ static bool lift_prepare(uint32_t photo) {
         for (int32_t i = 0; i < 2; i++) sprite_copy(parts[i] + BTN_SPRITES + (uint32_t)(PICTURES - 1 - k) * SPRITE_STEP, pictures[k], NULL);
     }
     movers_prepare();
+    face_prepare();
     return true;
 }
 
@@ -226,23 +256,22 @@ static uint32_t mix(uint32_t a, uint32_t b, int32_t part) {
     return out;
 }
 
-/* What does not move: it fades from picture `k` to the next. */
+/* What a picture has at a place, without what moves. */
+static uint32_t still_color(int32_t k, int32_t at) { return palette[taken[k][at] ? background[at] : pictures[k][at]]; }
+
+/* What does not move: it fades from picture `k` to the next. In the face, this is only so for what it looks like without the light. */
 static void lift_rest(uint32_t *window, int32_t k, double part) {
-    const double TAKES = 0.5;                           /* of a picture: how long a row of the face takes */
-    int32_t next = (k + 1) % PICTURES;
+    int32_t next = (k + 1) % PICTURES, fades = (int32_t)lround(part * 256);
+    bool lit = k >= FACE_FROM - 1 && k < FACE_TO, between = k >= FACE_FROM && k < FACE_TO;
+    int32_t dark_fades = (int32_t)lround((k - FACE_FROM + part) / (FACE_TO - FACE_FROM) * 256);
     for (int32_t y = 0; y < BOTTOM; y++) {
-        int32_t fades = (int32_t)lround(part * 256), row = fades;
-        if (k >= FACE_FROM && k < FACE_TO) {
-            const int32_t *rows = face_rows[k - FACE_FROM];
-            double begins = clamp01((double)(y - rows[0]) / (rows[1] - rows[0])) * (1 - TAKES);
-            row = (int32_t)lround(clamp01((part - begins) / TAKES) * 256);
-        }
         uint32_t *to = window + y * N * WIDTH * N;
         for (int32_t x = 0; x < WIDTH; x++) {
             int32_t at = y * WIDTH + x;
-            uint8_t a = taken[k][at] ? background[at] : pictures[k][at], b = taken[next][at] ? background[at] : pictures[next][at];
-            bool face = y >= FACE_TOP && y < FACE_BOTTOM && x >= FACE_LEFT && x < FACE_RIGHT;
-            uint32_t color = a == b ? palette[a] : mix(palette[a], palette[b], face ? row : fades);
+            bool face = lit && face_there[at];
+            uint32_t color = face && between ? mix(still_color(FACE_FROM, at), still_color(FACE_TO, at), dark_fades)
+                                             : mix(still_color(k, at), still_color(next, at), fades);
+            if (face) color = mix(color, palette[face_lit[at]], (int32_t)lround(face_light(x, y, k + part) * 256));
             for (int32_t i = 0; i < N; i++) to[x * N + i] = color;
         }
         for (int32_t i = 1; i < N; i++) memcpy(to + i * WIDTH * N, to, WIDTH * N * sizeof *to);

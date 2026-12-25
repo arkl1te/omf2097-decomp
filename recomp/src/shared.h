@@ -64,13 +64,15 @@ enum {
 #define MENU_ITEMS 40
 #define MENU_SIZE (4 + 4 * MENU_ITEMS)      /* a menu: the selected index (int16), then the item pointers */
 #define MENU_TEXTS 0x2B                     /* size of an entry of g_menu_strings */
+#define MENU_LABEL 38                       /* and of one of menu_list */
 
 #define SETTINGS_SIZE 0x128                 /* SETUP.CFG: the variables from g_settings_speed on */
 #define PALETTE_SIZE 0x300
 #define FRAME_SIZE 0xFA00                   /* 320 x 200 */
 
 void menu_item_present(gptr item);          /* buttons.c */
-extern bool menu_mouse_stays;
+bool menu_list(const char *title, const char (*labels)[MENU_LABEL], int32_t count, int32_t *chosen, uint32_t callback);
+extern bool menu_stays;
 extern uint32_t menu_mouse_settings;
 
 uint16_t bios_keybrd(uint8_t cmd);          /* input.c */
@@ -86,6 +88,7 @@ void scene_draw(uint32_t time, uint32_t step);
 
 /* sprite.c */
 void sprite_from_pixels(gptr sprite, const uint8_t *pixels, int32_t pitch, int32_t x, int32_t y, int32_t width, int32_t height);
+bool sprite_with_picture(gptr sprite, uint32_t room, gptr other, const uint8_t *pixels, int32_t pitch, int32_t x, int32_t y, int32_t width, int32_t height);
 void sprite_to_pixels(gptr sprite, int32_t x, int32_t y, uint8_t colors[200][SCREEN_PITCH]);
 
 /* random.c: for screen_animate, chances that don't repeat */
@@ -107,8 +110,10 @@ void object_cost(gptr screen, gptr o, uint32_t instructions);
 
 void cell_mark(uint32_t cell);              /* screen.c */
 void palette_work_set(gptr screen, uint32_t first, uint32_t count, const uint8_t (*colors)[3]);
+bool palette_work_active(gptr screen);
 
 void wait_let_go(void);                     /* input.c */
+bool anything_held(void);
 
 /* Forget the drawings of the last frame, for a new screen. */
 static inline void draw_list_clear(void) { memset(mem + U32(g_anim_table) + 0x0C, 0, 0x4830); }

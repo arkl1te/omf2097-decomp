@@ -1,5 +1,6 @@
 /* main.cpp - the start of the game, its main menu and its end, rewritten from the recompiled code; with the interrupt
  * handlers for the keyboard and the timer, and the settings. game_main() is what the C library calls. */
+#include "endings.h"
 #include "har.h"
 #include "presence.h"
 #include "vs.h"
@@ -430,6 +431,14 @@ static bool enter_entry(uint32_t entry) {
         U32(g_main_menu_unused) = U32(g_main_menu_redraw) = 1;
         return false;
     case ORDERING:
+        if (endings_there()) {
+            if (endings_menu()) return true;
+            menu_screen_draw();                             /* the list was larger than the menu */
+            anim_table_new_frame(U32(g_anim_table));
+            screen_present_all();
+            U32(g_main_menu_redraw) = 1;
+            return false;
+        }
         lang_string(0);
         leave_menu();
         run_order_program();
@@ -475,17 +484,19 @@ static bool main_menu_choose(void) {
         frame_present();
         anim_table_new_frame(U32(g_anim_table));
         load_menu_strings(0xF9, 10);
+        if (endings_there()) strcpy(gstr(g_menu_strings + ORDERING * MENU_TEXTS), "ENDINGSa");      /* see menu_popup for the last letter */
         if (U8(g_net_mode) == 2) {                          /* no ordering information */
             gptr text = g_menu_strings + ORDERING * MENU_TEXTS;
             U8(text + (uint32_t)strlen(gstr(text)) - 2) = 0;
         }
         settings_apply();
+        if (endings_open_again && enter_entry(ORDERING)) return true;
         if (U32(g_main_menu_redraw)) screen_copy_rect(g_screen, 0, 0x8C, 0x140, 0xC8);
         wait_key_release(U32(g_controls));
         int32_t x = I16(g_menu_x), y = I16(g_menu_y);
-        menu_mouse_stays = true;                            /* two clicks too many would end the game */
+        menu_stays = true;                                  /* two clicks too many would end the game */
         int32_t key = menu_popup(x, y, x + I16(g_menu_width), y + I16(g_menu_height), 11, 0, choice, 0x80A54 /* "" */, MENU_CALLBACK);
-        menu_mouse_stays = false;
+        menu_stays = false;
         U8(g_demo) = 0;
         if (key == KEY_ENTER && U32(choice) != QUIT && enter_entry(U32(choice))) return true;
         if ((key == KEY_ENTER || key == KEY_ESCAPE) && U32(choice) == QUIT) return false;

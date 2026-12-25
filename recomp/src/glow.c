@@ -74,10 +74,10 @@ static void colors_count(gptr sprite, uint32_t *counts) {
     }
 }
 
-enum { RAY = 80 };                      /* of lightning and shots */
+enum { RAY = 80 /* of lightning and shots */, EDGE = 30 /* of what is red, blue or yellow */ };
 
 static void arena_strengths(gptr sprite) {
-    enum { ICE = 22, FLAME = 44, EDGE = 30, IMPACT = 24, HOT = 26 /* a robot about to explode */, LARGE = 1000 };
+    enum { ICE = 22, FLAME = 44, IMPACT = 24, HOT = 26 /* a robot about to explode */, LARGE = 1000 };
     uint32_t counts[256] = {0}, all = 0, effects = 0, flames = 0, rays = 0;
     colors_count(sprite, counts);
     for (uint32_t c = 0; c < 256; c++) {
@@ -129,6 +129,15 @@ void glow_after(gptr at, uint32_t count) {
     }
 }
 
+/* Around drawing a pose that isn't left in the frame (pose_draw in sprite.c). */
+static uint8_t strength_kept[WIDTH * HEIGHT];
+void glow_pose_begin(void) {
+    if (drawing) memcpy(strength_kept, drawn.strength, sizeof strength_kept);
+}
+void glow_pose_end(void) {
+    if (drawing) memcpy(drawn.strength, strength_kept, sizeof strength_kept);
+}
+
 /* Around drawing something else, such as texts: it doesn't shine. */
 static uint8_t uncovered[WIDTH * HEIGHT];
 void glow_cover_begin(void) {
@@ -178,6 +187,9 @@ static void flash_frame_shown(void) {
     flash_shown_at = now_ns();
     flash_drawn = 0;
 }
+
+/* Whether one colours the frame on the screen. */
+bool glow_flashes(void) { return flash_shown > 0; }
 
 /* How much the picture is blurred at this moment, 0..1. Call it once for each picture of the window. */
 double glow_flash(void) {
@@ -232,7 +244,7 @@ uint8_t glow_of_spark(uint8_t color) {
     return shown.palette != OTHER && (is_flame(color) || within(color, 176, 183)) ? SPARK : 0;
 }
 
-uint8_t glow_of_shot(void) { return shown.palette != OTHER ? RAY : 0; }
+uint8_t glow_of_shot(bool ray) { return shown.palette == OTHER ? 0 : ray ? RAY : EDGE; }
 uint8_t glow_shown(uint32_t pixel) { return shown.palette != OTHER ? shown.strength[pixel] : 0; }
 
 /* Put the strengths of what the window shows into the fourth byte of each pixel, which has nothing else. The window shows the

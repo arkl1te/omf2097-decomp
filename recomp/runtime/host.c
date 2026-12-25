@@ -279,6 +279,42 @@ static bool layer_draw(int32_t *from, int32_t *to) {
     return any;
 }
 
+/* Put the halos around what shines in glow_layer into a picture of the layer's size, as the window would show them. */
+void host_halos(uint32_t *picture) {
+    static GLuint result, target;
+    bool shines = false;
+    for (size_t i = 0; i < sizeof glow_layer && !shines; i++) shines = glow_layer[i];
+    if (headless || !halos || !shines || glow_level() == GLOW_OFF) return;
+    if (!target) {
+        glGenTextures(1, &result);
+        glBindTexture(GL_TEXTURE_2D, result);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, LAYER_WIDTH, LAYER_HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glGenFramebuffers(1, &target);
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, result, 0);
+    }
+    glBindVertexArray(vao);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glBindTexture(GL_TEXTURE_2D, layer_light_tex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, LAYER_WIDTH, LAYER_HEIGHT, GL_RED, GL_UNSIGNED_BYTE, glow_layer);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glBindTexture(GL_TEXTURE_2D, layer_tex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, LAYER_WIDTH, LAYER_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, picture);
+    struct bloom_picture whole = {tex, layer_tex, layer_light_tex, 1, 1, true};         /* the layer covers all of the frame */
+    bloom_draw(&whole, glow_level(), 0, target, 0, 0, LAYER_WIDTH, LAYER_HEIGHT);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, LAYER_WIDTH, LAYER_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, picture);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    for (int32_t y = 0; y < LAYER_HEIGHT / 2; y++)                                      /* it comes from the bottom up */
+        for (int32_t x = 0; x < LAYER_WIDTH; x++) {
+            uint32_t *a = &picture[y * LAYER_WIDTH + x], *b = &picture[(LAYER_HEIGHT - 1 - y) * LAYER_WIDTH + x], t = *a;
+            *a = *b, *b = t;
+        }
+    layer_top = 0, layer_bottom = LAYER_HEIGHT;         /* the window needs its own in all of them again */
+}
+
 /* The layer in the game's resolution, for dumped frames. */
 static void layer_mix(int w, int h) {
     int32_t from, to;
@@ -475,7 +511,7 @@ void host_present(void) {
     }
     if (shines) {
         struct bloom_picture picture = {tex, layer_tex, layer_light_tex, w / 640.0f, h / 480.0f, layered};
-        bloom_draw(&picture, glow_level(), blur, vx, wh - vy - vh, vw, vh);
+        bloom_draw(&picture, glow_level(), blur, 0, vx, wh - vy - vh, vw, vh);
     } else if (layered) {
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);    /* the colours are multiplied already */

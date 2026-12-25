@@ -80,27 +80,23 @@ void pearls_frame_shown(void) {
 
 /* ---- the sphere ----------------------------------------------------------------------------------------------- */
 
-struct color { float r, g, b; };
-static struct color palette[256];
-static struct color light;              /* what is left of white, 1 = all */
+static struct ice_color palette[256];
+static struct ice_color light;              /* what is left of white, 1 = all */
 
-static struct color mix(struct color a, struct color b, float part) {
-    return (struct color){a.r + (b.r - a.r) * part, a.g + (b.g - a.g) * part, a.b + (b.b - a.b) * part};
+struct ice_color ice_mix(struct ice_color a, struct ice_color b, float part) {
+    return (struct ice_color){a.r + (b.r - a.r) * part, a.g + (b.g - a.g) * part, a.b + (b.b - a.b) * part};
 }
 
 /* What doesn't change about each pixel of the picture. */
 static struct surface {
     float covers;                       /* 0..1, less than 1 at the edge */
-    float bright;                       /* light from above, on the left */
-    float spark;                        /* the lamp's reflection */
-    float mirror;                       /* how much it reflects */
+    struct ice_point ice;
     float angle, height;                /* for the streaks: around the sphere, and from its top to its bottom */
-    float phase;                        /* of the colour */
     float through_x, through_y;         /* where the frame is seen through it, from its middle, in pixels of the frame */
     float around_x, around_y;           /* and the place that is reflected */
 } surface[DOWN][ACROSS];
 
-enum { AROUND = 256, ROWS = 32 };
+enum { AROUND = ICE_AROUND, ROWS = ICE_ROWS };
 static float streaks[ROWS][AROUND];     /* 0..1 */
 
 static float hash(uint32_t n) {
@@ -128,81 +124,115 @@ static void streaks_prepare(void) {
         }
 }
 
+/* v to the power of 34; powf takes much longer. */
+static float power_34(float v) {
+    float two = v * v, four = two * two, eight = four * four, sixteen = eight * eight;
+    return sixteen * sixteen * two;
+}
+
+/* How ice turned towards (x, y, z), a direction of length 1 with z to the eye, takes the light. */
+struct ice_point ice_turned(float x, float y, float z) {
+    const float LIGHT[3] = {-0.48f, -0.62f, 0.62f};
+    float lit = x * LIGHT[0] + y * LIGHT[1] + z * LIGHT[2], edge = (1 - z) * (1 - z);
+    float gleam = 2 * z * lit - LIGHT[2];               /* the light's direction after the reflection, towards the eye */
+    return (struct ice_point){0.88f + 0.22f * lit, gleam > 0 ? power_34(gleam) : 0, (float)(MIRROR_MIDDLE + (MIRROR_EDGE - MIRROR_MIDDLE) * edge),
+                              0.95f * (1 - z) + 0.22f * y + 0.12f * x};
+}
+
 static void surface_prepare(void) {
-    const float LIGHT[3] = {-0.48f, -0.62f, 0.62f}, EDGE = 0.06f;
+    const float EDGE = 0.06f;
     for (int32_t v = 0; v < DOWN; v++)
         for (int32_t u = 0; u < ACROSS; u++) {
             struct surface *s = &surface[v][u];
             float x = (u + 0.5f) / (ACROSS / 2.0f) - 1, y = (v + 0.5f) / (DOWN / 2.0f) - 1, away = sqrtf(x * x + y * y);
             s->covers = away >= 1 ? 0 : away > 1 - EDGE ? (1 - away) / EDGE : 1;
             if (!s->covers) continue;
-            float z = sqrtf(1 - away * away), lit = x * LIGHT[0] + y * LIGHT[1] + z * LIGHT[2];
-            float edge = (1 - z) * (1 - z);
-            s->bright = 0.88f + 0.22f * lit;
-            float gleam = 2 * z * lit - LIGHT[2];       /* the light's direction after the reflection, towards the eye */
-            s->spark = gleam > 0 ? powf(gleam, 34) : 0;
-            s->mirror = (float)(MIRROR_MIDDLE + (MIRROR_EDGE - MIRROR_MIDDLE) * edge);
+            float z = sqrtf(1 - away * away);
+            s->ice = ice_turned(x, y, z);
             s->angle = atan2f(x, z) / 6.2831853f * AROUND;
             s->height = (y + 1) / 2 * (ROWS - 1);
-            s->phase = 0.95f * (1 - z) + 0.22f * y + 0.12f * x;
             s->through_x = x * BOX_WIDTH / 2 * (0.45f + 0.35f * away * away), s->through_y = y * BOX_HEIGHT / 2 * (0.45f + 0.35f * away * away);
             float far = 1.25f + 8 * away * away;
             s->around_x = away > 0 ? x / away * BOX_WIDTH / 2 * far : 0, s->around_y = away > 0 ? y / away * BOX_HEIGHT / 2 * far : 0;
         }
 }
 
-static void prepare(void) {
+/* Before any of it is drawn into the window. */
+void ice_prepare(void) {
     static bool done;
     if (!done) streaks_prepare(), surface_prepare();
     done = true;
     for (int i = 0; i < 256; i++) {
         uint8_t r, g, b;
         vga_palette_get(i, &r, &g, &b);
-        palette[i] = (struct color){r / 63.0f, g / 63.0f, b / 63.0f};
+        palette[i] = (struct ice_color){r / 63.0f, g / 63.0f, b / 63.0f};
     }
     light = palette[WHITE];
 }
 
-/* The colour of the frame at a place, or of what is nearest to it below the bars and names. */
-static struct color look(const uint8_t *frame, float x, float y) {
-    enum { FIRST = 30, SPHERES_FROM = 152, SPHERES_TO = 159, PALE = 227 };
-    int32_t u = (int32_t)x, v = (int32_t)y;
-    u = u < 0 ? 0 : u >= WIDTH ? WIDTH - 1 : u;
-    v = v < FIRST ? FIRST : v >= HEIGHT ? HEIGHT - 1 : v;
-    uint8_t color = frame[v * WIDTH + u];
-    if (color >= SPHERES_FROM && color <= SPHERES_TO) color = (uint8_t)(PALE + (color - SPHERES_FROM) / 2);    /* another sphere */
+/* What a colour of the frame looks like in ice, or through it. */
+struct ice_color ice_seen(uint8_t color) {
+    enum { SPHERES_FROM = 152, SPHERES_TO = 159, PALE = 227 };
+    if (color >= SPHERES_FROM && color <= SPHERES_TO) color = (uint8_t)(PALE + (color - SPHERES_FROM) / 2);    /* a sphere */
     return palette[color];
 }
+struct ice_color ice_white(void) { return light; }
 
-static struct color shade(const struct pearl *p, const struct surface *s, float turned) {
-    float middle_x = p->x + BOX_WIDTH / 2.0f, middle_y = p->y + BOX_HEIGHT / 2.0f, x = middle_x + s->through_x, y = middle_y + s->through_y;
-    struct color a = look(p->behind, x - 0.7f, y), b = look(p->behind, x + 0.7f, y), c = look(p->behind, x, y - 0.7f), d = look(p->behind, x, y + 0.7f);
-    struct color through = {(a.r + b.r + c.r + d.r) / 4, (a.g + b.g + c.g + d.g) / 4, (a.b + b.b + c.b + d.b) / 4};
-
-    float around = s->angle + turned;
-    int32_t from = (int32_t)floorf(around);
-    float part = around - from;
-    const float *row = streaks[(int32_t)s->height];
-    float streak = row[from & (AROUND - 1)] * (1 - part) + row[(from + 1) & (AROUND - 1)] * part;
-
-    /* a pearl: white, with a breath of red, green and blue that changes with the angle */
-    float phase = s->phase + 0.18f * streak + turned * 0.004f, shine[3];
-    for (int i = 0; i < 3; i++) {
-        float at = phase + i / 3.0f;
-        at -= floorf(at);
-        shine[i] = fabsf(2 * at - 1);                   /* 1 to 0 to 1, a triangle instead of a cosine */
-    }
-    struct color body = mix((struct color){0.92f, 0.98f, 1}, (struct color){0.62f + 0.48f * shine[0], 0.68f + 0.38f * shine[1], 0.78f + 0.28f * shine[2]}, (float)SHINE);
-    float bright = s->bright * (0.84f + 0.34f * streak);
-    body = (struct color){body.r * bright * light.r, body.g * bright * light.g, body.b * bright * light.b};
-    struct color result = mix(through, body, (float)(MILK + STREAKS * streak));
-
-    result = mix(result, look(seen, middle_x + s->around_x, middle_y + s->around_y), s->mirror * 0.75f);
-    result = mix(result, light, s->mirror * 0.32f);     /* the edge catches the light, too */
-    return mix(result, light, s->spark);
+/* The colour of the frame at a place, or of what is nearest to it below the bars and names. */
+static struct ice_color ice_look(const uint8_t *frame, float x, float y) {
+    int32_t u = (int32_t)x, v = (int32_t)y;
+    u = u < 0 ? 0 : u >= WIDTH ? WIDTH - 1 : u;
+    v = v < ICE_SEES_FROM ? ICE_SEES_FROM : v >= HEIGHT ? HEIGHT - 1 : v;
+    return ice_seen(frame[v * WIDTH + u]);
 }
 
-static uint32_t pack(struct color c) {
+/* The same through ice, where nothing is sharp. */
+static struct ice_color ice_through(const uint8_t *behind, float x, float y) {
+    struct ice_color a = ice_look(behind, x - ICE_BLURS, y), b = ice_look(behind, x + ICE_BLURS, y), c = ice_look(behind, x, y - ICE_BLURS), d = ice_look(behind, x, y + ICE_BLURS);
+    return (struct ice_color){(a.r + b.r + c.r + d.r) / 4, (a.g + b.g + c.g + d.g) / 4, (a.b + b.b + c.b + d.b) / 4};
+}
+
+/* The streak at a place around the ice, in steps of 1/ICE_AROUND of it, and in a row, 0 to ICE_ROWS - 1. */
+float ice_streak(float around, float height) {
+    int32_t from = ice_floor(around);
+    float part = around - from;
+    const float *row = streaks[(int32_t)height];
+    return row[from & (AROUND - 1)] * (1 - part) + row[(from + 1) & (AROUND - 1)] * part;
+}
+
+/* The ice itself: how much of what is seen through it, of what it reflects and of white light is in its colour. `milk` is how little it lets
+   through, 0..1. None of this depends on the colours themselves. */
+struct ice_mixture ice_mixture(const struct ice_point *s, float streak, float milk) {
+    /* a pearl: white, with a breath of red, green and blue that changes with the angle */
+    float phase = s->phase + 0.18f * streak, shine[3];
+    for (int i = 0; i < 3; i++) {
+        float at = phase + i / 3.0f;
+        at -= (float)ice_floor(at);
+        shine[i] = fabsf(2 * at - 1);                   /* 1 to 0 to 1, a triangle instead of a cosine */
+    }
+    struct ice_color body = ice_mix((struct ice_color){0.92f, 0.98f, 1}, (struct ice_color){0.62f + 0.48f * shine[0], 0.68f + 0.38f * shine[1], 0.78f + 0.28f * shine[2]}, (float)SHINE);
+    /* one over the other: what is behind, the body, the reflection, the light that the edge catches, and that of the lamp */
+    float mirror = s->mirror * 0.75f, edge = s->mirror * 0.32f, below = (1 - edge) * (1 - s->spark), all = (1 - mirror) * below;
+    float bright = s->bright * (0.84f + 0.34f * streak) * milk * all, lamp = edge * (1 - s->spark) + s->spark;
+    return (struct ice_mixture){(1 - milk) * all, mirror * below, {body.r * bright + lamp, body.g * bright + lamp, body.b * bright + lamp}};
+}
+
+static struct ice_color ice_shade(const struct ice_point *s, float streak, float milk, struct ice_color through, struct ice_color reflected) {
+    struct ice_mixture m = ice_mixture(s, streak, milk);
+    return (struct ice_color){through.r * m.through + reflected.r * m.reflected + light.r * m.light.r, through.g * m.through + reflected.g * m.reflected + light.g * m.light.g,
+                              through.b * m.through + reflected.b * m.reflected + light.b * m.light.b};
+}
+
+static struct ice_color shade(const struct pearl *p, const struct surface *s, float turned) {
+    float middle_x = p->x + BOX_WIDTH / 2.0f, middle_y = p->y + BOX_HEIGHT / 2.0f;
+    struct ice_point ice = s->ice;
+    ice.phase += turned * 0.004f;
+    float streak = ice_streak(s->angle + turned, s->height);
+    return ice_shade(&ice, streak, (float)(MILK + STREAKS * streak), ice_through(p->behind, middle_x + s->through_x, middle_y + s->through_y),
+                     ice_look(seen, middle_x + s->around_x, middle_y + s->around_y));
+}
+
+uint32_t ice_pack(struct ice_color c) {
     uint32_t r = c.r <= 0 ? 0 : c.r >= 1 ? 255 : (uint32_t)(c.r * 255), g = c.g <= 0 ? 0 : c.g >= 1 ? 255 : (uint32_t)(c.g * 255);
     uint32_t b = c.b <= 0 ? 0 : c.b >= 1 ? 255 : (uint32_t)(c.b * 255);
     return r | g << 8 | b << 16 | 0xFF000000u;
@@ -225,7 +255,7 @@ static void draw_around(uint32_t *window, const struct pearl *p, int32_t left, i
             int32_t x = (p->x * N + u) / N, y = (p->y * N + v) / N, sx = left + u, sy = top + v;
             if (p->x * N + u < 0 || p->y * N + v < 0 || x >= WIDTH || y >= HEIGHT || menu[y * WIDTH + x]) continue;
             if (sx < 0 || sy < 0 || sx >= WIDTH * N || sy >= HEIGHT * N || window[sy * WIDTH * N + sx] >> 24) continue;
-            window[sy * WIDTH * N + sx] = pack(palette[frame[y * WIDTH + x]]);
+            window[sy * WIDTH * N + sx] = ice_pack(palette[frame[y * WIDTH + x]]);
             if (sy < *first) *first = sy;
             if (sy >= *last) *last = sy + 1;
         }
@@ -245,8 +275,8 @@ static void draw(uint32_t *window, const struct pearl *p, int32_t left, int32_t 
             const struct surface *s = &surface[v][u];
             float covers = s->covers * p->opacity / 255;
             if (!covers && p->after[k] == p->behind[i]) continue;
-            struct color back = palette[p->behind[i]];
-            window[sy * WIDTH * N + sx] = pack(covers ? mix(back, shade(p, s, turned), covers) : back);
+            struct ice_color back = palette[p->behind[i]];
+            window[sy * WIDTH * N + sx] = ice_pack(covers ? ice_mix(back, shade(p, s, turned), covers) : back);
             glow_layer[sy * WIDTH * N + sx] = 0;
             if (sy < *first) *first = sy;
             if (sy >= *last) *last = sy + 1;
@@ -257,7 +287,7 @@ static void draw(uint32_t *window, const struct pearl *p, int32_t left, int32_t 
 /* All of them, over the frame that is shown, whose corner is at (left, top). */
 void pearls_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last) {
     if (!shown->count) return;
-    prepare();
+    ice_prepare();
     for (int i = 0; i < shown->count; i++) {
         const struct pearl *p = &shown->pearls[i];
         draw_around(window, p, left + p->x * N, top + p->y * N, frame, menu, first, last);
@@ -272,7 +302,7 @@ bool pearl_scene_draw(uint32_t *window, uint32_t thing, int32_t x, int32_t y) {
     for (int i = 0; i < shown->count && thing; i++) {
         const struct pearl *p = &shown->pearls[i];
         if (p->thing != thing) continue;
-        prepare();
+        ice_prepare();
         draw(window, p, x + p->x * N, y + p->y * N, 0, 0, &first, &last);
         return true;
     }

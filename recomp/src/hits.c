@@ -1,6 +1,7 @@
 /* afover.cpp - robots hitting each other: which moves hit, blocking, damage, points and the sparks and
  * scrap that fly, rewritten from the recompiled code. */
 #include "har.h"
+#include "particles.h"
 #include "sand.h"
 #include "tags.h"
 #include "float.h"
@@ -204,6 +205,9 @@ static int32_t explosion_pieces(gptr har) {
     return USUAL * (model < sizeof volume / sizeof *volume ? volume[model] : MEDIUM) / MEDIUM;
 }
 
+/* While a robot is being destroyed, the window shows so many times the sparks and scrap that there are in the game. */
+enum { SPARKS_SHOWN = 4, SCRAP_SHOWN = 2 };
+
 /* Let sparks (move 7) and scrap (moves 12 to 14) of a robot fly from (x, y), away from the opponent or
    in the direction the script's "angle" tag gives. `count` is a measure of the hit's force; EXPLOSION and more
    is a robot blown up. The random numbers restart from the network frame number, so both sides of a
@@ -235,6 +239,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
     }
     gptr arena = U32(g_buttons);
     bool mirrored = !(facing & 1);
+    bool destroyed = FIXED && har_is_destroyed(har);
 
     cost_free_begin();
     if (force < EXPLOSION) {
@@ -255,9 +260,18 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
             r = random_hundredths(400, -2.0);
             I32(o + OBJECT_SPEED_Y) = dbl_to_fixed(dbl_sub(dbl_from_flt(speed_y), r));
             U8(o + OBJECT_GRAVITY) = (uint8_t)(random_below(30) + 40);
+            if (destroyed) particles_add(o, SPARKS_SHOWN - 1, &(struct scatter){x, y, 4, 4, speed_x * 1.7, speed_y, 2, 2});
         }
     }
 
+    /* the same as below, for those that only the window shows */
+    struct scatter others = {x, y, 0, 0, speed_x, speed_y, 2.5, 2.5};
+    if (U32(g_fight_over) && force >= EXPLOSION) {
+        bool low = U8(har + HAR_STATE) == STATE_HURT;
+        others = (struct scatter){x, y - (low ? 9.5 : 49.5), 40, low ? 9.5 : 44.5, 0, -6, 8, 8};
+    } else if (U32(g_fight_over)) {
+        others = (struct scatter){x, y, 7, 7, speed_x, speed_y, 1.5, 2};
+    }
     uint32_t layer = force > 10 ? 5 : force > 5 ? 4 : 3;
     for (int32_t i = 0; (int16_t)i < count - 1; i++) {
         ICOUNT(50);
@@ -304,6 +318,7 @@ void har_scatter(gptr har, int32_t x_arg, int32_t y_arg, uint32_t unused, uint32
         U8(o + OBJECT_GRAVITY) = 60;
         U16(o + OBJECT_FRAME) = (uint16_t)random_below(20);
         if (U8(g_arena) != 2 && U8(g_arena) != 4) U8(o + OBJECT_FLAGS) |= 0x40;       /* arenas with walls */
+        if (destroyed) particles_add(o, SCRAP_SHOWN - 1, &others);
     }
     cost_free_end();
     U32(g_rand_seed_count) = U32(g_net_frame);

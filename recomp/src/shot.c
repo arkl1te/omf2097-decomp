@@ -1,4 +1,5 @@
-/* The shot of Jaguar's Concussion Cannon, with a trail that follows its flight. Not part of the original.
+/* The shot of Jaguar's Concussion Cannon, with a trail that follows its flight, and Chronos's crystal, which turns smoothly. Not part
+ * of the original.
  *
  * The original has one picture of it, a streak that always lies flat, and moves that with each of its frames. In hyper mode the
  * player steers the shot, so that it flies up, down or slowly with the same streak behind it.
@@ -9,7 +10,11 @@
  * Where it hits something it goes on as a burst, whose pictures are the original's, but turned the way the shot flew.
  *
  * The game's frame keeps the streak, as the game looks there for the robots' colours to find out what hits them, and the streak
- * hides some. So it is taken out of the window's picture alone. The fight itself never sees any of this. */
+ * hides some. So it is taken out of the window's picture alone. The fight itself never sees any of this.
+ *
+ * Chronos's crystal has three pictures, a yellow, a red and a blue one, for three frames each. They show the same outline, and an edge in
+ * front that goes from the right to the left by a third of the width from each to the next. Here it does so all the time, and the
+ * colour goes from one to the next meanwhile. What is left of the crystal when it hits (move 37) is as it was. */
 #include <math.h>
 
 #include "glow.h"
@@ -19,7 +24,7 @@
 #include "shot.h"
 
 enum { WIDTH = SCREEN_PITCH, HEIGHT = 200, N = PARTICLE_SCALE, GROUND = 190 };
-enum { JAGUAR = 0, MOVE_BURST = 37, MOVE_SHOT = 38, MOVE_SIZE = 0x230 };
+enum { JAGUAR = 0, CHRONOS = 9, MOVE_BURST = 37, MOVE_SHOT = 38, MOVE_SLOW_SHOT = 39 /* only of Chronos: it stops and stays there for a moment */, MOVE_SIZE = 0x230 };
 enum { BURST_MAX = 40 };                                /* the size of its pictures */
 enum { COLDEST = 224, HOTTEST = 231 };                  /* its colours, from dark blue to nearly white */
 enum { MOST = 8 /* shots at a time */, PAST = 8 /* places of each that are known */ };
@@ -37,6 +42,12 @@ enum { MOST = 8 /* shots at a time */, PAST = 8 /* places of each that are known
 #define SHADOW_Y 188.5                  /* the row in which its shadow lies, */
 #define FLAT 0.25                       /* a quarter as high as what casts it */
 
+/* The crystal. Its places are in pixels, from that of the object; left and right are the other way round when it is mirrored.
+   It casts no shadow, as its scripts don't ask for one. */
+#define EDGE 0.55                       /* half as thick as its edges are */
+enum { PICTURES = 3, PICTURE_TIME = 3 /* frames */, SHADES = 4 };
+static const uint8_t crystal_colors[PICTURES] = {204, 180, 172};        /* the darkest shade of each picture */
+
 struct place { double x, y; };
 struct shot {
     uint16_t thing;
@@ -46,7 +57,7 @@ struct shot {
     double from;                        /* where in this time the window showed it when the frame came */
     struct place past[PAST];            /* where it was in each frame, by its number % PAST */
     struct place way;                   /* the direction it flew in, of length 1, in the units of its shape */
-    bool burst, mirrored;
+    bool burst, mirrored, crystal;
     int16_t x, y, width, height;        /* the burst's picture: its corner, from that place, */
     uint8_t colors[BURST_MAX][BURST_MAX];       /* and its colours, 0 = nothing there */
     uint8_t after[WIDTH * HEIGHT];      /* the frame after it was drawn */
@@ -76,16 +87,19 @@ void shots_clear(void) {
     memset(flights, 0, sizeof flights);
 }
 
-static bool is_of_move(gptr sprite, uint32_t move) {
+static bool is_of_move(gptr sprite, int16_t robot, uint32_t move) {
     for (uint32_t side = 0; side < 2; side++) {
         gptr har = U32(g_player1 + 4 * side);
-        if (I16(har + HAR_MODEL) == JAGUAR && sprite - MOVE(har, move) < MOVE_SIZE) return true;
+        if (I16(har + HAR_MODEL) == robot && sprite - MOVE(har, move) < MOVE_SIZE) return true;
     }
     return false;
 }
 
-/* Whether a sprite of the fight is the shot's, or that of its burst. */
-bool shot_is(gptr sprite) { return is_of_move(sprite, MOVE_SHOT) || is_of_move(sprite, MOVE_BURST); }
+static bool is_burst(gptr sprite) { return is_of_move(sprite, JAGUAR, MOVE_BURST); }
+static bool is_crystal(gptr sprite) { return is_of_move(sprite, CHRONOS, MOVE_SHOT) || is_of_move(sprite, CHRONOS, MOVE_SLOW_SHOT); }
+
+/* Whether a sprite of the fight is one of the shots, or the burst of Jaguar's. */
+bool shot_is(gptr sprite) { return is_of_move(sprite, JAGUAR, MOVE_SHOT) || is_burst(sprite) || is_crystal(sprite); }
 
 /* Copy the picture of a burst: see draw_runs in sprite.c. */
 static void copy_picture(struct shot *s, gptr sprite) {
@@ -158,7 +172,8 @@ void shot_part_end(gptr sprite, uint32_t thing, bool shadow) {
     s->thing = (uint16_t)thing;
     s->casts_shadow = shadow_drawn == thing;
     shadow_drawn = 0;
-    s->burst = is_of_move(sprite, MOVE_BURST);
+    s->burst = is_burst(sprite);
+    s->crystal = is_crystal(sprite);
     if (s->burst) copy_picture(s, sprite);
     s->mirrored = U8(ARENA_OBJECT_AT(U32(g_buttons), thing - GLIDE_OBJECT) + OBJECT_FLAGS) & 0x20;
     const struct flight *f = flight_go_on(thing - GLIDE_OBJECT, s->burst);
@@ -232,8 +247,9 @@ struct area { int32_t x0, y0, x1, y1; };
 /* A piece of it, from a to b, with round ends. */
 struct end { struct place at; double thick, covers, heat; };
 
-/* Add a piece to `lights`, which has `steps` steps in a pixel. A shadow lies flat on the ground: `flat` is how much lower than wide. */
-static void piece_add(struct end a, struct end b, int32_t steps, double flat, struct area *all) {
+/* Add a piece to `lights`, which has `steps` steps in a pixel. A shadow lies flat on the ground: `flat` is how much lower than wide.
+   A shot is cold at its edge, but not the thin lines of the crystal. */
+static void piece_add(struct end a, struct end b, int32_t steps, double flat, bool cold_edge, struct area *all) {
     double most = fmax(a.thick, b.thick) + 1.0 / steps, along_x = b.at.x - a.at.x, along_y = b.at.y - a.at.y;
     double length = along_x * along_x + along_y * along_y, down = TALL / flat;
     struct area r = {(int32_t)floor((fmin(a.at.x, b.at.x) - most) * steps), (int32_t)floor((fmin(a.at.y, b.at.y) - most) / down * steps),
@@ -256,7 +272,7 @@ static void piece_add(struct end a, struct end b, int32_t steps, double flat, st
             double edge = (thick - away) * steps + 0.5;                 /* smooth over one step */
             if (edge <= 0) continue;
             double inside = fmin(away / thick, 1), covers = (a.covers + (b.covers - a.covers) * part) * fmin(edge, 1);
-            double heat = (a.heat + (b.heat - a.heat) * part) * (1 - inside * sqrt(inside));
+            double heat = (a.heat + (b.heat - a.heat) * part) * (cold_edge ? 1 - inside * sqrt(inside) : 1);
             struct light *l = &lights[v][u];
             if (covers > l->covers) l->covers = (float)covers;
             if (heat > l->heat) l->heat = (float)heat;
@@ -289,7 +305,7 @@ static struct area burst_shape(const struct shot *s, int32_t steps, bool shadow)
     if (shadow) {
         double ground = SHADOW_Y * TALL / FLAT, from = at.x + x0 + THICK, to = at.x + x1 - THICK;
         if (from > to) from = to = (from + to) / 2;
-        piece_add((struct end){{from, ground}, THICK, SHADOW, 0}, (struct end){{to, ground}, THICK, SHADOW, 0}, steps, FLAT, &area);
+        piece_add((struct end){{from, ground}, THICK, SHADOW, 0}, (struct end){{to, ground}, THICK, SHADOW, 0}, steps, FLAT, true, &area);
         return area;
     }
     area = (struct area){(int32_t)floor((at.x + x0) * steps), (int32_t)floor((at.y + y0) / TALL * steps),
@@ -310,8 +326,38 @@ static struct area burst_shape(const struct shot *s, int32_t steps, bool shadow)
     return area;
 }
 
+/* How far the crystal has turned, in pictures: 0 = as in the yellow one, with which it starts, 1 = the red one, 2 = the blue one, and so on
+   up to 3. */
+static double crystal_turn(const struct shot *s) { return fmod(fmax(time_seen(s), 0) / PICTURE_TIME, PICTURES); }
+
+/* The crystal: its outline, and the edge in front with the corner on it, which goes from the right to the left. */
+static struct area crystal_shape(const struct shot *s, int32_t steps) {
+    enum { TOP, LEFT, RIGHT, BOTTOM, FRONT, CORNERS };
+    const double LIT = 0.75, IN_LIGHT = 0.6, IN_SHADE = 0.35;       /* how bright the middle of an edge is; all corners are */
+    static const struct { uint8_t from, to; bool left, front; } edges[] = {
+        {TOP, LEFT, true, false}, {TOP, RIGHT, false, false}, {LEFT, BOTTOM, true, false}, {RIGHT, BOTTOM, false, false},
+        {TOP, FRONT, true, false}, {LEFT, FRONT, true, true}, {FRONT, RIGHT, true, true}, {FRONT, BOTTOM, true, false},
+    };
+    struct place corners[CORNERS] = {{0, -9}, {-9, -4.4}, {8, -4.4}, {-0.5, 13}};
+    double part = fmod(crystal_turn(s) + 1, PICTURES) / PICTURES;       /* in the blue picture it is at both ends */
+    corners[FRONT] = (struct place){corners[RIGHT].x + (corners[LEFT].x - corners[RIGHT].x) * part, -4};
+    struct place at = place_at(s, time_seen(s));
+    for (int i = 0; i < CORNERS; i++)
+        corners[i] = (struct place){at.x + (s->mirrored ? -corners[i].x : corners[i].x), at.y + corners[i].y * TALL};
+    struct area area = {WIDTH * N, HEIGHT * N, 0, 0};
+    for (uint32_t i = 0; i < sizeof edges / sizeof *edges; i++) {
+        struct place a = corners[edges[i].from], b = corners[edges[i].to];
+        struct end from = {a, EDGE, 1, 1}, to = {b, EDGE, 1, 1};
+        struct end middle = {{(a.x + b.x) / 2, (a.y + b.y) / 2}, EDGE, 1, edges[i].front ? LIT : edges[i].left ? IN_LIGHT : IN_SHADE};
+        piece_add(from, middle, steps, 1, false, &area);
+        piece_add(middle, to, steps, 1, false, &area);
+    }
+    return area;
+}
+
 /* Put all of it into `lights`, as it is seen now. */
 static struct area shape(const struct shot *s, int32_t steps, bool shadow) {
+    if (s->crystal) return crystal_shape(s, steps);
     if (s->burst) return burst_shape(s, steps, shadow);
     const double BENDS[] = {HEAD_BACK / FULL_SPEED, 0.4, TRAIL_THINS, TRAIL_HITS};     /* where trail_end isn't linear */
     double time = time_seen(s), flat = shadow ? FLAT : 1, ground = SHADOW_Y * TALL / FLAT;
@@ -328,7 +374,7 @@ static struct area shape(const struct shot *s, int32_t steps, bool shadow) {
             if (BENDS[i] * shorter > ago + 1e-6 && BENDS[i] * shorter < next) next = BENDS[i] * shorter;
         struct end e = trail_end(s, time, next, shorter);
         if (shadow) e.at.y = ground;
-        piece_add(last, e, steps, flat, &area);
+        piece_add(last, e, steps, flat, true, &area);
         last = e;
         ago = next;
     }
@@ -341,8 +387,60 @@ static struct area shape(const struct shot *s, int32_t steps, bool shadow) {
     struct end head = {{at.x - HEAD_BACK * x, at.y - HEAD_BACK * y}, THICK, 1, 1}, tip = {{at.x + TIP * x, at.y + TIP * y}, 0, 1, 1};
     tip.thick = THICK * (1 - fast) + 0.5 * fast;
     if (fast < 1) tip.at = (struct place){head.at.x + (tip.at.x - head.at.x) * fast, head.at.y + (tip.at.y - head.at.y) * fast};
-    piece_add(head, tip, steps, flat, &area);
+    piece_add(head, tip, steps, flat, true, &area);
     return area;
+}
+
+/* ---- its colours ---------------------------------------------------------------------------------------------- */
+
+/* A colour as the eye sees it (Oklab): how light and how strong it is, and its hue. */
+struct tone { double light, strong, hue; };
+
+static struct tone tone_of(uint8_t color) {
+    uint8_t rgb[3];
+    double c[3];
+    vga_palette_get(color, &rgb[0], &rgb[1], &rgb[2]);
+    for (int k = 0; k < 3; k++) c[k] = pow(rgb[k] / 63.0, 2.2);
+    double l = cbrt(0.4122 * c[0] + 0.5363 * c[1] + 0.0515 * c[2]), m = cbrt(0.2119 * c[0] + 0.6807 * c[1] + 0.1074 * c[2]);
+    double s = cbrt(0.0883 * c[0] + 0.2817 * c[1] + 0.6300 * c[2]);
+    double a = 1.9780 * l - 2.4286 * m + 0.4506 * s, b = 0.0259 * l + 0.7828 * m - 0.8087 * s;
+    return (struct tone){0.2105 * l + 0.7936 * m - 0.0041 * s, hypot(a, b), atan2(b, a)};
+}
+
+static void tone_to_color(struct tone t, float rgb[3]) {
+    double a = t.strong * cos(t.hue), b = t.strong * sin(t.hue);
+    double l = t.light + 0.3963 * a + 0.2158 * b, m = t.light - 0.1056 * a - 0.0639 * b, s = t.light - 0.0895 * a - 1.2915 * b;
+    l = l * l * l, m = m * m * m, s = s * s * s;
+    double c[3] = {4.0767 * l - 3.3077 * m + 0.2310 * s, -1.2684 * l + 2.6098 * m - 0.3413 * s, -0.0042 * l - 0.7034 * m + 1.7076 * s};
+    for (int k = 0; k < 3; k++) rgb[k] = (float)(63 * pow(fmin(fmax(c[k], 0), 1), 1 / 2.2));
+}
+
+/* The colours from cold to hot, 0..63 each. Returns the number of the hottest. The crystal's go around the circle of hues, from yellow over
+   red and blue back to yellow: mixed directly, blue and yellow would be grey on the way. */
+static int heat_colors(const struct shot *s, float colors[HOTTEST - COLDEST + 1][3]) {
+    if (!s->crystal) {
+        for (int i = 0; i <= HOTTEST - COLDEST; i++) {
+            uint8_t r, g, b;
+            vga_palette_get(COLDEST + i, &r, &g, &b);
+            colors[i][0] = r, colors[i][1] = g, colors[i][2] = b;
+        }
+        return HOTTEST - COLDEST;
+    }
+    double turn = crystal_turn(s), part = turn - floor(turn);
+    int picture = (int)turn % PICTURES;
+    for (int i = 0; i < SHADES; i++) {
+        struct tone a = tone_of((uint8_t)(crystal_colors[picture] + i)), b = tone_of((uint8_t)(crystal_colors[(picture + 1) % PICTURES] + i));
+        double way = remainder(b.hue - a.hue, 2 * M_PI);
+        if (way > 0.8 * M_PI) way -= 2 * M_PI;          /* blue and yellow lie nearly opposite: always go on in the same direction */
+        tone_to_color((struct tone){a.light + (b.light - a.light) * part, a.strong + (b.strong - a.strong) * part, a.hue + way * part}, colors[i]);
+    }
+    return SHADES - 1;
+}
+
+/* The nearest colour of the game. */
+static uint8_t heat_color(const struct shot *s, float heat) {
+    if (!s->crystal) return (uint8_t)(COLDEST + lround(heat * (HOTTEST - COLDEST)));
+    return (uint8_t)(crystal_colors[lround(crystal_turn(s)) % PICTURES] + lround(heat * (SHADES - 1)));
 }
 
 /* ---- the window -------------------------------------------------------------------------------------------------- */
@@ -360,12 +458,8 @@ static void put(uint32_t *to, float r, float g, float b, float a) {     /* 0..63
 static void draw(uint32_t *window, const struct shot *s, bool shadow, int32_t left, int32_t top, const uint8_t *menu, int32_t *first, int32_t *last) {
     const gptr darker = 0x8C37B;                        /* REMAP_SHADOW in sprite.c */
     const float DARK = 0.78f;                           /* as those of scrap (particles.c) */
-    float colors[HOTTEST - COLDEST + 2][3];
-    for (int i = 0; i <= HOTTEST - COLDEST + 1; i++) {
-        uint8_t r, g, b;
-        vga_palette_get(i > HOTTEST - COLDEST ? HOTTEST : COLDEST + i, &r, &g, &b);
-        colors[i][0] = r, colors[i][1] = g, colors[i][2] = b;
-    }
+    float colors[HOTTEST - COLDEST + 1][3];
+    int hottest = heat_colors(s, colors);
     struct area area = shape(s, N, shadow);
     for (int32_t v = area.y0; v < area.y1; v++)
         for (int32_t u = area.x0; u < area.x1; u++) {
@@ -379,10 +473,10 @@ static void draw(uint32_t *window, const struct shot *s, bool shadow, int32_t le
                 vga_palette_get(U8(darker + seen[i]), &r, &g, &b);
                 put(&window[at], r, g, b, l.covers * DARK);
             } else {
-                float heat = l.heat * (HOTTEST - COLDEST), part = heat - (int)heat;
-                const float *a = colors[(int)heat], *b = colors[(int)heat + 1];
+                float heat = l.heat * hottest, part = heat - (int)heat;
+                const float *a = colors[(int)heat], *b = colors[(int)heat < hottest ? (int)heat + 1 : hottest];
                 put(&window[at], a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, a[2] + (b[2] - a[2]) * part, l.covers);
-                float glow = glow_of_shot() * l.covers;
+                float glow = glow_of_shot(!s->crystal) * l.covers;
                 glow_layer[at] = (uint8_t)(glow + glow_layer[at] * (1 - l.covers));
             }
             if (sy < *first) *first = sy;
@@ -426,7 +520,7 @@ void shots_reflect(uint8_t *colors) {
             for (int32_t x = area.x0; x < area.x1; x++) {
                 struct light l = lights[y][x];
                 lights[y][x] = (struct light){0, 0};
-                if (l.covers >= 0.5f && !colors[y * WIDTH + x]) colors[y * WIDTH + x] = (uint8_t)(COLDEST + lround(l.heat * (HOTTEST - COLDEST)));
+                if (l.covers >= 0.5f && !colors[y * WIDTH + x]) colors[y * WIDTH + x] = heat_color(&shown->shots[k], l.heat);
             }
     }
 }

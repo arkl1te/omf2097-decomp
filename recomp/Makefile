@@ -1,8 +1,8 @@
 # Native build of the statically recompiled One Must Fall 2097 (MASTER.DAT).
 #   make            build ./omf
-#   make trace      build ./omf-trace (OMF_TRACE: function tracing, coverage, snapshots), in build-trace/
 #                   also with MinGW-w64, on Windows (MSYS2) or for it (CC=x86_64-w64-mingw32-gcc
 #                   WINDRES=x86_64-w64-mingw32-windres): ./omf.exe
+#   make trace      build ./omf-trace (OMF_TRACE: function tracing, coverage, snapshots), in build-trace/; only on Linux
 #   make regen      re-run the translator (needs ../C/OMF/MASTER.DAT and ../.venv)
 B ?= build
 CC ?= cc

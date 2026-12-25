@@ -6,6 +6,7 @@
  * got to frame 7. */
 #include <stdio.h>
 
+#include "endings.h"
 #include "lab.h"
 #include "mouse.h"
 
@@ -68,11 +69,11 @@ static void menu_restore(const struct before *b) {
     memcpy(mem + g_lab_places, b->places, PLACES_SIZE);
 }
 
-/* Show the panel of a menu, with entry 1 selected, and `pilot` in the upper part unless it is 0. */
-static void menu_open(uint16_t screen, gptr places, gptr pilot) {
+/* Show the panel of a menu, with `entry` selected, and `pilot` in the upper part unless it is 0. */
+static void menu_open_at(uint16_t screen, gptr places, gptr pilot, int32_t entry) {
     ICOUNT(20);
     U16(g_mechlab_screen) = screen;
-    U16(g_lab_entry) = 1;
+    U16(g_lab_entry) = (uint16_t)entry;
     mechlab_draw_panel();
     arena_update_hazards(U32(g_buttons));
     if (pilot) lab_show_pilot(pilot);
@@ -81,6 +82,8 @@ static void menu_open(uint16_t screen, gptr places, gptr pilot) {
     mechlab_panel_fade_in();
     U16(g_lab_details) = 1;
 }
+
+static void menu_open(uint16_t screen, gptr places, gptr pilot) { menu_open_at(screen, places, pilot, 1); }
 
 /* Fade out the panel, unless that has been done. */
 static void panel_make_dark(void) {
@@ -654,57 +657,69 @@ static void robot_stand(void) {
     if (I16(frame) < 3) U16(frame) = 1;
 }
 
-/* The menu with the colours for sale (paint.c), which works as the one for robots. The robot shows the selected ones. */
-static void lab_paint(void) {
-    struct before before;
+/* Show the colours for sale (paint.c), with offer `*entry` selected, until one is chosen and the question about it answered, or
+   until the player leaves, which returns false. The panel is dark before and afterwards. The robot shows the selected ones. */
+static bool paint_visit(gptr pilot, int32_t *entry) {
     struct menu m = {0};
-    gptr pilot = U32(g_pilot1), places = stack_alloc(PLACES_SIZE);
+    gptr places = stack_alloc(PLACES_SIZE);
     int count = paint_offers(pilot);
-    menu_save(&before);
-    U16(g_lab_details) = 0;
-    mechlab_panel_fade_out();
+    if (*entry > count) *entry = count;
     gmemset(places, 0, PLACES_SIZE);
     for (int i = 0; i < count; i++) {
         U16(places + (uint32_t)(i + 1) * 4) = (uint16_t)paint_offer_x(i, count);
         U16(places + (uint32_t)(i + 1) * 4 + 2) = 0xC0;                   /* below the faces */
     }
+    lab_show_pilot(pilot);                               /* with the money that is left */
+    paint_preview(pilot, *entry - 1);
     paint_menu_begin(pilot);
-    menu_open(SCREEN_PAINT, places, 0);
-    paint_preview(pilot, 0);
+    U8(g_mechlab_redraw_info) = 1;
+    menu_open_at(SCREEN_PAINT, places, 0, *entry);
     paint_fade_photos(0);
-    U16(g_lab_last_trade) = 0;                           /* the line about the first one is new */
+    stack_free(PLACES_SIZE);
+    U16(g_lab_last_trade) = 0;                           /* the line about the selected one is new */
 
     bool asked = false;
     while (!asked) {
         int32_t key = menu_read(&m, 0xFE);
-        int16_t entry = ENTRY;
+        *entry = ENTRY;
         if (m.key == KEY_ESCAPE || buttons_pressed() & 2) break;
-        if (m.there && to_the_right(key) && entry < count) entry++;
-        if (m.there && to_the_left(key) && entry > 1) entry--;
-        if (entry != ENTRY || m.selected) {
-            U16(g_lab_entry) = (uint16_t)entry;
-            paint_preview(pilot, entry - 1);
+        if (m.there && to_the_right(key) && *entry < count) ++*entry;
+        if (m.there && to_the_left(key) && *entry > 1) --*entry;
+        if (*entry != ENTRY || m.selected) {
+            U16(g_lab_entry) = (uint16_t)*entry;
+            paint_preview(pilot, *entry - 1);
             mechlab_draw_panel();
         }
         palette_pulse(g_screen, PAINT_SELECTED);
         robot_stand();
-        if (menu_chosen(&m) && paint_can_pay(pilot, entry - 1)) {
+        if (menu_chosen(&m) && paint_can_pay(pilot, *entry - 1)) {
             asked = true;
             char price[32];
-            snprintf(price, sizeof price, "%s", gstr(money_format(paint_price(pilot, entry - 1))));
-            snprintf(gstr(g_message_buffer), 200, "BUY LEVEL %i OF THE COLORS OF %s FOR %s?", paint_offer_level(pilot, entry - 1),
-                     paint_offer_name(pilot, entry - 1), price);
-            if ((int16_t)mechlab_ask() == 1) paint_buy(pilot, entry - 1);
-            break;
+            snprintf(price, sizeof price, "%s", gstr(money_format(paint_price(pilot, *entry - 1))));
+            snprintf(gstr(g_message_buffer), 200, "BUY LEVEL %i OF THE COLORS OF %s FOR %s?", paint_offer_level(pilot, *entry - 1),
+                     paint_offer_name(pilot, *entry - 1), price);
+            if ((int16_t)mechlab_ask() == 1) paint_buy(pilot, *entry - 1);
+        } else {
+            menu_frame(g_lab_last_trade);
         }
-        menu_frame(g_lab_last_trade);
     }
     if (!asked) mechlab_panel_fade_out();
     paint_menu_end();
     U8(U32(g_player1) + HAR_PRESSED) &= 0xFC;
+    return asked;
+}
+
+/* The shop for colours. After each answer it is there again, as long as something is on offer. */
+static void lab_paint(void) {
+    struct before before;
+    gptr pilot = U32(g_pilot1);
+    int32_t entry = 1;
+    menu_save(&before);
+    U16(g_lab_details) = 0;
+    mechlab_panel_fade_out();
+    while (paint_offers(pilot) && paint_visit(pilot, &entry)) U16(g_lab_details) = 0;
     menu_restore(&before);
     lab_show_pilot(pilot);                               /* in its own colours again */
-    stack_free(PLACES_SIZE);
 }
 
 /* ---- several levels at once -------------------------------------------------------------------------------- */
@@ -1529,6 +1544,7 @@ void lab_run(void) {
         int32_t key = menu_read(&m, 0xFF);
         if ((m.key == 'e' || m.key == 'E') && U8(U32(g_pilot1) + PILOT_RANK) == 1) {
             pilot_save(U32(g_pilot1));
+            endings_unlock_tournament(U32(g_pilot1));
             tournament_ending_show();
             lab_open();
             main_open(false, false);

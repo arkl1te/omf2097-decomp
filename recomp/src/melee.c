@@ -5,6 +5,7 @@
  * pilots.c draws the screens. */
 #include <stddef.h>
 
+#include "endings.h"
 #include "icepit.h"
 #include "melee.h"
 #include "mouse.h"
@@ -178,6 +179,7 @@ void melee_next_opponent(void) {
             ICOUNT(12);
             unchoose();
             U32(PILOT(0) + PILOT_MONEY) = U32(g_points);
+            endings_unlock_story(PILOT(0));
             ending_show();
             if (!U8(g_demo)) player_enter_score();
             melee_reset();

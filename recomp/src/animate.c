@@ -7,12 +7,17 @@
  * by running its script again, and clears two flags. */
 #include <stdlib.h>
 
+#include "chains.h"
+#include "gusts.h"
 #include "har.h"
 #include "particles.h"
 #include "poses.h"
 #include "sand.h"
+#include "spin.h"
 #include "float.h"
+#include "stadium.h"
 #include "tags.h"
+#include "trail.h"
 
 enum { WALL_LEFT = 20, WALL_RIGHT = 300, MIDDLE = 160, GROUND = 190 };         /* pixels */
 #define PIXELS(n) ((int32_t)((uint32_t)(n) << 8))
@@ -150,9 +155,11 @@ static gptr sprite_shown(gptr m) { return m + 0x0C + (U16(m + MOVE_FLAGS) & 0x1F
 /* "ub": leave the sprite shown behind for 50 ticks, not more often than every third. */
 static void make_afterimage(gptr har, int32_t forward) {
     ICOUNT(2);
-    if (!U16(TAG_AFTERIMAGE) || !U8(g_pause_allowed) || U8(har + HAR_FLAGS6) & 0x0F) return;
-    ICOUNT(70);
+    if (!U16(TAG_AFTERIMAGE) || !U8(g_pause_allowed)) return;
     int32_t x = pixel(I32(har + HAR_X)) + I16(TAG_OFFSET_X) * forward, y = pixel(I32(har + HAR_Y)) + I16(TAG_OFFSET_Y);
+    trail_leave(har_side(har), sprite_shown(har_move(har)), x, y, (U16(TAG_DRAW) & 5) ^ har_faces_left(har));
+    if (U8(har + HAR_FLAGS6) & 0x0F) return;
+    ICOUNT(70);
     /* Without a free place this changes object 0, which is never shown. */
     gptr o = ARENA_OBJECT_AT(U32(g_buttons), (int16_t)arena_object_add(U32(g_buttons), (int16_t)x, (int16_t)y, 0, MOVE(har, MOVE_SPARKS), 0, 6));
     U8(o + OBJECT_TIMING + 1) |= 1;
@@ -315,6 +322,7 @@ static void bounce_off_wall(gptr har, gptr opponent) {
     int32_t x = pixel(I32(har + HAR_X));
     if (x >= WALL_LEFT && x <= WALL_RIGHT) return;
     U8(har + HAR_FLAGS6 + 1) &= 0x7F;
+    stadium_slam(x, 0.8f);
     if (!U8(opponent + HAR_FOLLOW_UP)) return;
     ICOUNT(125 + SCRIPT_SIZE / 4);
     U32(opponent + HAR_TICK) = 0;
@@ -457,12 +465,19 @@ static void add_draw_flags(gptr har) {
 
 /* Add a move's sprite to the draw list. */
 static void draw_move(gptr har, struct look *look, gptr m, int32_t x, int32_t y) {
+    enum { MIRRORED = 1, UPSIDE_DOWN = 4 };              /* TAG_DRAW */
     ICOUNT(45);
     sand_robot(har, sprite_shown(m), pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y);
+    gusts_robot(har, sprite_shown(m), pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y, U16(TAG_DRAW) ^ har_faces_left(har));
     look->place = (int16_t)draw_list_add(U32(g_anim_table), look->place, pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y, sprite_shown(m),
                                          U16(TAG_DRAW) ^ har_faces_left(har), U8(TAG_POS_X), U8(TAG_POS_Y), look->opacity, 0xFF, 0xFF, 15, look->extra);
     draw_list_thing(look->place, GLIDE_ROBOT + (uint32_t)har_side(har), false);
-    draw_list_pose(look->place, poses_picture(har, m));
+    gptr pose = poses_picture(har, m);
+    const uint32_t flags = (poses_upright(har_side(har)) ? U16(TAG_DRAW) & ~(MIRRORED | UPSIDE_DOWN) : U16(TAG_DRAW)) ^ (uint32_t)har_faces_left(har);
+    draw_list_pose(look->place, pose, flags);
+    chains_robot(har, pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y, U16(TAG_DRAW) ^ har_faces_left(har));
+    if (m == har_move(har))
+        trail_shown_as(har_side(har), pose ? pose : sprite_shown(m), pixel(I32(har + HAR_X)) + x, pixel(I32(har + HAR_Y)) + y, flags);
 }
 
 #define JUMP_LIFT 60                                    /* jumping robots are drawn this much higher */
@@ -496,13 +511,15 @@ static int32_t shadow_offset(gptr har, gptr opponent) {
 }
 
 static void har_draw(gptr har, struct look *look) {
-    enum { IN_FRONT = 60, BEHIND = 17 };
+    enum { IN_FRONT = 60, BEHIND = 17, BEFORE_BOTH = 32 /* of the places that fight_frame_draw gives them */ };
     ICOUNT(30);
     gptr opponent = U32(har + HAR_OPPONENT), m = har_move(har);
     uint32_t shown = U8(har + HAR_SHOWN_MOVE);
     if (U8(opponent + HAR_FACING) & 0x7C && !(U8(har + HAR_FLAGS) & HAR_THROWING) && !U32(g_fight_over)) look->place = (int16_t)(look->place + 5);
     if (U8(har + HAR_FLAGS3) & DRAWN_IN_FRONT) look->place = IN_FRONT;
     if (U8(har + HAR_FLAGS3) & DRAWN_BEHIND) look->place = BEHIND;
+    int32_t round = FIXED ? spin_place(har, BEHIND, BEFORE_BOTH) : 0;
+    if (round) look->place = round;
     add_draw_flags(har);
     if (tagged(TAG_BY)) look->extra &= ~(uint32_t)CASTS_SHADOW;
     if (U8(m + MOVE_FLAGS) & 0x80) return;               /* the letter Z: nothing */
