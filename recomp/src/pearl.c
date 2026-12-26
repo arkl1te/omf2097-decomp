@@ -1,10 +1,12 @@
 /* The spheres of the Ice Pit: pearls of ice, which let through and reflect what is around them. Not part of the original.
+ * Those of the Fire Pit are drawn here, too, but they are of metal: what is seen in them is worked out in globe.c.
  *
  * In the game's frame they stay the dark spheres of the Fire Pit, as the game knows by their colours that a robot touches one. The
  * window shows a pearl in the place of each: what is behind it, seen through ice with streaks like those of an icicle; the frame
  * around it, reflected as in a ball of glass, the more the closer to the edge; and a shine whose colour depends on the angle. */
 #include <math.h>
 
+#include "globe.h"
 #include "glow.h"
 #include "guest.h"
 #include "icepit.h"
@@ -43,20 +45,23 @@ static bool drawing;
 
 static bool is_sphere(gptr sprite) {
     gptr first = BUTTON(U32(g_buttons), SPHERE);
-    return U8(g_arena) == ARENA_ICE_PIT && particles_smooth() && sprite >= first && sprite < first + (SPHERE_ENDS + 1 - SPHERE) * 0x1F8;
+    return arena_base() == ARENA_FIRE_PIT && particles_smooth() && sprite >= first && sprite < first + (SPHERE_ENDS + 1 - SPHERE) * 0x1F8;
 }
 
 void pearls_frame_begin(void) {
     drawn->count = 0;
     drawn->time = U32(g_screen + SCREEN_FRAMES);
+    globes_frame_begin();
 }
 
 /* Around drawing any sprite of the fight. */
 void pearl_part_begin(uint32_t sprite) {
     drawing = is_sphere(sprite);
     if (drawing) memcpy(before, mem + U32(g_frame_buffer), sizeof before);
+    globe_part_begin();
 }
 void pearl_part_end(uint32_t thing, uint32_t opacity) {
+    globe_part_end(thing);
     if (!drawing || drawn->count == MOST) return;
     drawing = false;
     const uint8_t *now = mem + U32(g_frame_buffer);
@@ -75,6 +80,7 @@ void pearls_frame_shown(void) {
     struct scene *s = drawn;
     drawn = shown;
     shown = s;
+    globes_frame_shown();
     if (shown->count) memcpy(seen, mem + U32(g_frame_buffer), sizeof seen);
 }
 
@@ -262,8 +268,11 @@ static void draw_around(uint32_t *window, const struct pearl *p, int32_t left, i
 }
 
 /* Draw one with the corner of its picture at (left, top) of the window, in steps of 1/N. With a `frame` only where that still
-   shows it and no `menu`. */
-static void draw(uint32_t *window, const struct pearl *p, int32_t left, int32_t top, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last) {
+   shows it and no `menu`. (moved_x, moved_y) is how far that is from its place in the frame, in pixels of it. */
+static void draw(uint32_t *window, const struct pearl *p, int32_t left, int32_t top, float moved_x, float moved_y, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last) {
+    static struct globe_pixel globe[GLOBE_HEIGHT][GLOBE_WIDTH];
+    const bool metal = U8(g_arena) != ARENA_ICE_PIT;
+    if (metal) globe_look(palette, p->x + BOX_WIDTH / 2.0f + moved_x, p->y + BOX_HEIGHT / 2.0f + moved_y, globe);
     float turned = (float)((shown->time + glide_progress()) * TURNS / 6.2831853 * AROUND) + p->thing * 37;
     for (int32_t v = 0; v < DOWN; v++) {
         int32_t sy = top + v, y = p->y + v / N;
@@ -273,11 +282,12 @@ static void draw(uint32_t *window, const struct pearl *p, int32_t left, int32_t 
             if (sx < 0 || sx >= WIDTH * N || x < 0 || x >= WIDTH) continue;
             if (frame && (frame[i] != p->after[k] || menu[i])) continue;                /* something is in front of it */
             const struct surface *s = &surface[v][u];
-            float covers = s->covers * p->opacity / 255;
+            const struct globe_pixel *g = &globe[v / N][u / N];
+            float covers = (metal ? g->there : s->covers) * p->opacity / 255;
             if (!covers && p->after[k] == p->behind[i]) continue;
             struct ice_color back = palette[p->behind[i]];
-            window[sy * WIDTH * N + sx] = ice_pack(covers ? ice_mix(back, shade(p, s, turned), covers) : back);
-            glow_layer[sy * WIDTH * N + sx] = 0;
+            window[sy * WIDTH * N + sx] = ice_pack(covers ? ice_mix(back, metal ? g->color : shade(p, s, turned), covers) : back);
+            glow_layer[sy * WIDTH * N + sx] = metal ? (uint8_t)(g->glow * covers) : 0;
             if (sy < *first) *first = sy;
             if (sy >= *last) *last = sy + 1;
         }
@@ -291,19 +301,19 @@ void pearls_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *fra
     for (int i = 0; i < shown->count; i++) {
         const struct pearl *p = &shown->pearls[i];
         draw_around(window, p, left + p->x * N, top + p->y * N, frame, menu, first, last);
-        draw(window, p, left + p->x * N, top + p->y * N, frame, menu, first, last);
+        draw(window, p, left + p->x * N, top + p->y * N, 0, 0, frame, menu, first, last);
     }
 }
 
 /* In slow motion the picture is put together from its parts (glide.c). Draws `thing`, if it is a sphere, in the place of its
-   part, moved by (x, y) from where the frame has it. */
-bool pearl_scene_draw(uint32_t *window, uint32_t thing, int32_t x, int32_t y) {
+   part, moved by (x, y) from where the frame has it. The frame's corner is at (left, top). */
+bool pearl_scene_draw(uint32_t *window, uint32_t thing, int32_t x, int32_t y, int32_t left, int32_t top) {
     int32_t first = 0, last = 0;
     for (int i = 0; i < shown->count && thing; i++) {
         const struct pearl *p = &shown->pearls[i];
         if (p->thing != thing) continue;
         ice_prepare();
-        draw(window, p, x + p->x * N, y + p->y * N, 0, 0, &first, &last);
+        draw(window, p, left + x + p->x * N, top + y + p->y * N, (float)x / N, (float)y / N, 0, 0, &first, &last);
         return true;
     }
     return false;

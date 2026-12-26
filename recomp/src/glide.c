@@ -17,6 +17,7 @@
 #include "dents.h"
 #include "elements.h"
 #include "flail.h"
+#include "globe.h"
 #include "glow.h"
 #include "har.h"
 #include "mirrors.h"
@@ -297,11 +298,19 @@ static void shake_frame_shown(double part, bool was_gliding) {
     columns_hidden(dx);
 }
 
+#include <stdio.h>
+#include <stdlib.h>
+FILE *trace_file(void) { static FILE *f; static bool tried; if (!tried && getenv("T_TRACE")) f = fopen(getenv("T_TRACE"), "w"); tried = true; return f; }
+int trace_frame;                        /* the number of the frame that is drawn */
+static int trace_shown;
+char trace_what[2][160];                /* each robot in it */
+static char trace_seen[2][160];
 /* The frame goes to the screen now. What moves starts from where it is seen at this moment, which also evens out frames that
    came earlier or later than expected. */
 void glide_frame_shown(void) {
     if (!complete) return;                              /* the same one again, with a menu over it */
     complete = false;
+    if (trace_file()) { fprintf(trace_file(), "F %d t %.1f before: progress %.2f lasted %.1f of %.1f | wanted %d | %s | %s\n", trace_frame, seconds() * 1e3, progress(seconds()), (seconds() - began) * 1e3, lasts * 1e3, taking_apart, trace_what[0], trace_what[1]); trace_shown = trace_frame; memcpy(trace_seen, trace_what, sizeof trace_seen); }
     double now = seconds(), part = gliding ? glided(now) : 1;
     double took = now - last_shown - last_extra, *usual = &work[last_blow_fell()];
     if (last_shown && took > 0.005 && took < 0.045) *usual += (took - *usual) * 0.2;    /* not when something else has held it up */
@@ -430,6 +439,9 @@ static void status_put(uint32_t *window, const struct part *p, const uint8_t *ba
 
 /* Put the frame that is shown together in `window`, all of it, as it is at `now`, with its corner at (left, top). With `bare` it is for the
    photo, see glide_picture. */
+#include <stdio.h>
+#include <stdlib.h>
+static int count_robot[2];
 static void scene_put(uint32_t *window, double now, int32_t left, int32_t top, const uint8_t *bare) {
     double part = glided(now);
     palette_read();
@@ -441,15 +453,18 @@ static void scene_put(uint32_t *window, double now, int32_t left, int32_t top, c
     plant_scene_draw(window, left, top);
     smoke_scene_draw(window, left, top);
     mirrors_scene_begin();
+    globes_scene_begin();
     for (int i = 0; i < shown->count; i++) {
         const struct part *p = &shown->parts[i];
         const struct place *at = &places[p->thing];
         if (p->only_sideways || p->trail) continue;     /* shadows */
         shadows_moved(p->thing, at->back_y * (1 - part));
         chains_put(0, i, false, at->back_x * (1 - part), at->back_y * (1 - part), progress(now), 0, 0);
-        if (is_seen(p, progress(now)))
-            mirrors_scene_part(p->thing, shown->colors + p->at, shown->solid + p->at, p->width, p->height,
-                               p->x * N + (int32_t)lround(at->back_x * (1 - part) * N), p->y * N + (int32_t)lround(at->back_y * (1 - part) * N));
+        if (is_seen(p, progress(now))) {
+            int32_t x = p->x * N + (int32_t)lround(at->back_x * (1 - part) * N), y = p->y * N + (int32_t)lround(at->back_y * (1 - part) * N);
+            mirrors_scene_part(p->thing, shown->colors + p->at, shown->solid + p->at, p->width, p->height, x, y);
+            globes_scene_part(p->thing, shown->colors + p->at, shown->solid + p->at, p->width, p->height, x, y);
+        }
         chains_put(0, i, true, at->back_x * (1 - part), at->back_y * (1 - part), progress(now), 0, 0);
     }
     mirrors_scene_draw(window, left, top);
@@ -458,6 +473,7 @@ static void scene_put(uint32_t *window, double now, int32_t left, int32_t top, c
     for (int i = 0; i < shown->count; i++)
         if (shown->parts[i].in_front && shown->parts[i].thing >= GLIDE_ROBOT && shown->parts[i].thing < GLIDE_ANIMATION) last_robot = i;
     bool behind_done = false, front_done = false;
+    count_robot[0] = count_robot[1] = 0;
     trail_picture_begin();
     rain_robots_clear();
     for (int i = 0; i < shown->count; i++) {
@@ -483,7 +499,9 @@ static void scene_put(uint32_t *window, double now, int32_t left, int32_t top, c
             chains_put(window, i, true, back_x, back_y, progress(now), left, top);
             continue;
         }
-        if (p->only_sideways || !pearl_scene_draw(window, p->thing, left + x - p->x * N, top + y - p->y * N))
+        if (!p->only_sideways && p->thing >= GLIDE_ROBOT && p->thing < GLIDE_ANIMATION) count_robot[p->thing - GLIDE_ROBOT]++;  /* T_COUNT */
+        if (trace_file() && !p->only_sideways && p->thing >= GLIDE_ROBOT && p->thing < GLIDE_ANIMATION) fprintf(trace_file(), "S %d robot %d step %d/%d at %d %d size %d %d\n", trace_shown, p->thing - GLIDE_ROBOT, p->step, p->steps, x, y, p->width, p->height);
+        if (p->only_sideways || !pearl_scene_draw(window, p->thing, x - p->x * N, y - p->y * N, left, top))
             put_pixels(window, shown->colors + p->at, shown->solid + p->at, p->width, p->height, left + x, top + y);
         wind_over_part(window, left, top, shown->colors + p->at, shown->solid + p->at, p->width, p->height, x, y);
         if (p->only_sideways) mirrors_over_shadow(window, left, top, shown->colors + p->at, shown->solid + p->at, p->width, p->height, x, y);
@@ -495,8 +513,10 @@ static void scene_put(uint32_t *window, double now, int32_t left, int32_t top, c
             painted_scene_draw(window, p->thing, left + x - p->x * N, top + y - p->y * N);
         chains_put(window, i, true, back_x, back_y, progress(now), left, top);
     }
+    globes_scene_end();
     if (!behind_done) particles_into(window, left, top, true);
     if (!front_done) elements_scene_end(window, left, top), particles_into(window, left, top, false);
+    if (getenv("T_COUNT") && (count_robot[0] > 1 || count_robot[1] > 1)) fprintf(stderr, "MANY %d %d parts %d at_once %d part %.2f\n", count_robot[0], count_robot[1], shown->count, at_once, progress(now));
     particles_rain_into(window, left, top, bare);
 }
 
@@ -514,8 +534,9 @@ bool glide_picture(uint32_t *picture, const uint8_t *bare) {
 /* Draw the frame as it is at this moment into `window`, all of it. `screen` is what the game shows, with (dx, dy) in its
    corner. Returns false if there is nothing to glide; then the game's own picture is right. */
 bool glide_draw(uint32_t *window, const uint8_t *screen, int32_t dx, int32_t dy) {
-    if (!gliding) return false;
+    if (!gliding) { if (trace_file()) fprintf(trace_file(), "W %d t %.1f OWN not gliding | %s | %s\n", trace_shown, seconds() * 1e3, trace_seen[0], trace_seen[1]); return false; }
     double now = seconds(), part = glided(now);
+    if (trace_file() && now - began > lasts + 0.1) fprintf(trace_file(), "L %d late by %.0f ms, kept %d\n", trace_shown, (now - began - lasts) * 1e3, poses_there());
     if (now - began > lasts + 0.1 && !poses_there()) {  /* no frame has come: it is over. But a robot stays as it is in a pause, or when a frame is late */
         gliding = false;
         return false;
@@ -528,6 +549,7 @@ bool glide_draw(uint32_t *window, const uint8_t *screen, int32_t dx, int32_t dy)
     bool in_pause = U8(g_replay_flags) & 2 && poses_there();                /* then it is a menu, which can be large */
     if (changed > WIDTH * HEIGHT / 4 && !in_pause) {
         gliding = false;
+        if (trace_file()) fprintf(trace_file(), "W %d t %.1f GIVES UP changed %u\n", trace_shown, now * 1e3, changed);
         return false;
     }
 
@@ -535,7 +557,18 @@ bool glide_draw(uint32_t *window, const uint8_t *screen, int32_t dx, int32_t dy)
     int32_t top = -(int32_t)lround((shake.from_y + (shake.y - shake.from_y) * part) * N);
     if (at_once) left = -dx * N, top = -dy * N;         /* the game can shake it between two frames */
     for (int32_t i = 0; (left || top) && i < WIDTH * N * HEIGHT * N; i++) window[i] = 0xFF000000u;
+    if (trace_file()) fprintf(trace_file(), "W %d t %.1f PUT progress %.2f changed %u at_once %d shake %d %d | %s | %s\n", trace_shown, now * 1e3, progress(now), changed, at_once, dx, dy, trace_seen[0], trace_seen[1]);
     scene_put(window, now, left, top, 0);
+    if (trace_file() && changed) {
+        int32_t on[2] = {0, 0}, x0 = WIDTH, y0 = HEIGHT, x1 = 0, y1 = 0;
+        for (int32_t i = 0; i < WIDTH * HEIGHT; i++) {
+            if (!is_other(screen, i)) continue;
+            int32_t x = i % WIDTH, y = i / WIDTH;
+            x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
+            if (screen[i] && screen[i] < 96) on[screen[i] / 48]++;
+        }
+        fprintf(trace_file(), "O %d over it: %u pixels in %d..%d x %d..%d, with colours of robots: %d and %d\n", trace_shown, changed, x0, x1, y0, y1, on[0], on[1]);
+    }
     if (!changed) return true;
     for (int32_t y = 0; y < HEIGHT; y++)
         for (int32_t x = 0; x < WIDTH; x++) {

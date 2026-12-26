@@ -13,6 +13,7 @@ void mirrors_frame_begin(void);
 void mirrors_part_begin(void);
 void mirrors_part_end(uint32_t thing);
 void mirrors_frame_shown(void);
+bool mirrors_is_lamp(uint32_t number);
 
 /* for what the window shows (particles.c, glide.c) */
 void mirrors_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last);

@@ -669,8 +669,8 @@ void paint_draw_details(gptr pilot) {
 /* The line about the button, or in the menu about the selected offer. */
 void paint_info(gptr pilot, char *text, uint32_t size) {
     if (I16(g_mechlab_screen) == SCREEN_PAINT)
-        snprintf(text, size, "COLORS OF %s, LEVEL %i: %s%s", paint_offer_name(pilot, ENTRY - 1), paint_offer_level(pilot, ENTRY - 1),
-                 gstr(money_format(paint_price(pilot, ENTRY - 1))), paint_can_pay(pilot, ENTRY - 1) ? "" : " - NOT ENOUGH MONEY");
+        snprintf(text, size, "COLORS OF %s, LEVEL %i: %s", paint_offer_name(pilot, ENTRY - 1), paint_offer_level(pilot, ENTRY - 1),
+                 gstr(money_format(paint_price(pilot, ENTRY - 1))));
     else if (paint_offers(pilot)) snprintf(text, size, "BUY THE COLORS OF OTHER PILOTS FOR YOUR ROBOT");
     else snprintf(text, size, "OTHER COLORS MAY BE ON OFFER AFTER THE NEXT FIGHT");
 }

@@ -12,6 +12,7 @@
 #include "gates.h"
 #include "glow.h"
 #include "poses.h"
+#include "rain.h"
 #include "guest.h"
 #include "mirrors.h"
 #include "painted.h"
@@ -402,6 +403,7 @@ static void draw_runs(struct drawing *d, void (*run)(struct drawing *, gptr, gpt
                     run(d, at, src, (uint32_t)(right - left));
                     glow_after(at, (uint32_t)(right - left));
                     if (dents_noted) dents_run(at, src, (uint32_t)(right - left), d->flags & MIRROR, d->flags & SHADE);
+                    if (rain_sign_drawing) rain_sign_run(at, (uint32_t)(right - left));
                     if (element_drawing) element_run(at, src, (uint32_t)(right - left), d->flags & MIRROR);
                 }
             }
@@ -786,10 +788,11 @@ void draw_list_draw(gptr table, uint32_t before_robots) {
             if (paint) painted_part_begin(seen, x, y, mode);
             glow_sprite_begin(sprite, things[i].thing, !(mode & (SHADOW | REMAP_MASK)));
             dents_sprite_begin(sprite, things[i].thing);
-            if (smooth) element_part_begin(things[i].thing, false, x, y);
+            if (smooth) element_part_begin(things[i].thing, false, x, y), rain_sign_begin(things[i].thing);
             if (smooth && things[i].instead) sprite_draw_instead(sprite, things[i].instead, x, y);
             else if (left_behind) left_behind_draw(sprite, x, y);
             else sprite_draw(sprite, x, y);
+            rain_sign_end();
             element_part_end();
             dents_sprite_end();
             glow_sprite_end();

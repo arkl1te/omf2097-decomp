@@ -1,31 +1,37 @@
 /* Smoother suplex, strong crouching punch, roundhouse kick, sweep and jump for Jaguar. Not part of the original.
  *
- * The four attacks go through five to eleven poses, and each is there for one to four ticks. Here there is another picture with each tick of the way
- * from one pose to the next, and in the two kicks, which turn Jaguar around once, two to four of them, one after the other while the window waits for the
- * next frame (jaguar_steps). They are made when Jaguar is loaded, from its stiff parts (between.c). jaguar_joints.h says where their joints are in
- * each pose. In between everything swings around the joint it hangs from, and only the legs go straight, as the feet stay on the ground. When Jaguar
- * turns around, as seen from above, everything goes straight.
+ * The four attacks go through five to eleven poses, and each is there for one to four ticks, only the arm stretched out in the punch for six. Here there are
+ * other pictures on the way from one pose to the next, in the punch and the kicks more than one with each tick, one after the other while the window waits for
+ * the next frame (jaguar_steps). They are made when Jaguar is loaded.
  *
- * In a jump forwards or back Jaguar turns over in the air. The game chooses the pose by how fast it rises or falls, and goes through more than one of them
- * with each tick. Here that way is cut into many small steps (flip_make), and in each frame the window goes on to where Jaguar will be in the next.
+ * The punch and the kicks turn Jaguar's body around, so that other sides of it come into view, and swing arms and legs towards the viewer and away. Their
+ * pictures are made of the two poses before and after them, whose pixels go along with the limbs that they are on (limbs.c). jaguar_body.h says how these are
+ * turned in each pose. In the suplex and the jump Jaguar is seen from the side and tips over by up to a quarter from one pose to the next. There the pictures
+ * are made from its stiff parts (between.c), and jaguar_joints.h says where their joints are in each pose. In between everything swings around the joint it
+ * hangs from. Only the legs go straight in the suplex, as the feet stay on the ground.
  *
- * In the suplex the game has only three pictures of the opponent, 40 to 100 degrees apart. In the ticks between them they are turned on around
+ * In a jump forwards or back Jaguar turns over in the air. The game chooses the pose by how fast it rises or falls, and skips some if that changes quickly,
+ * which depends on the pilot. Here that way is cut into many small steps (flip_make), and in each frame the window goes on to where Jaguar will be in the next.
+ *
+ * In the suplex the game shows the opponent in only three positions, 40 to 100 degrees apart. In the ticks between them they are turned on around
  * their middle, which goes on a curve over Jaguar (turned.c). As this only needs the middle of each picture, it works for every robot.
  *
  * Each pose comes at the same moment as before, with its sounds and with what it does to the opponent. Only the window shows these pictures
  * (draw_list_pose), so fights, recordings and network games don't change. */
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "between.h"
 #include "flail.h"
 #include "har.h"
 #include "jaguar.h"
+#include "jaguar_body.h"
 #include "jaguar_joints.h"
 #include "turned.h"
 
 enum { JAGUAR = 0, SIDES = 2 };                         /* HAR_MODEL */
 enum { WIDTH = PICTURE_WIDTH, HEIGHT = PICTURE_HEIGHT };
-enum { MOST_POSES = FLIP_POSES, MOST_TICKS = 40, MOST_STEPS = 4 /* pictures in a frame */ };
+enum { MOST_POSES = 13, MOST_TICKS = 40, MOST_STEPS = 4 /* pictures in a frame */ };
 
 typedef pose_picture picture;
 
@@ -33,15 +39,21 @@ typedef pose_picture picture;
    then, and stays for a moment. */
 enum { SUPLEX, PUNCH, KICK, SWEEP, ATTACKS, FLIP = ATTACKS, KINDS };
 enum { POSE_E = 4, ALWAYS = 99 };
-static const struct kind { uint8_t move, sprites, poses, leaves; const struct pose *pose; } kinds[KINDS] = {
-    [SUPLEX] = {20, 5, SUPLEX_POSES, 2, suplex_poses},
-    [PUNCH] = {32, 5, PUNCH_POSES, 3, punch_poses},
-    [KICK] = {24, 8, KICK_POSES, ALWAYS, kick_poses},
-    [SWEEP] = {33, 11, SWEEP_POSES, ALWAYS, sweep_poses},
-    [FLIP] = {STATE_JUMP, 8, FLIP_ORIGINALS, ALWAYS, flip_poses},
+enum { THEN_STANDS = 1, THEN_CROUCHES = 2 };            /* what comes after the last pose, if it is on the way there: as poses of their own, with the next numbers */
+static const struct kind {
+    uint8_t move, sprites, leaves, quick /* so many pictures with each tick, at least */, then;
+    const struct pose *pose;            /* where the joints are in each, */
+    const struct known_pose *known;     /* or how the limbs are turned, */
+    const limb_pose (*between)[POSES_BETWEEN];          /* and how on the way to each from the one before it, or from the last one if it is one of `then` */
+} kinds[KINDS] = {
+    [SUPLEX] = {20, 5, 2, 1, 0, suplex_poses, 0, 0},
+    [PUNCH] = {32, 5, 3, 2, 0, 0, punch_limbs, punch_ways},
+    [KICK] = {24, 8, ALWAYS, 2, THEN_STANDS, 0, kick_limbs, kick_ways},
+    [SWEEP] = {33, 11, ALWAYS, 2, THEN_STANDS | THEN_CROUCHES, 0, sweep_limbs, sweep_ways},
+    [FLIP] = {STATE_JUMP, 8, ALWAYS, 1, 0, flip_poses, 0, 0},
 };
 #define FLIP_SCRIPT "A120-B20-C10-D10-E10-F10-G10-rfE10-rfF10-rfG10-rfH10-D10-C10-B20-A120"
-static bool turns_around(int32_t kind) { return kind == KICK || kind == SWEEP; }
+_Static_assert((int)MOST_POSES >= (int)FLIP_POSES, "MOST_POSES");
 enum { FLIP_LIFT = 40 };        /* its feet are below the robot's place, so for the pictures all is so much higher */
 
 /* ---- the pictures of Jaguar --------------------------------------------------------------------------------- */
@@ -50,17 +62,23 @@ enum { FLIP_LIFT = 40 };        /* its feet are below the robot's place, so for 
 struct way { uint8_t kind, from, to, part, parts; };
 static struct way ways[JAGUAR_WAYS];
 static int32_t way_count;
-static struct body bodies[KINDS][MOST_POSES];
+static bool ways_made;
+static struct body bodies[KINDS][MOST_POSES];           /* without joints where the limbs are known instead */
+enum { MOST_CHANGES = 40 };
+static struct change { uint8_t kind, from, to; struct moving *moving; } changes[MOST_CHANGES];         /* those from one pose to another with known limbs */
+static int32_t change_count;
 static double reach[KINDS][PARTS];
 static picture made[JAGUAR_WAYS], flips[JAGUAR_FLIPS];
+static bool is_made[JAGUAR_WAYS];       /* if not, the pose itself is shown */
+static picture_origins origins[JAGUAR_PICTURES];        /* where the pixels of them are from, for the dents: see jaguar_origin */
 static struct point flip_moves[FLIP_KEYS];              /* so far from where the game has it, see flip_center */
 
-static uint32_t hidden_in(int32_t kind, int32_t pose) { return kinds[kind].pose[pose < kinds[kind].poses ? pose : pose - FLIP_TURNED_E + FLIP_E].hidden; }
+static uint32_t hidden_in(int32_t kind, int32_t pose) { return kinds[kind].pose[pose < kinds[kind].sprites ? pose : pose - FLIP_TURNED_E + FLIP_E].hidden; }
 
 /* Where the joints are then. */
 static void joints_between(int32_t kind, int32_t one, int32_t other, double t, struct point *j) {
     const struct point *a = bodies[kind][one].joints, *b = bodies[kind][other].joints;
-    const int32_t swinging = turns_around(kind) ? 0 : kind == FLIP ? CHAIN : CHAIN - LEGS_OF_CHAIN;
+    const int32_t swinging = kind == FLIP ? CHAIN : CHAIN - LEGS_OF_CHAIN;
     struct point from[JOINTS], to[JOINTS];
     for (int32_t i = 0; i < JOINTS; i++) {
         from[i] = a[i], to[i] = b[i];
@@ -74,81 +92,73 @@ static void joints_between(int32_t kind, int32_t one, int32_t other, double t, s
     }
 }
 
-/* As Jaguar begins to punch, its trunk turns so far from one pose to the next that nothing between the two can be made of single arms: they would come
-   apart. There the trunk with the head and both arms stays as it is in the nearer pose, and only goes along, from the waist up. */
-static bool trunk_is_whole(int32_t kind, int32_t from, int32_t to, double t) {
-    return kind == PUNCH && ((from == PUNCH_A && to == PUNCH_B) || (from == PUNCH_C && to == PUNCH_B_BEHIND && t > 0.5));
-}
-static bool of_trunk(uint8_t part) { return part == HEAD || part == CHEST || (part >= NEAR_ARM && part <= FAR_HAND) || part >= LEFT_SPIKE; }
-static void trunk_keep(const struct body *body, struct point *j) {
-    static const uint8_t joints[] = {CROWN, CHEST_L, CHEST_R, NEAR_SHOULDER, NEAR_ELBOW, NEAR_WRIST, NEAR_FINGERS, FAR_SHOULDER, FAR_ELBOW, FAR_WRIST, FAR_FINGERS,
-                                     SPIKE_L, SPIKE_L_TIP, SPIKE_R, SPIKE_R_TIP};
-    const struct point *own = body->joints;
-    const struct point from = j[CHEST_END], way = minus(j[NECK], from), own_way = minus(own[NECK], own[CHEST_END]);
-    j[NECK] = plus(from, times(way, length(own_way) / length(way)));                    /* it doesn't get longer */
-    for (uint32_t i = 0; i < sizeof joints; i++) j[joints[i]] = place_by_line(own[joints[i]], own[CHEST_END], own[NECK], from, j[NECK]);
-}
-
 /* Each part is taken from the nearer pose, or from the other one if it can't be seen there. What only another part covers there is taken from the other
-   one, too, but not where the two show other sides of it, as Jaguar turns its front to the viewer or away. */
+   one, too. */
 static struct piece piece_of(int32_t kind, int32_t from, int32_t to, double t, uint8_t part) {
-    const bool begins = kind == PUNCH && from == PUNCH_A && to == PUNCH_B, to_back = kind == KICK && from == KICK_A;
-    const bool turning = kind == SWEEP && ((from == SWEEP_A && to == SWEEP_B) || to == SWEEP_H || to == SWEEP_I);
-    const bool to_side = kind == KICK && to == KICK_G, to_front = kind == KICK && to == KICK_H, near_arm = part >= NEAR_ARM && part <= NEAR_HAND;
-    const bool opens = kind == PUNCH && from == PUNCH_C && to == PUNCH_D;        /* the far arm is only seen well in PUNCH_D */
-    const int32_t nearer = t <= (to_front || to_back ? 0.3 : opens ? 0.4 : 0.5) ? from : to, farther = from + to - nearer;
+    const int32_t nearer = t <= 0.5 ? from : to, farther = from + to - nearer;
     const bool near = !(hidden_in(kind, nearer) & BIT(part)), far = !(hidden_in(kind, farther) & BIT(part));
-    if (trunk_is_whole(kind, from, to, t) && of_trunk(part)) return (struct piece){part, near ? (int8_t)nearer : NOWHERE, NOWHERE};
-    if (begins && (part == SHIN_L || part == FOOT_L)) return (struct piece){part, PUNCH_B, NOWHERE};
-    if (to_front && near_arm) return (struct piece){part, KICK_H, NOWHERE};
-    if ((to_side || (to_back && nearer == to)) && near_arm && !near) return (struct piece){part, NOWHERE, NOWHERE};
-    const bool shoulder = kind == SWEEP && to == SWEEP_B_BEHIND && nearer == SWEEP_C && (part == CHEST || part == NEAR_ARM);
-    if (to_side || to_front || turning || shoulder) return (struct piece){part, (int8_t)(near ? nearer : far ? farther : NOWHERE), NOWHERE};
     return (struct piece){part, (int8_t)(near ? nearer : far ? farther : NOWHERE), near && far ? (int8_t)farther : NOWHERE};
 }
 
-static void picture_of(int32_t kind, int32_t from, int32_t to, double t, const struct point *j, picture result) {
+static void picture_of(int32_t kind, int32_t from, int32_t to, double t, const struct point *j, picture result, struct origin (*from_where)[WIDTH]) {
     struct piece pieces[PARTS];
     int32_t count = 0;
     for (int32_t i = 0; i < PARTS; i++) {
-        pieces[count] = piece_of(kind, from, to, t, kind == SWEEP && to != SWEEP_B ? in_order_turned[i] : in_order[i]);
+        pieces[count] = piece_of(kind, from, to, t, in_order[i]);
         if (pieces[count].from != NOWHERE) count++;
     }
-    picture_between(shapes, pieces, count, bodies[kind], j, reach[kind], result);
+    picture_between_from(shapes, pieces, count, bodies[kind], j, reach[kind], result, from_where);
 }
 
-/* SWEEP_H as a whole on its way from the pose before or to the one after it: see sweep_side. */
-static struct body side_view;
-static void side_view_make(void) {
-    side_view = bodies[SWEEP][SWEEP_H];
-    for (int32_t i = 0; i < WIDTH * HEIGHT; i++) side_view.parts[i / WIDTH][i % WIDTH] = side_view.picture[i / WIDTH][i % WIDTH] != 0;
-    memcpy(side_view.joints, sweep_side[1], sizeof sweep_side[1]);
+/* The number of a change from one pose to another; -1 = it isn't there. */
+static int32_t change_find(const struct way *w) {
+    int32_t i = change_count - 1;
+    while (i >= 0 && (changes[i].kind != w->kind || changes[i].from != w->from || changes[i].to != w->to)) i--;
+    return i;
 }
-static void side_view_bend(int32_t from, double t, picture result) {
-    static const struct shape whole = {3, {0, 1, 2}, 0, 0};
-    static const struct piece piece = {0, 0, NOWHERE};
-    static const double all = 60;       /* pixels: farther than anything is from the three points */
-    struct point j[3];
-    for (int32_t i = 0; i < 3; i++) j[i] = plus(sweep_side[from][i], times(minus(sweep_side[from + 1][i], sweep_side[from][i]), t));
-    picture_between(&whole, &piece, 1, &side_view, j, &all, result);
+static const struct known_pose *known_pose(const struct kind *kind, int32_t pose) {
+    return pose < kind->sprites ? &kind->known[pose] : pose == kind->sprites ? stand_limbs : crouch_limbs;
+}
+static void change_make(int32_t number) {
+    struct change *c = &changes[number];
+    const struct kind *kind = &kinds[c->kind];
+    if (c->to != c->from + 1 && (c->from != kind->sprites - 1 || c->to < kind->sprites)) return;            /* the script goes another way */
+    const limb_pose *poses[WAY_POSES] = {&known_pose(kind, c->from)->limbs};
+    for (int32_t i = 0; i < POSES_BETWEEN; i++) poses[i + 1] = &kind->between[c->to - 1][i];
+    poses[WAY_POSES - 1] = &known_pose(kind, c->to)->limbs;
+    c->moving = moving_new(&jaguar_limbs, bodies[c->kind][c->from].picture, bodies[c->kind][c->to].picture, poses);
 }
 
 static void way_make(int32_t number) {
-    const double ARM_SINKS = 3;         /* pixels */
     const struct way *w = &ways[number];
     const double t = (double)w->part / w->parts;
     struct point j[JOINTS];
-    if (w->kind == SWEEP && ((w->to == SWEEP_H && t > 0.5) || (w->from == SWEEP_H && t <= 0.5))) {
-        side_view_bend(w->from - SWEEP_G, t, made[number]);
+    if (kinds[w->kind].pose) {
+        joints_between(w->kind, w->from, w->to, t, j);
+        picture_of(w->kind, w->from, w->to, t, j, made[number], origins[number]);
+        is_made[number] = true;
         return;
     }
-    joints_between(w->kind, w->from, w->to, t, j);
-    if ((w->kind == PUNCH && w->from == PUNCH_C && w->to == PUNCH_B_BEHIND) || (w->kind == SWEEP && w->from == SWEEP_C && w->to == SWEEP_B_BEHIND)) {            /* the arm goes down a little in between, and the spike on it, too */
-        j[SPIKE_R].y += ARM_SINKS * 4 * t * (1 - t);
-        j[SPIKE_R_TIP].y += ARM_SINKS * 4 * t * (1 - t);
+    const int32_t change = change_find(w);
+    is_made[number] = change >= 0 && changes[change].moving && moving_picture(changes[change].moving, t, made[number], origins[number]);
+    if (!is_made[number]) return;
+    for (int32_t i = 0; i < WIDTH * HEIGHT; i++) {
+        struct origin *o = &origins[number][i / WIDTH][i % WIDTH];
+        if (o->body != NOWHERE) o->body = (int8_t)(o->body ? w->to : w->from);
     }
-    if (trunk_is_whole(w->kind, w->from, w->to, t)) trunk_keep(&bodies[w->kind][t <= 0.5 ? w->from : w->to], j);
-    picture_of(w->kind, w->from, w->to, t, j, made[number]);
+}
+
+/* All of them. */
+static void ways_make(void) {
+    change_count = 0;
+    for (int32_t i = 0; i < way_count; i++)
+        if (!kinds[ways[i].kind].pose && change_find(&ways[i]) < 0 && change_count < MOST_CHANGES)
+            changes[change_count++] = (struct change){ways[i].kind, ways[i].from, ways[i].to, 0};
+    make_all(change_make, change_count);
+    make_all(way_make, way_count);
+    for (int32_t i = 0; i < change_count; i++) moving_free(changes[i].moving);
+    change_count = 0;
+    ways_made = true;
 }
 
 /* A picture of the jump: from the first pose of flip_way to the last one in small steps. */
@@ -161,7 +171,7 @@ static void flip_make(int32_t number) {
     const double t = (at - flip_way[i].at) / (flip_way[i + 1].at - flip_way[i].at);
     joints_between(FLIP, flip_way[i].pose, flip_way[i + 1].pose, t, j);
     for (int32_t k = 0; k < JOINTS; k++) j[k] = plus(j[k], plus(times(flip_moves[i], 1 - t), times(flip_moves[i + 1], t)));
-    picture_of(FLIP, flip_way[i].pose, flip_way[i + 1].pose, t, j, flips[number]);
+    picture_of(FLIP, flip_way[i].pose, flip_way[i + 1].pose, t, j, flips[number], origins[JAGUAR_WAYS + number]);
 }
 
 /* A pose of the jump turned by 180 degrees, as the script has it. */
@@ -197,13 +207,8 @@ static void flip_center(void) {
     }
 }
 
-/* The number of a way, which is new if it isn't known yet; -1 = there is no room. */
+/* The number of a way, which is new if it isn't known yet; -1 = there is no room, or the pictures have already been made. */
 static int32_t way_find(int32_t kind, int32_t from, int32_t to, int32_t part, int32_t parts) {
-    if (kind == PUNCH && from + to == PUNCH_B + PUNCH_C && from != to) {
-        if (from == PUNCH_B) from = PUNCH_B_BEHIND;
-        else to = PUNCH_B_BEHIND;
-    }
-    if (kind == SWEEP && from == SWEEP_B && to == SWEEP_C) from = SWEEP_B_BEHIND;
     if (from > to) {
         int32_t before = from;
         from = to, to = before, part = parts - part;
@@ -213,7 +218,7 @@ static int32_t way_find(int32_t kind, int32_t from, int32_t to, int32_t part, in
     const struct way w = {(uint8_t)kind, (uint8_t)from, (uint8_t)to, (uint8_t)part, (uint8_t)parts};
     for (int32_t i = 0; i < way_count; i++)
         if (!memcmp(&ways[i], &w, sizeof w)) return i;
-    if (way_count == JAGUAR_WAYS) return -1;
+    if (way_count == JAGUAR_WAYS || ways_made) return -1;
     ways[way_count] = w;
     return way_count++;
 }
@@ -221,10 +226,13 @@ static int32_t way_find(int32_t kind, int32_t from, int32_t to, int32_t part, in
 /* ---- when they are shown ------------------------------------------------------------------------------------ */
 
 static gptr sprites[SIDES];             /* JAGUAR_PICTURES of them for each player, whose robots have colours of their own; made once and kept */
-static struct {
-    int32_t ticks;                      /* the length of its script; 0 = only the original's poses are shown */
+enum { MOST_LETTERS = 160 };
+static struct timetable {               /* of a move */
+    char script[MOST_LETTERS];          /* the one that it is for */
+    int32_t ticks;                      /* its length; 0 = only the original's poses are shown */
     uint8_t steps[MOST_TICKS];          /* so many pictures one after the other in the time of the frame, */
     int16_t shown[MOST_TICKS][MOST_STEPS];              /* and their numbers; -1 = the pose itself */
+    int16_t crouching[MOST_TICKS][MOST_STEPS];          /* the same if Jaguar will crouch then */
 } moves[SIDES][ATTACKS];
 static bool flips_over[SIDES];          /* its jump is the one that is known here */
 static struct {
@@ -237,45 +245,76 @@ static struct {
 
 static gptr move_sprite(gptr m, uint32_t i) { return m + 0x0C + i * 0x10; }
 
-static bool are_the_poses(gptr m, const struct kind *kind) {
-    if (U8(m + 0x0A) != kind->sprites) return false;
-    for (uint32_t i = 0; i < kind->poses; i++) {
-        const struct pose *p = &kind->pose[i];
-        gptr s = move_sprite(m, p->sprite);
-        if (!U32(s + SPRITE_DATA) || I16(s + SPRITE_X) != p->x || I16(s + SPRITE_Y) != p->y || I16(s + SPRITE_WIDTH) != p->width ||
-            I16(s + SPRITE_HEIGHT) != p->height) return false;
+static gptr pose_sprite(gptr har, const struct kind *kind, int32_t pose) {
+    if (pose < kind->sprites) return move_sprite(MOVE(har, kind->move), (uint32_t)pose);
+    return move_sprite(MOVE(har, pose == kind->sprites ? STATE_STAND : STATE_CROUCH), 0);
+}
+static int32_t poses_of(const struct kind *kind) { return kind->sprites + (kind->then & THEN_STANDS ? 1 : 0) + (kind->then & THEN_CROUCHES ? 1 : 0); }
+
+static bool are_the_poses(gptr har, const struct kind *kind) {
+    if (U8(MOVE(har, kind->move) + 0x0A) != kind->sprites) return false;
+    for (int32_t i = 0; i < poses_of(kind); i++) {
+        const gptr s = pose_sprite(har, kind, i);
+        const int16_t x = I16(s + SPRITE_X), y = I16(s + SPRITE_Y), width = I16(s + SPRITE_WIDTH), height = I16(s + SPRITE_HEIGHT);
+        const struct pose *p = kind->pose ? &kind->pose[i] : 0;
+        const struct known_pose *k = kind->known ? known_pose(kind, i) : 0;
+        if (!U32(s + SPRITE_DATA)) return false;
+        if (p && (x != p->x || y != p->y || width != p->width || height != p->height)) return false;
+        if (k && (x != k->x || y != k->y || width != k->width || height != k->height)) return false;
     }
     return true;
 }
 
 /* Find out from a script (letters for the poses, with a number of ticks behind each) when to show which picture. */
-static bool script_read(gptr m, uint32_t side, int32_t number) {
+static void script_read(const char *script, int32_t number, struct timetable *t) {
     enum { MOST = 16 };
+    const struct kind *kind = &kinds[number];
     int32_t letters[MOST], lengths[MOST], count = 0, ticks = 0;
-    for (const char *c = gstr(U32(m + MOVE_SCRIPT)); *c; c++) {
+    memset(t, 0, sizeof *t);
+    snprintf(t->script, sizeof t->script, "%s", script);
+    for (const char *c = script; *c; c++) {
         if (*c < 'A' || *c > 'Z') continue;
-        if (count == MOST || *c - 'A' >= kinds[number].sprites) return false;
-        letters[count] = *c - 'A';
-        lengths[count++] = atoi(c + 1);
+        const int32_t length = atoi(c + 1);
+        if (count == MOST || *c - 'A' >= kind->sprites) return;
+        if (length) letters[count] = *c - 'A', lengths[count++] = length;
     }
     for (int32_t i = 0; i < count; i++) {
-        bool goes = i + 1 < count && letters[i] != letters[i + 1];
+        const bool last = i + 1 == count;
+        const int32_t next = last ? kind->sprites : letters[i + 1], crouches = !last ? next : kind->then & THEN_CROUCHES ? kind->sprites + 1 : -1;
+        const bool goes = last ? kind->then & THEN_STANDS : letters[i] != next;
         int32_t way = lengths[i] - 1;           /* so many ticks of the pose are on the way to the next one */
-        if (letters[i] == POSE_E && way > kinds[number].leaves) way = kinds[number].leaves;
+        if (letters[i] == POSE_E && way > kind->leaves) way = kind->leaves;
         for (int32_t k = 0; k < lengths[i]; k++, ticks++) {
-            int32_t tick = k - (lengths[i] - 1 - way), steps = turns_around(number) ? (lengths[i] <= 2 ? 4 : 2) : lengths[i] == 1 ? 2 : 1;
-            if (ticks == MOST_TICKS) return false;
+            int32_t tick = k - (lengths[i] - 1 - way), steps = kind->quick * (lengths[i] <= kind->quick ? 2 : 1);
+            if (ticks == MOST_TICKS) return;
             if (!goes || tick < 0) steps = 1;
-            moves[side][number].steps[ticks] = (uint8_t)steps;
+            t->steps[ticks] = (uint8_t)steps;
             for (int32_t step = 0; step < MOST_STEPS; step++) {
-                int32_t part = tick * steps + step;
-                bool between = goes && tick >= 0 && step < steps && part > 0;
-                moves[side][number].shown[ticks][step] = (int16_t)(between ? way_find(number, letters[i], letters[i + 1], part, (way + 1) * steps) : -1);
+                const int32_t part = tick * steps + step, parts = (way + 1) * steps;
+                const bool between = goes && tick >= 0 && step < steps && part > 0;
+                t->shown[ticks][step] = (int16_t)(between ? way_find(number, letters[i], next, part, parts) : -1);
+                t->crouching[ticks][step] = (int16_t)(between && crouches >= 0 ? way_find(number, letters[i], crouches, part, parts) : -1);
             }
         }
     }
-    moves[side][number].ticks = ticks;
-    return ticks;
+    t->ticks = ticks;
+}
+
+/* The game chooses the script of a punch or kick when the fight begins, after the robot was loaded: in a tournament by how fast the pilot's arms and legs are
+   (har_prepare_moves). These are the others that it may have. */
+enum { OTHER_SCRIPTS = 11 };
+static const char *other_script(gptr m, uint32_t i) {
+    enum { EXTRA = 0x1A0 };                             /* see ANIM_EXTRA in anim.c */
+    const gptr s = U32(m + EXTRA + 4 * i);
+    return s ? gstr(s) : "";
+}
+/* When to show which picture in a move, by the script that it has now. */
+static const struct timetable *timetable(gptr har, int32_t number) {
+    const uint32_t side = har_side(har);
+    struct timetable *t = &moves[side][number];
+    const char *script = gstr(U32(MOVE(har, kinds[number].move) + MOVE_SCRIPT));
+    if (flips_over[side] && strncmp(script, t->script, sizeof t->script - 1)) script_read(script, number, t);
+    return t;
 }
 
 /* Like picture_read, but so much higher. */
@@ -288,11 +327,12 @@ static void picture_read_lifted(gptr sprite, int32_t lift, picture p) {
 static void bodies_make(gptr har) {
     memset(reach, 0, sizeof reach);
     for (int32_t kind = 0; kind < KINDS; kind++)
-        for (int32_t i = 0; i < kinds[kind].poses; i++) {
-            const struct pose *p = &kinds[kind].pose[i];
+        for (int32_t i = 0; i < poses_of(&kinds[kind]); i++) {
+            const struct pose *p = kinds[kind].pose ? &kinds[kind].pose[i] : 0;
             struct body *body = &bodies[kind][i];
             const int32_t lift = kind == FLIP ? FLIP_LIFT : 0;
-            picture_read_lifted(move_sprite(MOVE(har, kinds[kind].move), p->sprite), lift, body->picture);
+            picture_read_lifted(pose_sprite(har, &kinds[kind], i), lift, body->picture);
+            if (!p) continue;
             for (int32_t k = 0; k < JOINTS; k++) {
                 body->joints[k] = p->joints[k];
                 if (lift) body->joints[k].y -= lift;
@@ -301,7 +341,6 @@ static void bodies_make(gptr har) {
         }
     for (int32_t i = FLIP_TURNED_E; i < FLIP_POSES; i++) body_turn(&bodies[FLIP][i - FLIP_TURNED_E + FLIP_E], &bodies[FLIP][i]);
     flip_center();
-    side_view_make();
 }
 
 static void make_sprites(gptr har, uint32_t side) {
@@ -310,10 +349,10 @@ static void make_sprites(gptr har, uint32_t side) {
     if (!sprites[side]) return;
     memset(mem + sprites[side], 0, JAGUAR_PICTURES * 0x10);
     bodies_make(har);
-    make_all(way_make, way_count);
+    ways_make();
     make_all(flip_make, JAGUAR_FLIPS);
     for (int32_t i = 0; i < way_count; i++)
-        sprite_from_pixels(sprites[side] + (uint32_t)i * 0x10, made[i][0], WIDTH, PICTURE_LEFT, PICTURE_TOP, WIDTH, HEIGHT);
+        if (is_made[i]) sprite_from_pixels(sprites[side] + (uint32_t)i * 0x10, made[i][0], WIDTH, PICTURE_LEFT, PICTURE_TOP, WIDTH, HEIGHT);
     for (int32_t i = 0; i < JAGUAR_FLIPS; i++)
         sprite_from_pixels(sprites[side] + (uint32_t)(JAGUAR_WAYS + i) * 0x10, flips[i][0], WIDTH, PICTURE_LEFT, PICTURE_TOP + FLIP_LIFT, WIDTH, HEIGHT);
 }
@@ -434,11 +473,17 @@ void jaguar_prepare(gptr har) {
     make_held(har, side);
     if (I16(har + HAR_MODEL) != JAGUAR) return;
     for (int32_t i = 0; i < KINDS; i++) {
-        gptr m = MOVE(har, kinds[i].move);
-        if (!are_the_poses(m, &kinds[i]) || (i == FLIP ? strcmp(gstr(U32(m + MOVE_SCRIPT)), FLIP_SCRIPT) != 0 : !script_read(m, side, i))) {
+        static struct timetable other;
+        const gptr m = MOVE(har, kinds[i].move);
+        const char *script = gstr(U32(m + MOVE_SCRIPT));
+        bool known = are_the_poses(har, &kinds[i]);
+        if (known && i == FLIP) known = !strcmp(script, FLIP_SCRIPT);
+        if (known && i != FLIP) script_read(script, i, &moves[side][i]), known = moves[side][i].ticks;
+        if (!known) {
             memset(moves[side], 0, sizeof moves[side]);
             return;
         }
+        for (uint32_t k = 0; i != FLIP && k < OTHER_SCRIPTS; k++) script_read(other_script(m, k), i, &other);          /* their pictures are made, too */
     }
     make_sprites(har, side);
     flips_over[side] = sprites[side];
@@ -475,10 +520,13 @@ static void flip_steps(gptr har, gptr m) {
 }
 
 /* The same for a tick of an attack. */
-static void attack_steps(gptr m, uint32_t side, int32_t number, int32_t tick) {
-    now[side].steps = moves[side][number].steps[tick];
+static void attack_steps(gptr har, gptr m, const struct timetable *t, int32_t tick) {
+    const uint32_t side = har_side(har), direction = U8(har + HAR_DIRECTION);
+    const bool crouches = direction >= 4 && direction <= 6;             /* as in end_move in tick.c */
+    const int16_t *shown = crouches ? t->crouching[tick] : t->shown[tick];
+    now[side].steps = t->steps[tick];
     for (uint32_t i = 0; i < now[side].steps; i++) {
-        gptr s = sprite_at(side, moves[side][number].shown[tick][i]);
+        gptr s = sprite_at(side, shown[i]);
         now[side].pictures[i] = s ? s : move_sprite(m, U16(m + MOVE_FLAGS) & 0x1F);
     }
 }
@@ -492,10 +540,11 @@ gptr jaguar_picture(gptr har, gptr m) {
     bool stands_still = last && now[side].move == m && now[side].tick == tick;
     now[side].steps = 0, now[side].upright = false, now[side].move = 0;
     if (!sprites[side] || !flips_over[side]) return held_picture(har, m);
-    while (number < ATTACKS && (m != MOVE(har, kinds[number].move) || tick < 0 || tick >= moves[side][number].ticks)) number++;
-    if (!jumps && number == ATTACKS) return held_picture(har, m);
+    while (number < ATTACKS && m != MOVE(har, kinds[number].move)) number++;
+    const struct timetable *t = number < ATTACKS ? timetable(har, number) : 0;
+    if (!jumps && (!t || tick < 0 || tick >= t->ticks)) return held_picture(har, m);
     if (jumps) flip_steps(har, m);
-    else attack_steps(m, side, number, tick);
+    else attack_steps(har, m, t, tick);
     now[side].move = m, now[side].tick = tick;
     if (stands_still) now[side].steps = 1, now[side].pictures[0] = last;                /* a hit holds it for some frames: it doesn't begin anew */
     return now[side].pictures[0];
@@ -513,7 +562,7 @@ bool jaguar_goes_on(gptr har) {
     uint32_t side = har_side(har), state = U8(har + HAR_STATE);
     if (flips_over[side] && state == STATE_JUMP) return true;
     for (int32_t i = 0; i < ATTACKS; i++)
-        if (state == kinds[i].move && I32(har + HAR_TICK) < moves[side][i].ticks) return true;
+        if (state == kinds[i].move && I32(har + HAR_TICK) < timetable(har, i)->ticks) return true;
     return false;
 }
 
@@ -521,4 +570,26 @@ bool jaguar_goes_on(gptr har) {
 gptr jaguar_sprite(uint32_t side, uint32_t i) {
     if (i >= JAGUAR_PICTURES) return held_sprites[side] && i < JAGUAR_SPRITES ? held_sprites[side] + (i - JAGUAR_PICTURES) * 0x10 : 0;
     return I16(U32(g_player1 + 4 * side) + HAR_MODEL) == JAGUAR && sprites[side] ? sprites[side] + i * 0x10 : 0;
+}
+
+/* The number of one of these pictures that are made of the game's own ones, or -1. */
+int32_t jaguar_made(uint32_t side, gptr sprite) {
+    uint32_t i = (sprite - sprites[side]) / 0x10;
+    return sprites[side] && sprite >= sprites[side] && i < JAGUAR_PICTURES && I16(U32(g_player1 + 4 * side) + HAR_MODEL) == JAGUAR ? (int32_t)i : -1;
+}
+
+/* From which of the game's pictures the pixel (x, y) of the picture `number` is, and from which pixel there. 0 = it only fills a gap. So marks on
+   the robot stay on the same places of it. */
+gptr jaguar_origin(uint32_t side, int32_t number, int32_t x, int32_t y, int32_t *from_x, int32_t *from_y) {
+    const int32_t kind = number < JAGUAR_WAYS ? ways[number].kind : FLIP, lift = kind == FLIP ? FLIP_LIFT : 0;
+    const gptr sprite = sprites[side] + (uint32_t)number * 0x10;
+    x += I16(sprite + SPRITE_X) - PICTURE_LEFT, y += I16(sprite + SPRITE_Y) - PICTURE_TOP - lift;
+    if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return 0;
+    const struct origin *o = &origins[number][y][x];
+    if (o->body == NOWHERE) return 0;
+    int32_t pose = o->body, u = o->x, v = o->y;
+    if (kind == FLIP && pose >= FLIP_TURNED_E) pose += FLIP_E - FLIP_TURNED_E, u = -2 * PICTURE_LEFT - 1 - u, v = -2 * (PICTURE_TOP + FLIP_LIFT) - v;            /* as in body_turn */
+    const gptr from = pose_sprite(U32(g_player1 + 4 * side), &kinds[kind], pose);
+    *from_x = u + PICTURE_LEFT - I16(from + SPRITE_X), *from_y = v + PICTURE_TOP + lift - I16(from + SPRITE_Y);
+    return *from_x >= 0 && *from_y >= 0 && *from_x < I16(from + SPRITE_WIDTH) && *from_y < I16(from + SPRITE_HEIGHT) ? from : 0;
 }

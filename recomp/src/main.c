@@ -433,10 +433,7 @@ static bool enter_entry(uint32_t entry) {
     case ORDERING:
         if (endings_there()) {
             if (endings_menu()) return true;
-            menu_screen_draw();                             /* the list was larger than the menu */
-            anim_table_new_frame(U32(g_anim_table));
-            screen_present_all();
-            U32(g_main_menu_redraw) = 1;
+            U32(g_main_menu_unused) = U32(g_main_menu_redraw) = 1;
             return false;
         }
         lang_string(0);

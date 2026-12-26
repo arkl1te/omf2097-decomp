@@ -16,6 +16,7 @@
 #include "dents.h"
 #include "follow.h"
 #include "har.h"
+#include "jaguar.h"
 #include "particles.h"
 #include "poses.h"
 #include "runtime.h"
@@ -204,7 +205,7 @@ static void pictures_copy(struct robot *r, gptr har) {
     }
     for (uint32_t i = 0; i < POSES_SPRITES; i++) {
         gptr sprite = poses_sprite(har_side(har), i);
-        if (sprite) r->poses[i] = picture_add(r, sprite, NONE);
+        if (sprite && jaguar_made(har_side(har), sprite) < 0) r->poses[i] = picture_add(r, sprite, NONE);              /* see made_put for the others */
     }
 }
 
@@ -425,6 +426,54 @@ static int32_t picture_of(const struct robot *r, uint32_t side, gptr sprite) {
     return NONE;
 }
 
+/* How much the marks change the shades of one of the game's pictures, kept for some of them. */
+enum { KEPT = 6 };
+struct changes { gptr data; uint32_t pattern; int32_t count; int8_t shades[PICTURE_HEIGHT][PICTURE_WIDTH]; };
+static const struct changes *changes_of(uint32_t side, gptr sprite, const struct robot *r, struct layout *l, int32_t count) {
+    static struct changes kept[2][KEPT];
+    static uint32_t next[2];
+    static uint8_t own[HEIGHT][WIDTH];
+    int32_t number = picture_of(r, side, sprite);
+    if (number == NONE) return 0;
+    for (uint32_t i = 0; i < KEPT; i++)
+        if (kept[side][i].data == U32(sprite + SPRITE_DATA) && kept[side][i].pattern == l->made && kept[side][i].count == count) return &kept[side][i];
+    struct changes *c = &kept[side][next[side]++ % KEPT];
+    c->data = U32(sprite + SPRITE_DATA), c->pattern = l->made, c->count = count;
+    picture.width = I16(sprite + SPRITE_WIDTH), picture.height = I16(sprite + SPRITE_HEIGHT);
+    robot_data = c->data;
+    memset(picture.colors, 0, sizeof picture.colors);
+    runs_visit(sprite, run_take, 0);
+    memcpy(own, picture.colors, sizeof own);
+    marks_put(r, number, l, count);
+    for (int32_t y = 0; y < PICTURE_HEIGHT; y++)
+        for (int32_t x = 0; x < PICTURE_WIDTH; x++) c->shades[y][x] = (int8_t)(picture.colors[y][x] % SHADES - own[y][x] % SHADES);
+    return c;
+}
+
+/* Put the marks on one of the pictures between two poses (jaguar.c), from the poses that its pixels are from. Looked for anew in each of these pictures, they
+   would jump to and fro, as they are only found about where they are. */
+static void made_put(uint32_t side, gptr sprite, int32_t number, const struct robot *r, struct layout *l, int32_t count) {
+    static int8_t shades[HEIGHT][WIDTH];
+    struct { gptr sprite; const struct changes *changes; } last = {0, 0};
+    const int32_t width = I16(sprite + SPRITE_WIDTH), height = I16(sprite + SPRITE_HEIGHT);
+    for (int32_t y = 0; y < height; y++)
+        for (int32_t x = 0; x < width; x++) {
+            int32_t u, v;
+            gptr from = jaguar_origin(side, number, x, y, &u, &v);
+            if (from && from != last.sprite) last.sprite = from, last.changes = changes_of(side, from, r, l, count);
+            shades[y][x] = from && last.changes && u < PICTURE_WIDTH && v < PICTURE_HEIGHT ? last.changes->shades[v][u] : 0;
+        }
+    picture.width = width, picture.height = height;
+    robot_data = U32(sprite + SPRITE_DATA);
+    memset(picture.colors, 0, sizeof picture.colors);
+    runs_visit(sprite, run_take, 0);
+    for (int32_t y = 0; y < height; y++)
+        for (int32_t x = 0; x < width; x++) {
+            int32_t color = picture.colors[y][x], shade = color % SHADES + shades[y][x], darkest = color < SHADES;   /* the first one isn't the robot's, but nothing */
+            if (color) picture.colors[y][x] = (uint8_t)(color - color % SHADES + (shade < darkest ? darkest : shade > SHADES - 1 ? SHADES - 1 : shade));
+        }
+}
+
 /* Around drawing a sprite. */
 void dents_sprite_begin(gptr sprite, uint32_t thing) {
     on_robot = false;
@@ -434,6 +483,14 @@ void dents_sprite_begin(gptr sprite, uint32_t thing) {
     int32_t model = model_of(side), count = marks_wanted(side), number;
     if (!count && l->made == l->pattern) l->pattern++;
     if (!count || model < 0 || model >= MODELS || !SDL_GetAtomicInt(&robots[model].ready)) return;
+    const int32_t made = jaguar_made(side, sprite);
+    if (made >= 0) {
+        if (l->made != l->pattern || l->model != model) layout_make(l, model);
+        made_put(side, sprite, made, &robots[model], l, count);
+        runs_visit(sprite, run_dent, 0);
+        on_robot = dents_noted = true;
+        return;
+    }
     if ((number = picture_of(&robots[model], side, sprite)) == NONE) return;
     picture.width = I16(sprite + SPRITE_WIDTH), picture.height = I16(sprite + SPRITE_HEIGHT);
     robot_data = U32(sprite + SPRITE_DATA);

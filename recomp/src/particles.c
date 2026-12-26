@@ -19,6 +19,7 @@
 #include "dents.h"
 #include "chains.h"
 #include "elements.h"
+#include "fence.h"
 #include "glow.h"
 #include "gusts.h"
 #include "har.h"
@@ -69,7 +70,8 @@ struct room {
 static const struct room rooms[] = {
     /* Stadium */ {144, 4, {{-157, OPEN}, {-157, 80}, {157, 80}, {157, OPEN}}},
     /* Danger Room: its far end is in the dark */ {98, 4, {{-166, OPEN}, {-166, 480}, {166, 480}, {166, OPEN}}},
-    /* Power Plant: the fence */ {114, 4, {{-145, OPEN}, {-145, 322}, {145, 322}, {145, OPEN}}},
+    /* Power Plant: the edge of the platform. The fence stands on it, and has holes: see fence.c */
+    {114, 4, {{-700, OPEN}, {-700, 668}, {700, 668}, {700, OPEN}}},
     /* Fire Pit: a hexagon, with the pillars in the three corners at the back */
     {112, 6, {{-165, 0}, {-143, 172}, {0, 261}, {143, 172}, {165, 0}, {0, -95}}},
     /* Desert: the force fields stand on the rods at both sides, are higher than the screen and end where the rods do. These are
@@ -344,6 +346,18 @@ static void walls(struct flight *f) {
     wall(f, 0, nearest, 0, -1);
 }
 
+/* Half as large as scrap and sparks are, for the fence of the Power Plant. */
+#define SCRAP_RADIUS 3.5
+#define SPARK_RADIUS 1.0
+
+/* It has flown here from another place in this frame: has it met the fence? */
+static void fence_in_the_way(struct flight *f, double from_x, double from_y, double from_z, double radius) {
+    if (!fence_there()) return;
+    struct flying now = {f->x, f->y, f->z, f->speed_x, f->speed_y, f->speed_z};
+    fence_meet(&now, from_x, from_y, from_z, radius);
+    f->x = now.x, f->z = now.z, f->speed_x = now.speed_x, f->speed_y = now.speed_y, f->speed_z = now.speed_z;
+}
+
 /* A number from -1 to 1 that is the same each time a fight is played again. The game's own random numbers must not be used. */
 static double chance(uint32_t *seed) {
     *seed += 0x9E3779B9u;
@@ -375,6 +389,9 @@ static void flight_deepen(struct flight *f, uint32_t *seed) {
     f->z = chance(seed) * THICK;
     f->speed_z = chance(seed) * fmax(hypot(f->speed_x, f->speed_y) * DEEP, SLOWEST);
     walls(f);
+    struct flying begins = {f->x, f->y, f->z, 0, 0, 0};
+    fence_keep_in(&begins, SCRAP_RADIUS);
+    f->x = begins.x;
 }
 
 static void flight_begin(struct flight *f, uint32_t index, gptr o) {
@@ -391,17 +408,21 @@ static void flight_go_on(struct flight *f, gptr o) {
     enum { FALLS_ONTO_GROUND = 2 };
     int32_t speed_y = I32(o + OBJECT_SPEED_Y);
     bool bounces;
+    double from_x = f->x, from_y = f->y, from_z = f->z;
     if (!f->rests) wind_carries(f, U8(o + OBJECT_BOUNCE) & FALLS_ONTO_GROUND ? 1 : SPARK_LIGHT);
     f->x += f->speed_x;
     f->z += f->speed_z;
     walls(f);
     if (U8(o + OBJECT_BOUNCE) & FALLS_ONTO_GROUND) {    /* scrap */
         f->y = I32(o + OBJECT_Y) / 256.0;
+        f->speed_y = speed_y / 256.0;
+        fence_in_the_way(f, from_x, from_y, from_z, SCRAP_RADIUS);      /* only the game says how high it is */
         bounces = f->game_speed_y > 0 && speed_y < 0;
         if (bounces) sand_hit(f->x, f->z, f->game_speed_y / 256.0);
         if (!speed_y && !speed_sideways(o) && !U8(o + OBJECT_GRAVITY)) f->speed_x = f->speed_z = 0, f->rests = true;
     } else {                                            /* sparks: here they bounce, too */
         f->y += f->speed_y;
+        fence_in_the_way(f, from_x, from_y, from_z, SPARK_RADIUS);
         f->speed_y += U8(o + OBJECT_GRAVITY) / 100.0;
         bounces = f->y > GROUND && f->speed_y > 0;
         if (bounces) f->y = GROUND, f->speed_y /= -2;
@@ -417,6 +438,7 @@ void particles_prepare(void) {
     if (!particles_smooth()) return;
     room_prepare();
     light_prepare();
+    fence_prepare();
     for (uint32_t side = 0; side < 2; side++)
         for (uint32_t kind = 0; kind < KINDS; kind++) {
             gptr move = MOVE(U32(g_player1 + 4 * side), kind_move(kind));
@@ -599,9 +621,11 @@ static bool extra_advance(struct extra *e) {
     const double BOUNCES = 4.2;                         /* when it falls at least so fast */
     struct flight *f = &e->flight;
     if (!f->rests) wind_carries(f, e->spark ? SPARK_LIGHT : 1);
+    double from_x = f->x, from_y = f->y, from_z = f->z;
     f->x += f->speed_x, f->y += f->speed_y, f->z += f->speed_z;
-    f->speed_y += e->gravity;
     walls(f);
+    fence_in_the_way(f, from_x, from_y, from_z, e->spark ? SPARK_RADIUS : SCRAP_RADIUS);
+    f->speed_y += e->gravity;
     e->frame++;
     if (e->skips > 1 && chance(&e->seed) < 2.0 / e->skips - 1) e->frame++;
     if (f->y > GROUND && f->speed_y > 0) {
@@ -668,6 +692,7 @@ void particles_drawing_begin(void) {
     shine_frame_begin();
     shots_frame_begin();
     painted_frame_begin();
+    rain_signs_begin();
 }
 
 /* Around drawing something that is in front of them: what it changes covers them, but a robot only those behind it. */
@@ -839,11 +864,13 @@ static void particle_draw(struct picture *pic, const struct particle *p, double 
     if (across < 1) across = 1;
     if (down < 1) down = 1;
     uint8_t under = z < 0 ? (uint8_t)~BY_ROBOT : 0xFF;
+    bool outside = fence_outside(seen(p->from_x, p->x, part), row_there, z);
     for (int32_t v = 0; v < down; v++)
         for (int32_t u = 0; u < across; u++) {
             int32_t row = (2 * v + 1) * s->height / (2 * down), column = (2 * u + 1) * s->width / (2 * across);
             int32_t i = row * SPRITE_MAX + (p->mirrored ? s->width - 1 - column : column);
             if (!s->solid[i]) continue;
+            if (outside && fence_hides((u0 + u) / N, (v0 + v) / N)) continue;
             if (p->buried > 0 && !shadow && (float)(down - v) < p->buried * (float)(down + 2 * N) + UNEVEN * N * sinf((float)(u / N) * 1.9f + (float)p->x) * fminf(1, 5 * p->buried)) continue;
             if (shadow) put_shadow(pic, u0 + u, v0 + v, (uint32_t)(SHADOW * (1 - p->buried) * (float)p->opacity / 255));
             else put(pic, u0 + u, v0 + v, s->color[i], &light, p->opacity, under);

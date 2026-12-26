@@ -11,6 +11,7 @@
 #include "mouse.h"
 #include "presence.h"
 
+enum { ROBOT_COUNT = 11 };
 enum { WIDTH = 320, TOP_HEIGHT = 129 };         /* of the upper part */
 enum { LABEL = 0xA5, VALUE = 0xA7, TITLE = 0x60, DETAIL = 0x61, INFO = 0x62 };         /* colours of texts */
 #define NO_BACKGROUND 0xFF
@@ -84,6 +85,14 @@ static void draw_training_details(int which) {
     draw_text(level < HIGHEST_ABILITY ? money_format(training_price(level)) : lang_string(0x1DE), X, y, DETAIL);
 }
 
+/* The line about an entry that the original doesn't have, else 0. */
+static const char *own_info(void) {
+    static const char *const manage[] = {[MANAGE_RENAME] = "GIVE A PILOT ANOTHER NAME", [MANAGE_DELETE] = "DELETE A PILOT FROM DISK",
+                                         [MANAGE_DONE] = "RETURN TO THE MAIN MENU"};
+    if (I16(g_mechlab_screen) == SCREEN_MANAGE && ENTRY >= 1 && ENTRY <= MANAGE_ENTRIES) return manage[ENTRY];
+    return FIXED && I16(g_mechlab_screen) == SCREEN_MAIN && ENTRY == DELETE ? "RENAME OR DELETE A PILOT" : 0;
+}
+
 /* Put the line about the selected entry in g_lab_info. */
 static void update_info(void) {
     gptr pilot = U32(g_pilot1), value = 0;
@@ -98,6 +107,7 @@ static void update_info(void) {
         value = RIVAL(pilot, U8(pilot + PILOT_RANK) - 2);        /* who comes next; the record starts with the name */
         break;
     case SCREEN_PAINT: if (paint) break; return;
+    case SCREEN_MANAGE: break;
     case SCREEN_SWATCHES: id = 0x224 + 2 * (paint_swatch_button() - 1) + U8(g_lab_buying); break;
     case SCREEN_ROBOT:
         paint = ENTRY == PAINT && paint_has_button();
@@ -107,7 +117,8 @@ static void update_info(void) {
         break;
     default: return;
     }
-    if (paint) paint_info(pilot, gstr(g_lab_info), 84);
+    if (own_info()) snprintf(gstr(g_lab_info), 84, "%s", own_info());
+    else if (paint) paint_info(pilot, gstr(g_lab_info), 84);
     else if (purchase.choosing && !purchase.asking)
         snprintf(gstr(g_lab_info), 84, "LEFT AND RIGHT CHANGE HOW MANY TO %s", purchase.upgrade ? "BUY" : "TAKE");
     else call_guest_cdecl(w_sprintf, 3, g_lab_info, lang_string(id), value);
@@ -148,10 +159,20 @@ static void draw_cursor(void) {
     U16(g_lab_cursor_stays) = 0;
 }
 
+/* The name of a robot, with a + for each level of its enhancement that `pilot` has. */
+static gptr robot_name(gptr pilot, int32_t model) {
+    gptr name = lang_string(0x20 + model);
+    uint32_t levels = FIXED && model >= 0 && model < ROBOT_COUNT ? U8(pilot + PILOT_ENHANCED + (uint32_t)model) : 0;
+    if (!levels) return name;
+    gstrcpy(g_text_buffer, name);
+    strncat(gstr(g_text_buffer), "+++" /* there are three */, levels);
+    return g_text_buffer;
+}
+
 /* The robot's name and special moves. */
-static void draw_robot_texts(int32_t model) {
+static void draw_robot_texts(gptr pilot, int32_t model) {
     text_draw_wrapped(U32(g_font), 0x10A, 0x14, lang_string(0x1ED + model), VALUE, NO_BACKGROUND, 15, 12, 6, 0);
-    text_draw_wrapped(U32(g_font), 0x10A, 3, lang_string(0x20 + model), VALUE, NO_BACKGROUND, 15, 12, 6, 0);
+    text_draw_wrapped(U32(g_font), 0x10A, 3, robot_name(pilot, model), VALUE, NO_BACKGROUND, 15, 12, 6, 0);
 }
 
 /* The pilot's name, tournament, money, robot and photo, over the robot that moves. */
@@ -163,7 +184,7 @@ static void draw_pilot_texts(void) {
     U8(g_lab_text_row) = (uint8_t)(text_length(lang_string(0x241)) + 1);
     int32_t x = 0x0C + I8(g_lab_text_row) * 6;
     draw_text(money_format(I32(U32(g_lab_pilot) + PILOT_MONEY)), x, 0x50, VALUE);
-    draw_robot_texts(U8(g_mechlab_button));
+    draw_robot_texts(U32(g_lab_pilot), U8(g_mechlab_button));
     if (U32(g_lab_photo) && U32(U32(g_lab_photo))) sprite_draw(U32(U32(g_lab_photo)), 0x0C, 6);
 }
 
@@ -421,7 +442,7 @@ void lab_show_pilot(gptr pilot) {
     if (!U8(g_mechlab_busy + 2)) {
         ICOUNT(319);
         gptr number = stack_alloc(12);
-        draw_robot_texts(model);
+        draw_robot_texts(pilot, model);
         pilot_update_prices(pilot);
         draw_text(pilot + PILOT_NAME, 0x0C, 0x38, VALUE);
         if (U8(pilot + PILOT_RANK)) {
@@ -487,10 +508,11 @@ void lab_show_opponents(int32_t selected_arg) {
 
     for (int16_t i = first; i < first + SHOWN; i++) {
         int32_t column = (int16_t)(i - first);
-        gptr shown = card;
+        gptr shown = card, owner = 0;                            /* the player's pilot, not a rival */
         ICOUNT(35);
         if (i == U8(U32(g_pilot1) + PILOT_RANK) - 1) {
-            rival_from_pilot(card, U32(g_pilot1));
+            owner = U32(g_pilot1);
+            rival_from_pilot(card, owner);
             pilot_card_draw(card, column, 1);
             after_own = true;
             if (i == selected) U8(g_lab_cant_select) = 1;
@@ -500,14 +522,18 @@ void lab_show_opponents(int32_t selected_arg) {
             U8(g_pilot_keep_photos) = 1;
             pilot_load(U32(g_pilot2), U32(g_saved_pilot_names) + file * SAVED_NAME_SIZE);
             U8(U32(g_pilot2) + PILOT_RANK) = 0;
-            rival_from_pilot(card, U32(g_pilot2));
+            owner = U32(g_pilot2);
+            rival_from_pilot(card, owner);
             pilot_card_draw(card, column, 2);
             robot_free(U32(g_pilot2));
         } else {
             shown = RIVAL(U32(g_pilot1), i - after_own);
             pilot_card_draw(shown, column, 0);
         }
-        if (i == selected) pilot_from_rival(shown, robot);
+        if (i != selected) continue;
+        pilot_from_rival(shown, robot);
+        if (FIXED && owner) gmemcpy(robot + PILOT_ENHANCED, owner + PILOT_ENHANCED, ROBOT_COUNT);
+        else if (FIXED) gmemset(robot + PILOT_ENHANCED, 0, ROBOT_COUNT);
     }
 
     ICOUNT(200);
@@ -519,7 +545,7 @@ void lab_show_opponents(int32_t selected_arg) {
     draw_text(robot + PILOT_NAME, x, 0x4A, VALUE);
     draw_message(0x242, 0x0C, 0x50, LABEL);
     x = after_label(0x0C, 0x23F);
-    draw_message(0x20 + pilot_model(robot), x, 0x50, VALUE);
+    draw_text(robot_name(robot, pilot_model(robot)), x, 0x50, VALUE);
     draw_number(0xA0, 0x4A, 0x23F, U16(robot + PILOT_WINS), g_text_buffer);
     draw_number(0xA0, 0x50, 0x240, U16(robot + PILOT_LOSSES), g_text_buffer);
     uint32_t levels[UPGRADES];

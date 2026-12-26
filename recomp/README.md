@@ -334,7 +334,7 @@ is behind the robots, in pixels of the game:
 |---|---|---|---|
 | Stadium | 80 | 0.59 | 0.75 |
 | Danger Room | 480, in the dark | 0.32 | 0.86 |
-| Power Plant | 322, the fence | 0.40 | 0.84 |
+| Power Plant | 322, the fence, and 668, the edge of the platform | 0.40, 0.25 | 0.84 |
 | Fire Pit | 172 to 261: a hexagon, with the pillars in its corners at the back | 0.44 at the farthest | 0.84 |
 | Desert | open; at the sides are the force fields, up to 125 | | 0.86 |
 
@@ -344,6 +344,11 @@ arena needs an entry in `rooms`; without one it gets the Stadium's.
 
 The speed in depth is random, but the same whenever a recording is played (`chance`). The game's own random numbers must not be used for it.
 Its sounds of scrap hitting a wall still come when scrap would have hit the original's walls.
+
+**The fence of the Power Plant** (`src/fence.c`) has holes. Its posts, the seven chains between each two of them and the rail on top are
+round obstacles, measured in the picture. Scrap and sparks bounce off what they hit, or are only turned aside if they graze it, and chains
+take more of their speed than posts. Else they go through, also below the lowest chain and over the rail. Outside they are seen behind the
+fence, and can hit it from there, too. What comes off a robot always begins inside.
 
 **The dark of the Danger Room** (`light_at`, `src/particles.c`). Its picture is lit from above and in front, and the roof of the tunnel is
 in the way of that light. Scrap gets as much of it as the bricks beside it: on the floor all of it up to 80 pixels behind the robots, half
@@ -459,6 +464,16 @@ The game's own numbers for the bars (`g_health_shown1` and so on) go on as befor
 recordings don't change. `STAYS` in `loss_advance` sets how long it stays, `losses_draw` has the colours, which are the same in every arena. With
 `OMF_PARTICLE_COST=1` the bars are the original's.
 
+### Faces and rounds won
+
+The original shows the pilots' faces between the bars only in tournaments. Here one- and two-player games have them, too, at the same place and of the same size.
+The game's own pilots have no photo, so their pictures come from the screen before the fight, in `VS.BK` (`src/portraits.c`). Fire and Ice have none.
+
+The lamps for the rounds won were where the faces are now. They are below each player's bars instead, and begin at the end next to the face and
+fill up outwards, so the two sides mirror each other (`round_lamps_show`, `src/arena.c`). Tournaments are as they were.
+
+Fights and recordings don't change. With `OMF_PARTICLE_COST=1` all of it is the original's.
+
 ### Choosing colours
 
 In the original, each press of one of the robot's three colour buttons (BUY and SELL menus of the mech lab) went on to the next colour. Here
@@ -505,6 +520,20 @@ Bethany have no fights and count as 1.
 What was bought, who was beaten and what is on offer is at the end of the pilot's `.CHR` file. The original game can load that file,
 but leaves those out when it saves it. Wins from before this was added aren't known. The texts are only in English.
 
+### Renaming pilots
+
+DELETE in the main menu of the mech lab is now MANAGE, which opens a menu with RENAME and DELETE (`manage_pilots`, `src/lab.c`). RENAME
+offers all saved pilots, the present one first; DELETE leaves that one out, as before. The old name is highlighted, as in the
+scoreboard. A pilot's file is called after the first eight letters of the name, so it gets a new name, too; everything else in it stays as
+it was (`file_rename`). The old file is only removed once the new one is complete. A name whose file belongs to another pilot is refused.
+Both buttons are copies of those in the main menu (`manage_entries`, `src/mechlab.c`). The new texts are only in English.
+
+### Enhancements of the robot
+
+Behind the name of the robot in the mech lab is a + for each level of its enhancement, up to three (`robot_name`, `src/labdraw.c`). They
+come from destroying the robots of hidden opponents. A pilot has them for each model separately, so they change with the robot shown
+in the TRADE menu, and are there again when the pilot goes back to a model. The simulator shows them for the player's own pilots.
+
 ### Several levels at once
 
 In the mech lab, choosing power, agility or endurance, or an upgrade of the robot in the BUY menu, no longer buys one level: left and
@@ -527,6 +556,19 @@ The scripts, and with them the light that the torches throw on the walls, are th
 too: `draw_list_instead` (`src/sprite.c`) draws another one in its place at no cost and counts what the original would have taken, so the fight
 keeps its pace. The Ice Pit, and the Fire Pit while Ice fights there, have only mist over the torches, which is as it was. With `OMF_PARTICLE_COST=1`
 only the four pictures are shown.
+
+### The spheres in the Fire Pit reflect
+
+The original paints them as if they reflected the room: dark red, with the fire below the floor as a yellow spot at the bottom, the same wherever they are. In the window they are
+balls of dark red metal, glowing from the fire below, that really do it (`src/globe.c`). From each pixel, 16 lines of sight bounce off into the room that `rooms` in `src/particles.c` describes. What they meet is taken
+from the arena's picture: walls, pillars, ceiling, floor, and the torches with the flames of that frame. The half of the room behind the eye isn't in the picture and is taken for the same as the
+back. The robots and what they throw are there, too, as thick as `THICK` says, but not sparks, scrap and shadows. The steeper a line of sight looks down on the floor, the more fire it sees through the holes.
+
+They have only the colours of the painted ones, 152 (dark red) over red and orange to 159 (yellow): the brighter what is reflected, the hotter the colour, with a little of its own colour (`OWN_COLOR`).
+The light from below keeps the bottom yellow (`BELOW_HEAT`); a robot in its way only makes it more orange (`THROUGH`). The other numbers beside these set how much the walls, robots and flames show.
+They keep the pixels of the game, and each is the average of what its lines of sight meet. A sphere takes about half a millisecond.
+In the game's frame they are still the painted ones, as a robot touches a sphere where the frame has colours 152 to 159, so fights and recordings don't change. With `OMF_PARTICLE_COST=1`
+the painted ones are shown. `src/pearl.c` draws them, as it does those of the Ice Pit.
 
 ### Smoke in the Fire Pit
 
@@ -681,39 +723,81 @@ another one, the opponent is shown as before.
 As above, only the window shows all this. Here that happens in the middle of a fight, so the frame is also taken apart during the throw, but shown
 at once: nothing glides, and the window isn't a frame behind (`at_once` in `src/glide.c`).
 
-### Smoother suplex and strong crouching punch of Jaguar
+### Smoother suplex and jump of Jaguar
 
-The suplex (forward and punch, close to the opponent) and the strong crouching punch (down-back and punch) go through five poses each, which stay for two
-to four ticks. Now there is another picture with each tick on the way from one to the next (`src/jaguar.c`): 14 for each move, some of them used twice, as both
-moves go back through their poses. `src/jaguar_joints.h` says where the joints are in each pose, and `src/between.c` lays the parts along them. Arms and body
-swing around the joint they hang from, and the legs go straight, so the feet stay where they are. As Jaguar begins to punch, its trunk turns too
-far for that: there trunk, head and arms stay as they are in the nearer pose, and only go along (`trunk_keep`). A pose that is there for a single tick has another picture in the
-second half of its frame, too.
+The suplex (forward and punch, close to the opponent) goes through five poses, which stay for one to four ticks. Now there is another picture with each tick on the way
+from one to the next (`src/jaguar.c`): 14, some of them used twice, as the move goes back through its poses. `src/jaguar_joints.h` says where the joints are in each
+pose, and `src/between.c` lays the parts along them. Arms and body swing around the joint they hang from, and the legs go straight, so the feet stay where they are. The pose
+that is there for a single tick on the way back has another picture in the second half of its frame, too.
 
-- **The opponent in the suplex.** The game has only three pictures of it, 40 to 100 degrees apart. In between, the nearer one is turned around its middle, and
+- **The opponent in the suplex.** The game shows it in only three positions, 40 to 100 degrees apart. In between, the nearer picture is turned around its middle, and
   that goes on a curve over Jaguar (`helds`, `on_curve`). Only the middle of each picture is needed for that, so it works for every robot. It still stays on its head
   for two ticks (`STAYS`), and then falls over, ever faster, but not into the ground (`turned_bottom`).
 - `src/turned.c` turns the opponent here and in the overhead throw.
-
-The pictures are made when a robot is loaded, those of the next section too, in 30 to 50 ms for Jaguar. Each pose comes at the same moment as before, and only the window shows the new
-pictures, so fights and recordings don't change. If the scripts or pictures in the file of the robot are others, or with `OMF_PARTICLE_COST=1`, the
-original's are shown.
-
-### Smoother roundhouse kick, sweep and flips of Jaguar
-
-- **The roundhouse kick** (back and kick) turns Jaguar around once, in eight poses. There are 39 pictures between them, and two to four with each tick: the window
-  shows them one after the other while it waits for the next frame (`poses_steps`, `glide_step`). As Jaguar turns around, as seen from above, its joints go straight from
-  one pose to the next (`kick_poses` in `src/jaguar_joints.h`).
-- **The sweep** (down-back and kick) turns Jaguar around once, too, in eleven poses, with 58 pictures between them (`sweep_poses`). The arms are in front of the body or
-  behind it as Jaguar turns. In the pose seen from the side, arms, legs and trunk cover each other too much to be moved one by one, so that picture is bent as a whole on the
-  way to it and from it (`side_view_bend`).
-- **A jump forwards or back** is a somersault. The game chooses the pose by how fast Jaguar rises or falls, and skips some, as it goes through more than one with each tick.
+- **A jump forwards or back** is a somersault. The game chooses the pose by how fast Jaguar rises or falls, and skips some if that changes quickly, which depends on the pilot.
   The window has 63 pictures of the way around (`flip_make`), and shows four with each tick, on the way to where Jaguar will be in the next one. The script turns some poses
   upside down, but leaves out the one that would come first, so it turned by 95 degrees at once there; now all come, at places that make the turn even (`flip_way`).
   Jaguar's middle goes evenly, too, for which some poses are moved by a few pixels (`flip_center`). A jump straight up has pictures between its poses as well.
 
+### Smoother strong crouching punch, roundhouse kick and sweep of Jaguar
+
+These turn Jaguar's body around, and swing arms and legs towards the viewer and away: the punch (down-back and punch) goes through five poses, **the roundhouse kick** (back and
+kick) through eight and **the sweep** (down-back and kick) through eleven. Now the window shows two or four pictures with each tick on the way from one pose to the next, one after
+the other while it waits for the next frame (`poses_steps`, `glide_step`). The last pose of both kicks leads on to how Jaguar stands then, or crouches after the sweep if the player
+holds down (`then` in `kinds`).
+
+Two other ways failed. Made of flat parts, as in the suplex, Jaguar came apart where it turns, as another side of each part comes into view. Made of nothing but the two sprites,
+where each pixel goes to the place in the other one that suits it best, an arm that swings far was there twice: it shrank in one place and grew in another, as nothing in the
+sprites says that the arm stretched out and the raised one are the same. So `src/limbs.c` has to know the robot:
+
+- **The limbs.** `src/jaguar_body.h` has Jaguar as 36 boxes that hang on each other, and how these are turned in each of the 26 poses, and at three moments on the way from each to
+  the next. Feet go around the hips evenly there, and no deeper than in the two poses; those that stand go from one place to the other and turn on the way. All of it was measured on
+  the game's own pictures, the 20 views of Jaguar in the mech lab and the poses themselves. This only worked out when the pixels were taken for what they are: not squares, as the
+  screen has 320 x 200 of them on 4:3 (`PIXEL_SHAPE`).
+- **The boxes are never drawn.** They only say where things go: each pixel of a sprite sits on the box that is seen there (`sit`), goes along with it, turns with it, and is hidden
+  behind what is nearer to the viewer (`side_look`). So the pictures are made of the game's own pixels, and every limb is there once.
+- **Both sprites** go along like this and then show the same limbs in the same places. The outline goes over from that of one to that of the other evenly, the colours and shades 1.7
+  times as fast in the middle of the way, as details of both together look dirty (`moving_picture`, `SOONER`). What only one of them can know of comes from that one, such as the side
+  of a leg that the other one doesn't show. Small things full of details, like the head, hands and spikes, are never mixed of two, but taken from one, nearly always the nearer pose
+  (`whole`).
+- **The rim.** In Jaguar's sprites nearly every pixel on the outline is at least as bright as shade 9 of 15, in a few moves 7, as the robot covers it only in part. The new pictures
+  get this rim, too.
+
+Counting only what is more than two pixels off, and beyond what the poses have themselves, a picture made of the two sprites alone had up to 292 pixels where no limb is, and up to
+337 were missing. Now that is up to 4 and 6 (measured against the boxes). No picture has a loose piece. Another robot would need a table of its own.
+
+All these pictures are made when a robot is loaded, in about 60 ms for Jaguar, on all cores. Each pose comes at the same moment as before, and only the window shows the new
+pictures, so fights and recordings don't change. If the file of the robot has another script for the jump, or pictures of other sizes or at other places, or with
+`OMF_PARTICLE_COST=1`, the original's are shown.
+
+In a tournament the game chooses one of ten scripts for each of these moves when the fight begins, by how fast the pilot's arms (for the punch) or legs (for the kicks) are, and the
+poses last from no tick at all to six. The pictures are made for all ten, and the window goes by the script that the move has at that moment (`timetable`). Before, it went by the one in
+the robot's file, and at most speeds showed pictures of a way that Jaguar wasn't on.
+
+The dents and scratches on a damaged Jaguar are carried over from the poses that each pixel of these pictures is from (`jaguar_origin`, `made_put` in `src/dents.c`). Looked for
+in each picture anew, as in those of the game, they jumped to and fro.
+
 When the next frame is late, or in a pause, the window went back to the game's own pose after a tenth of a second. Now it keeps the picture that it shows (`poses_there`),
 also in the other moves with such pictures. As above, only the window shows all this.
+
+### Smoother walk, strong crouching punch, sweep and standing kick of Shadow
+
+Between each two poses of these there are eleven more pictures (`src/shadow_robot.c`): 44 for the walk, 33 for the strong crouching punch (down-back and punch), 66 for
+the sweep (down-back and kick) and 33 for the standing kick. `src/shadow_joints.h` says where the joints are in each pose, and `src/between.c` lays the parts along them. How long a pose stays depends on the
+pilot's agility, and for the punch and the sweep in a tournament on how fast the pilot's arms and legs are, as with Jaguar above. So in each frame the picture is shown that is nearest
+to how far Shadow is on its way. Each pose comes at the same moment as before.
+
+- **The walk**, forwards and back, has another picture in each frame, but only one: the robot itself moves on with the frames, and its feet would slip to and fro otherwise.
+- **The attacks** have three or four pictures for each tick, shown one after the other while the window waits for the next frame, as in Jaguar's kicks.
+- **Where Shadow turns**, two poses show other sides of its trunk (`how` in `ways`). In the punch and the kick the trunk stays as it is in the nearer pose there and only leans and goes along,
+  while the arms swing from its shoulders and the legs go on (`trunk_keep`). What an arm hides of the trunk gets the colours beside it (`trunk_bare`).
+- **The sweep** turns Shadow around once. Its trunk is bent as one between its shoulders and its hip, so it has the same outline from both poses when it changes from one to the other (`corners_go`).
+  At the beginning and at the end Shadow turns so far that its two poses have nothing in common. In between it is seen as in another pose of the sweep that is mirrored (`mirrored`, `whole_make`).
+- `claims` names the few places where the nearest joints would take a pixel for the wrong part, such as the forearm in front of the chest.
+
+While Shadow stands or walks, the window puts every frame together from its parts, so that the look of the edges doesn't change whenever it takes a step (`shadow_robot_goes_on`). The pictures are
+made when a player's Shadow is loaded for the first time, in about 35 ms. Only the window shows them, so fights and recordings don't change. If the file of the robot has other scripts or
+pictures, or with `OMF_PARTICLE_COST=1`, the original's are shown.
 
 ### Flail's spinning throw
 
@@ -844,11 +928,12 @@ where reflections are drawn, is the same as in the Ice Pit (`src/mirrors.c`).
 Each robot has four shadows there instead of the original's one (`src/shadows.c`). The Stadium is taken to have a rack of lamps in each of its corners: the two in the
 picture, and two more behind us. The shadows of those at the back fall towards us, the others to the back, and up the walls when a robot jumps or stands near a
 side. They begin at the feet: these are drawn in perspective, the nearer one lower, so it is found out for each frame where a robot touches the ground, and each foot
-has its own row (`ground_find`). Every pixel of the robot is then a point in the room, and the light of each rack is followed through it to the floor or a wall
-(`light_ends`). A rack is a wide row of many
-lamps, so only the feet have a fairly sharp shadow: the higher up what casts it, the more it is blurred (`layers`, `RACK_WIDE`) and the fainter it is. While lamps
-flicker, their shadow gets fainter, too. For them the racks are higher
-and farther away than they look (`LAMP_X`, `LAMP_Z` and `LAMP_HIGH`), or the shadows would be long and thin streaks. The game's frame keeps its own shadow; the
+has its own row (`ground_find`), while the body stays at one depth (`ground_below`), or the shadows would jump with every step. Every pixel of the robot is then a
+point in the room, and the light of each rack is followed through it to a plan of the arena: the floor from above, with the walls folded down around it (`light_ends`).
+There the shadows are blurred evenly to all sides, hardly at the feet and more the higher up what casts them is (`SOFT`, `SOFTER`), as a rack is a row of many lamps.
+The window shows the plan in perspective (`views_find`). Drawn right onto the screen, where the floor is only 20 rows high, they would be streaks. They get
+fainter the higher up what casts them is, and while their lamps flicker. For them the racks are higher
+and farther away than they look (`LAMP_X`, `LAMP_Z` and `LAMP_HIGH`), or the shadows would be long and thin. The game's frame keeps its own shadow; the
 window takes it out. The shots that `src/shot.c` draws and scrap keep the original's, and with the shadows switched off in the menu there are none of these either.
 
 The window is drawn 70 times per second by the same thread as the game, so all of this has to be done in a few milliseconds, or fights get slower. So what doesn't change is
@@ -871,9 +956,16 @@ numbers at the top of the file set how it looks. With `OMF_PARTICLE_COST=1` the 
 
 ### Endings
 
-The main menu has ENDINGS in the place of ORDERING INFO (`src/endings.c`): a list of the endings that the player has reached, with one for each pilot of the
-one-player game, and one for each tournament and robot, as those have texts of their own. Enter or a click shows one again, and then the list is back. Page Up, Page Down,
-Home, End and the wheel go through a long one (`menu_list`, `src/buttons.c`).
+The main menu has ENDINGS in the place of ORDERING INFO (`src/endings.c`), for the endings that the player has reached. Its menus are in the same box as CONFIGURATION
+and GAMEPLAY (`menu_list`, `src/buttons.c`):
+
+- **ONE PLAYER GAME** opens the screen for choosing a pilot, with the names on the portraits (`src/faces.c`, `pilots_endings_draw` in `src/pilots.c`). Pilots whose
+  ending hasn't been reached have an empty frame.
+- **TOURNAMENT** has the tournaments that have been won, and then the robots they have been won with, as each has a text of its own. Page Up, Page Down, Home, End and
+  the wheel go through a list that is too long for the box.
+
+Enter or a click shows an ending, and then the player is back where it was chosen. Escape or the right button end it early (`ending_quits`); after a win they
+still go on to the next text only. In the menus Escape, the right button or DONE lead back.
 
 They are noted in `ENDINGS.DAT` when they are won, before they are shown. For a tournament that includes the robot's colours, those of the last win with that robot. If
 there is no such file, the saved pilots tell what has been won before: the present tournament if they are its champion, and those whose best rival they have beaten
@@ -972,7 +1064,8 @@ tournament fights without an arena of their own choose it like any other.
 It has no file. `ARENA3.BK` already has a blue palette and torches with only mist over them, which the original shows while Ice fights in the Fire
 Pit. The ice is read from Shadow's file (`FIGHTR1.AF`) when the arena is loaded: the crystals of move 60, and the damage and the victim's script of
 move 54. So a frozen robot is in `STATE_HURT`, as after any other hit, and can be hit as usual, which ends the freeze; without a hit it lasts
-72 ticks. The ice waits, for 120 ticks at most, while the opponent is in the air or can't be hit (`ice_pit_waits`). There is no explosion, no
+72 ticks. Like the fireball it comes at once, under the place where the opponent is, and
+misses one that is too high or can't be hit just then. There is no explosion, no
 flash, and the ice doesn't glow.
 
 The spheres are pearls of ice in the window (`src/pearl.c`): what is behind them shows through, and they reflect the frame around them. In the
@@ -1020,7 +1113,8 @@ the frame, like sparks and scrap (see "What is seen" above), at the pace of the 
 
 Each drop has its own place on the floor. Those behind the robots pass behind them, those in front pass in front, and those as far away as
 the robots hit them and splash, so the floor below a robot stays dry. Where the robots are is seen from the frame: only they use the
-first 96 colours of the palette. On the floor a drop leaves a glint and sometimes spray; those outside the fence are behind it (`fence_find`). Bars, names, texts and menus stay in front of the rain.
+first 96 colours of the palette. On the floor a drop leaves a glint and sometimes spray; those outside the fence are behind it (`fence_find`). Bars, names, texts, menus and signs such as ROUND 1 stay in
+front of the rain; the game draws the signs before the robots, so they are noted apart (`rain_sign_begin`).
 
 The robots are giants, and the rain is to their scale: the mechanic in the hangar is an eighth as tall as one, so in a fight his hand would be
 one pixel wide, and a drop is a quarter of one (a step of `PARTICLE_SCALE`). It falls slowly for its size, as large things seem to. What is seen

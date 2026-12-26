@@ -46,6 +46,7 @@ static const menu_moves main_moves[] = {
     {6, 6, 0, 7, 7, 4, 4, 2},   {0, 0, 0, 5, 5, 4, 2, 2},   {5, 5, 0, 0, 0, 0, 4, 4},  {10, 2, 3, 3, 0, 1, 1, 10},
     {0, 10, 1, 1, 0, 0, 0, 0},  {0, 2, 2, 8, 8, 1, 9, 9},
 };
+static const menu_moves manage_moves[] = {{0, 0, 0, 0, 2, 3, 3, 3}, {1, 0, 0, 0, 0, 3, 3, 3}, {0, 1, 1, 2, 0, 0, 0, 0}};
 
 static bool to_the_right(int32_t key) { return key == KEY_PAGE_UP || key == KEY_RIGHT || key == KEY_PAGE_DOWN; }
 static bool to_the_left(int32_t key) { return key == KEY_END || key == KEY_LEFT || key == KEY_HOME; }
@@ -112,7 +113,7 @@ static bool entry_picture(int32_t entry, int32_t *button, int32_t *n) {
 
 static bool entry_is_at(int32_t entry, const struct mouse *mouse) {
     enum { OFFER = 58, PANEL_Y = 0x90, BOTTOM = 199 };
-    int32_t button, n, screen = I16(g_mechlab_screen), shift = 0;
+    int32_t button, n, screen = I16(g_mechlab_screen), shift = 0, down = 0;
     if (screen == SCREEN_TRADE || screen == SCREEN_PAINT) {          /* next to each other */
         int32_t x = I16(g_lab_places + (uint32_t)entry * 4);
         return x && mouse_in(mouse, x - OFFER / 2, PANEL_Y, x + OFFER / 2 - 1, BOTTOM);
@@ -122,9 +123,17 @@ static bool entry_is_at(int32_t entry, const struct mouse *mouse) {
         entry = DONE;
         shift = PAINT_DISTANCE;
     }
-    if (!entry_picture(entry, &button, &n)) return false;
+    if (screen == SCREEN_MANAGE) {                                   /* moved ones of the main menu */
+        if (entry > MANAGE_ENTRIES) return false;
+        button = ENTRIES_MAIN;
+        n = manage_entries[entry].like - 1;
+        shift = manage_entries[entry].dx;
+        down = manage_entries[entry].dy;
+    } else if (!entry_picture(entry, &button, &n)) {
+        return false;
+    }
     gptr s = LAB_SPRITE(button, n);
-    int32_t x = I16(s + SPRITE_X) + shift, y = I16(s + SPRITE_Y);
+    int32_t x = I16(s + SPRITE_X) + shift, y = I16(s + SPRITE_Y) + down;
     return mouse_in(mouse, x, y, x + I16(s + SPRITE_WIDTH) - 1, y + I16(s + SPRITE_HEIGHT) - 1);
 }
 
@@ -509,6 +518,9 @@ void choose_opponent(gptr index) {
 /* The file of a saved pilot in the list. */
 gptr saved_pilot_name(int16_t number) { return U32(g_saved_pilot_names) + (uint32_t)(number * SAVED_NAME_SIZE); }
 
+/* For renaming, the list has the first player's pilot too. */
+static struct { bool wanted; uint16_t number; } own_file;
+
 /* Count the pilots saved in files besides the first player's, and put their names in the list if there is one.
    Returns 1 if there is only the first player's. */
 int16_t list_saved_pilots(void) {
@@ -524,7 +536,8 @@ int16_t list_saved_pilots(void) {
         str_upper(name);
         if (!call_guest(w_strcmp, name, pilot_filename(U32(g_pilot1), U32(g_pilot1) + PILOT_NAME), 0, 0)) {
             own = 1;
-            continue;
+            own_file.number = U16(g_saved_pilots);
+            if (!own_file.wanted) continue;
         }
         if (U32(g_saved_pilot_names)) gmemcpy(saved_pilot_name(I16(g_saved_pilots)), name, SAVED_NAME_SIZE);
         U16(g_saved_pilots)++;
@@ -1206,7 +1219,7 @@ static void delete_pilot(void) {
     enum { SIZE = 0x1AC };
     ICOUNT(60);
     gptr shown = stack_alloc(SIZE);
-    mechlab_press_button(ENTRIES_MAIN, DELETE - 1);
+    if (!FIXED) mechlab_press_button(ENTRIES_MAIN, DELETE - 1);
     robot_reset(shown);
     wait_key_release(U32(g_controls));
     if (U8(U32(g_pilot1) + PILOT_NAME)) pilot_save(U32(g_pilot1));
@@ -1278,8 +1291,8 @@ void photos_of_rivals(gptr pilot) {
     photo_draw(0, 0, -1, 0);
 }
 
-/* Type a name of up to 16 letters into the buffer `name`. False after Escape. */
-static bool type_name(gptr name) {
+/* Type a name of up to 16 letters into the buffer `name`. False after Escape. `rename`: there is a name already, highlighted. */
+static bool type_name(gptr name, bool rename) {
     enum { LETTERS = 16, CLICK_OUTSIDE = 0xC8 /* of the mouse, see text_input */ };
     U8(U32(g_font)) = 0xD1;
     U8(U32(g_font) + 1) = 0xE0;
@@ -1288,7 +1301,7 @@ static bool type_name(gptr name) {
         sprite_draw(LAB_SPRITE(PANELS, PANEL_TYPING), 0, 0);
         text_draw_wrapped(U32(g_font), 0xA1, 0x2C, lang_string(0xC1), 0x46, 0xFF, 16, 2, 6, 0);
         frame_save(U32(g_buttons));
-        uint32_t key = text_input(U32(g_font), name, 0x71, 0x3E, LETTERS, 0xA7, 0xFF, 0x45340 /* lab_draw_typing */);
+        uint32_t key = text_input_as(rename, U32(g_font), name, 0x71, 0x3E, LETTERS, 0xA7, 0xFF, 0x45340 /* lab_draw_typing */);
         if (key == KEY_ESCAPE) return false;
         if (key != KEY_ENTER && key != CLICK_OUTSIDE) continue;
         ICOUNT(30);
@@ -1387,7 +1400,7 @@ static bool make_pilot(gptr old) {
     I32(U32(g_pilot2) + PILOT_MONEY) = MONEY;
     U32(U32(g_pilot2) + PILOT_WEAR) = 0x3F800000;        /* 1.0 */
     lab_show_pilot(U32(g_pilot2));
-    if (type_name(name) && may_write_over(name, old) && choose_face(name)) difficulty = choose_difficulty(pilot);
+    if (type_name(name, false) && may_write_over(name, old) && choose_face(name)) difficulty = choose_difficulty(pilot);
     stack_free(NAME_SIZE);
     if (difficulty == -1) return false;
     U8(g_lab_new_pilot) = 1;
@@ -1426,6 +1439,186 @@ static void new_pilot(void) {
     U16(g_lab_last_main) = 0;
     mechlab_draw_panel();
     stack_free(SIZE);
+}
+
+/* ---- another name for a pilot, and the menu for that and for deleting one ----------------------------------------------- */
+
+#define PATH_SIZE 0xA0                                  /* the game's folder and a file */
+
+static void path_of(gptr path, gptr file) {
+    gstrcpy(path, g_data_path);
+    gstrcpy(path + (uint32_t)strlen(gstr(path)), file);
+}
+
+static int32_t file_open(gptr path, uint32_t how) { return (int16_t)call_guest_cdecl(w_sopen, 2, path, how); }
+enum { READ = 0x200, READ_AND_WRITE = 0x202 };          /* binary */
+
+static int32_t file_size(gptr path) {
+    int32_t fd = file_open(path, READ);
+    if (fd == -1) return -1;
+    int32_t size = (int32_t)call_guest(w_filelength, (uint32_t)fd, 0, 0, 0);
+    call_guest(w_close, (uint32_t)fd, 0, 0, 0);
+    return size;
+}
+
+/* Change the name in a pilot's file. The rest stays as it is. */
+static bool file_set_name(gptr path, gptr name) {
+    enum { RECORD = 0x1AC };
+    int32_t fd = file_open(path, READ_AND_WRITE);
+    if (fd == -1) return false;
+    gptr record = stack_alloc(RECORD);
+    bool done = call_guest(w_read, (uint32_t)fd, record, RECORD, 0) == RECORD;
+    if (done) {
+        str_descramble(record, RECORD);
+        gmemset(record + PILOT_NAME, 0, NAME_SIZE);
+        gstrcpy(record + PILOT_NAME, name);
+        str_scramble(record, RECORD);
+        call_guest(w_lseek, (uint32_t)fd, 0, 0, 0);
+        done = call_guest(w_write, (uint32_t)fd, record, RECORD, 0) == RECORD;
+    }
+    call_guest(w_close, (uint32_t)fd, 0, 0, 0);
+    stack_free(RECORD);
+    return done;
+}
+
+/* Call the pilot in `file` `name`, for which its file becomes `new_file`. The old one goes once the new one is complete. */
+static bool file_rename(gptr file, gptr new_file, gptr name) {
+    gptr from = stack_alloc(PATH_SIZE), to = stack_alloc(PATH_SIZE);
+    path_of(from, file);
+    path_of(to, new_file);
+    bool same = !strcmp(gstr(file), gstr(new_file)), done;
+    if (same) {
+        done = file_set_name(from, name);
+    } else {
+        file_copy(from, to);
+        done = file_size(to) == file_size(from) && file_set_name(to, name);
+        call_guest(w_remove, done ? from : to, 0, 0, 0);
+    }
+    stack_free(PATH_SIZE);
+    stack_free(PATH_SIZE);
+    return done;
+}
+
+/* Is there a file `new_file` of another pilot? Then say whose it is. */
+static bool file_is_taken(gptr file, gptr new_file) {
+    gptr path = stack_alloc(PATH_SIZE), shown = U32(g_pilot2);
+    path_of(path, new_file);
+    bool taken = strcmp(gstr(file), gstr(new_file)) && file_exists(path);
+    stack_free(PATH_SIZE);
+    if (!taken) return false;
+    U8(g_pilot_keep_photos) = 1;
+    pilot_load(shown, new_file);
+    char other[NAME_SIZE + 1];
+    snprintf(other, sizeof other, "%s", gstr(shown + PILOT_NAME));
+    snprintf(gstr(g_message_buffer), 200,
+             "ANOTHER PILOT BY THE NAME OF %s HAS THE SAME FILENAME.  PLEASE ENTER ANOTHER NAME.\n\nPRESS ANY KEY TO CONTINUE", other);
+    U8(shown + PILOT_NAME) = 0;
+    text_box_show(g_message_buffer, 0x28, 0x34, 0x118, 0x6C);
+    return true;
+}
+
+/* Let the player type another name for the second pilot, which has been loaded from `file`. */
+static void rename_shown(gptr file) {
+    enum { SETUP_CFG = 0x80B6F };
+    gptr pilot = U32(g_pilot1), shown = U32(g_pilot2), name = stack_alloc(NAME_SIZE), new_file = stack_alloc(SAVED_NAME_SIZE);
+    char old[NAME_SIZE + 1];
+    snprintf(old, sizeof old, "%s", gstr(shown + PILOT_NAME));
+    memcpy(mem + name, old, NAME_SIZE);
+    U8(name + NAME_SIZE - 1) = 0;
+    bool present = !strcmp(gstr(file), gstr(pilot_filename(pilot, pilot + PILOT_NAME)));
+    U8(shown + PILOT_NAME) = 0;                          /* nothing is shown where the name is typed */
+    for (;;) {
+        lab_show_pilot(shown);
+        if (!type_name(name, true) || !strcmp(gstr(name), old)) break;
+        gmemcpy(new_file, pilot_filename(shown, name), SAVED_NAME_SIZE);
+        if (file_is_taken(file, new_file)) continue;
+        if (!file_rename(file, new_file, name)) {
+            call_guest_cdecl(w_sprintf, 3, g_message_buffer, lang_string(0x9D), new_file);
+            text_box_show(g_message_buffer, 0x28, 0x3C, 0x118, 0x64);
+        } else if (present) {
+            gstrcpy(pilot + PILOT_NAME, name);
+            gstrcpy(g_last_pilot, name);
+            settings_save(SETUP_CFG);                    /* or this pilot wouldn't be found if the game didn't end properly */
+        }
+        break;
+    }
+    stack_free(SAVED_NAME_SIZE);
+    stack_free(NAME_SIZE);
+}
+
+/* Choose a pilot, the present one first, and give it another name. */
+static void rename_pilot(void) {
+    gptr pilot = U32(g_pilot1), file = stack_alloc(SAVED_NAME_SIZE);
+    wait_key_release(U32(g_controls));
+    if (U8(pilot + PILOT_NAME)) pilot_save(pilot);
+    own_file.wanted = true;
+    own_file.number = 0;
+    list_saved_pilots();
+    if (!U16(g_saved_pilots)) {
+        message_box(0x9E, 0x3C, 0x64);
+    } else {
+        saved_pilots_open(0x1385, 0x80CB8 /* "mechlab.cpp" */);
+        U16(g_lab_scroll_start) = own_file.number;
+        snprintf(gstr(g_message_buffer), 200, "SELECT PILOT TO RENAME");
+        int16_t chosen = lab_scroll(0x4733C /* choose_saved_pilot */);
+        mechlab_draw_panel();
+        mechlab_panel_fade_in();
+        if (chosen != -1) {
+            gmemcpy(file, saved_pilot_name(chosen), SAVED_NAME_SIZE);
+            rename_shown(file);
+            wait_key_release(U32(g_controls));
+        }
+    }
+    own_file.wanted = false;
+    saved_pilots_close();
+    lab_show_pilot(pilot);
+    stack_free(SAVED_NAME_SIZE);
+}
+
+/* The animation of a pressed button belongs to the main menu's place for it: move it along. */
+static void manage_press(int16_t entry) {
+    gptr button = BUTTON(U32(g_buttons), ENTRIES_MAIN);
+    U16(button + BTN_X) = (uint16_t)manage_entries[entry].dx;
+    U16(button + BTN_Y) = (uint16_t)manage_entries[entry].dy;
+    mechlab_press_button(ENTRIES_MAIN, manage_entries[entry].like - 1u);
+}
+
+/* The menu behind MANAGE. */
+static void manage_pilots(void) {
+    struct menu m = {0};
+    gptr places = stack_alloc(PLACES_SIZE), button = BUTTON(U32(g_buttons), ENTRIES_MAIN);
+    uint16_t x = U16(button + BTN_X), y = U16(button + BTN_Y);
+    mechlab_press_button(ENTRIES_MAIN, DELETE - 1);
+    U16(g_lab_details) = 0;
+    mechlab_panel_fade_out();
+    gmemset(places, 0, PLACES_SIZE);
+    for (uint32_t i = 1; i <= MANAGE_ENTRIES; i++) {
+        gptr like = g_lab_places_main + manage_entries[i].like * 4u;
+        U16(places + i * 4) = (uint16_t)(I16(like) + manage_entries[i].dx);
+        U16(places + i * 4 + 2) = (uint16_t)(I16(like + 2) + manage_entries[i].dy);
+    }
+    menu_open(SCREEN_MANAGE, places, 0);
+    stack_free(PLACES_SIZE);
+    U8(g_mechlab_redraw_info) = 1;
+    U16(g_lab_last_main) = 0;
+    for (bool done = false; !done;) {
+        mechlab_update_enabled();
+        int32_t key = menu_read(&m, 0xFE);
+        if (menu_escape(&m) || buttons_pressed() & 2) done = true;
+        menu_move(&m, manage_moves, key);
+        if (menu_chosen(&m)) {
+            int16_t entry = ENTRY;
+            manage_press(entry);
+            if (entry == MANAGE_RENAME) rename_pilot();
+            if (entry == MANAGE_DELETE) delete_pilot();
+            if (entry == MANAGE_DONE) done = true;
+            U8(g_mechlab_redraw_info) = 1;
+        }
+        menu_frame(g_lab_last_main);
+    }
+    mechlab_panel_fade_out();
+    U16(button + BTN_X) = x;
+    U16(button + BTN_Y) = y;
 }
 
 /* ---- the lab ------------------------------------------------------------------------------------------------------------ */
@@ -1516,7 +1709,15 @@ static enum choice main_choose(void) {
         mechlab_draw_panel();
         U16(g_lab_last_main) = 0;
         return STAY;
-    case DELETE: delete_pilot(); return STAY;
+    case DELETE:
+        if (!FIXED) {
+            delete_pilot();
+            return STAY;
+        }
+        manage_pilots();
+        U16(g_lab_entry) = entry;
+        U16(g_lab_last_main) = 0;
+        return REOPEN;
     case LOAD: load_pilot(); return STAY;
     case NEW: new_pilot(); return STAY;
     case SIMULATOR: lab_simulator(); return REOPEN_SHOWN;

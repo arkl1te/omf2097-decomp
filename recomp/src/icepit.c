@@ -130,16 +130,6 @@ bool ice_pit_is_ice(gptr sprite) {
     return U8(g_arena) == ARENA_ICE_PIT && U32(g_buttons) && sprite >= BUTTON(U32(g_buttons), CRYSTALS) && sprite < BUTTON(U32(g_buttons), FADING + 1);
 }
 
-/* Ice that is about to come up under a robot waits, at most for so long, until that can be hit: not in the air, nor lying on the floor. */
-bool ice_pit_waits(gptr o, gptr target) {
-    enum { MOST = 120 /* ticks */ };
-    if (U8(g_arena) != ARENA_ICE_PIT || !target || U32(o + OBJECT_SCRIPT) || (U16(o + OBJECT_KIND) >> 6 & 0xFF) != CRYSTALS) return false;
-    if (I16(o + OBJECT_FRAME) > 1 || U32(o + OBJECT_AGE) > MOST || U32(g_fight_over)) return false;
-    uint32_t state = U8(target + HAR_STATE);
-    return !har_grounded(target) || state == STATE_HURT || state == STATE_GET_UP || (U8(target + HAR_FLAGS) & HAR_THROWING) ||
-           (U8(U32(target + HAR_OPPONENT) + HAR_FLAGS) & HAR_THROWING);
-}
-
 /* The torches are out, with a little mist over them, and the light of the room pulses slowly, as when Ice fights here. */
 void ice_pit_put_out_torches(gptr screen) {
     buttons_use_script(screen, ICE);

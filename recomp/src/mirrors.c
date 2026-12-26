@@ -16,6 +16,7 @@
 #include "icepit.h"
 #include "mirrors.h"
 #include "particles.h"
+#include "portraits.h"
 #include "runtime.h"
 #include "shadows.h"
 #include "shot.h"
@@ -189,6 +190,12 @@ void mirrors_frame_begin(void) {
     memset(drawn.reflects, 0, sizeof drawn.reflects);
 }
 
+/* Whether an object of the arena is a lamp for a round won, which hangs in front of the picture and not in the room. */
+bool mirrors_is_lamp(uint32_t number) {
+    gptr o = ARENA_OBJECT_AT(U32(g_buttons), number);
+    return !U32(o + OBJECT_SCRIPT) && (U16(o + OBJECT_KIND) >> 6 & 0xFF) == LAMP_KIND;
+}
+
 /* Around drawing a sprite, to find out what it changes. From behind, what is drawn first is in front. */
 void mirrors_part_begin(void) {
     if (there) memcpy(before, mem + U32(g_frame_buffer), sizeof before);
@@ -203,6 +210,7 @@ void mirrors_part_end(uint32_t thing) {
     }
     if (thing < GLIDE_OBJECT || thing >= GLIDE_ANIMATION) return;
     bool robot = thing >= GLIDE_ROBOT;
+    if (!robot && mirrors_is_lamp(thing - GLIDE_OBJECT)) return;
     if (robot) drawn.reflects[thing] = true;
     for (uint32_t i = robot ? 0 : LAMPS_END * WIDTH; i < WIDTH * HEIGHT; i++) {
         if (now[i] == before[i]) continue;

@@ -1,7 +1,7 @@
 /* The ENDINGS entry of the main menu. Not part of the original, which has its ordering information there.
  *
- * It lists the endings that the player has reached: that of the one-player game for each pilot, and that of a tournament for each
- * robot, as these have texts of their own. Enter shows one again, just as it was. They are kept in ENDINGS.DAT in the game's folder, with
+ * It has the endings that the player has reached: those of the one-player game, one for each pilot, on the screen for choosing a pilot
+ * (faces.c), and those of the tournaments, one for each robot, as these have texts of their own. Enter shows one again, just as it was. They are kept in ENDINGS.DAT in the game's folder, with
  * what is needed of the player: for a tournament the robot and its colours, those of the last time it was won with that robot.
  *
  * Without that file the saved pilots tell which tournaments have been won before: the present one if they are its champion, and
@@ -14,9 +14,9 @@
 #include "lab.h"
 #include "runtime.h"
 
-enum kind { STORY, IN_TOURNAMENT };
+enum kind { STORY, IN_TOURNAMENT, KINDS };
 enum { FILE_SIZE = 13, TITLE_SIZE = 31, COLORS = 3, GRADIENTS = 0x90 };
-enum { MOST = 200, TEXT_PILOTS = 0x15, TEXT_ROBOTS = 0x20, PILOTS = 10 /* without Kreissack */, ROBOT_COUNT = 11 };
+enum { MOST = 200, TEXT_ROBOTS = 0x20, PILOTS = 10 /* without Kreissack */, ROBOT_COUNT = 11 };
 
 /* As it is in the file: bytes only. */
 struct ending {
@@ -203,12 +203,20 @@ void endings_unlock_tournament(gptr pilot) {
 
 /* ---- the menu ------------------------------------------------------------------------------------------------- */
 
-static void label_make(char *to, uint32_t size, const struct ending *e) {
-    if (e->kind == STORY) snprintf(to, size, "ONE PLAYER GAME - %s", gstr(lang_string(TEXT_PILOTS + e->who)));
-    else snprintf(to, size, "%.24s - %s", e->title, gstr(lang_string(TEXT_ROBOTS + e->who)));
+/* An entry in capitals. */
+static void label_make(char *to, const char *text) {
+    snprintf(to, MENU_LABEL, "%s", text);
+    to[strcspn(to, "\r\n")] = 0;
     for (char *c = to; *c; c++)
         if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 'a' + 'A');
-        else if (*c == '\n') *c = 0, c--;
+}
+
+/* The name of a tournament, as far as the menu has room for it. */
+static void title_make(char *to, const char *title) {
+    enum { ROOM = 18 };
+    label_make(to, title);
+    if (!strcmp(to, "NORTH AMERICAN OPEN")) strcpy(to, "N. AMERICAN OPEN");
+    to[ROOM] = 0;
 }
 
 /* Show an ending for the player it was reached with, and then have the first pilot back. */
@@ -230,46 +238,98 @@ static void play(const struct ending *e) {
         tournament_ending_show();
     }
     playing = false;
+    wait_key_release(U32(g_controls));                      /* Escape is not for the menu, too */
     gmemcpy(pilot, kept, RECORD);
     stack_free(RECORD);
 }
 
+enum { MENU_BEHIND = 0x1E5F0 /* menu_screen_draw, to draw what is behind a list */ };
+
+/* Show a message until a key is pressed. */
 static void say(const char *text) {
     enum { SIZE = 200 };
     gptr message = stack_alloc(SIZE);
     strcpy(gstr(message), text);
+    menu_screen_draw();                                     /* without the menu, whose text would be seen through the box */
+    anim_table_new_frame(U32(g_anim_table));
+    screen_present_all();
     text_box_show(message, 0x28, 0x3C, 0x118, 0x64);
     stack_free(SIZE);
 }
 
-/* Show the list. True if an ending has been shown, which takes the place of the main menu; then the list should be opened again. */
-bool endings_menu(void) {
-    static char labels[MOST][MENU_LABEL];
+/* Show the endings of the one-player game, each chosen by its pilot. An ending leads back to the choice. */
+static void story_show(void) {
     static int32_t chosen;
-    endings_load();
-    endings_open_again = false;
-    if (!endings.count) {
-        say("NO ENDINGS YET. WIN THE ONE PLAYER GAME OR A TOURNAMENT TO SEE THEM HERE.");
-        return false;
+    uint32_t reached = 0;
+    for (int i = 0; i < endings.count; i++)
+        if (endings.list[i].kind == STORY) reached |= 1u << endings.list[i].who;
+    while (ending_pilot_choose(&chosen, reached)) play(&(struct ending){.kind = STORY, .who = (uint8_t)chosen});
+}
+
+/* Let the player choose a tournament, and then one of the robots it has been won with. With `again` it goes on with the robots of the
+ * last one. True if an ending has been shown. */
+static bool tournaments_show(bool again) {
+    static char titles[MOST][MENU_LABEL], robots[ROBOT_COUNT][MENU_LABEL];
+    static int32_t tournament, robot;
+    static int first[MOST + 1];                             /* ending of each tournament, as they are sorted; then where the last one ends */
+    int count = 0;
+    for (int i = 0; i < endings.count; i++) {
+        const struct ending *e = &endings.list[i];
+        if (e->kind != IN_TOURNAMENT || (count && !strcasecmp(e->file, endings.list[first[count - 1]].file))) continue;
+        title_make(titles[count], e->title);
+        first[count++] = i;
     }
-    for (int i = 0; i < endings.count; i++) label_make(labels[i], MENU_LABEL, &endings.list[i]);
-    for (;;) {
-        menu_screen_draw();                             /* without the main menu */
-        anim_table_new_frame(U32(g_anim_table));
-        screen_present_all();
-        if (chosen >= endings.count) chosen = 0;
-        if (!menu_list("ENDINGS", labels, endings.count, &chosen, 0x1E5F0 /* menu_screen_draw, to draw what is behind */)) return false;
-        const struct ending *e = &endings.list[chosen];
-        gptr file = stack_alloc(FILE_SIZE);
-        memcpy(mem + file, e->file, FILE_SIZE);
-        bool there = e->kind == STORY || file_exists(file);
-        stack_free(FILE_SIZE);
-        if (there) {
+    first[count] = endings.count;
+    for (;; again = false) {
+        if (tournament >= count) tournament = 0;
+        if (!again) {
+            if (!menu_list("TOURNAMENT", titles, count, &tournament, MENU_BEHIND)) return false;
             screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
-            play(e);
-            endings_open_again = true;
-            return true;
+            robot = 0;
         }
-        say("THE FILE OF THIS TOURNAMENT IS MISSING.");
+        const struct ending *of = &endings.list[first[tournament]];
+        gptr file = stack_alloc(FILE_SIZE);
+        memcpy(mem + file, of->file, FILE_SIZE);
+        bool there = file_exists(file);
+        stack_free(FILE_SIZE);
+        if (!there) {
+            say("THE FILE OF THIS TOURNAMENT IS MISSING.");
+            continue;
+        }
+        int32_t won_with = first[tournament + 1] - first[tournament];
+        for (int32_t i = 0; i < won_with; i++) label_make(robots[i], gstr(lang_string(TEXT_ROBOTS + of[i].who)));
+        if (!menu_list(titles[tournament], robots, won_with, &robot, MENU_BEHIND)) continue;
+        screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
+        play(&of[robot]);
+        return true;
+    }
+}
+
+/* Let the player choose a kind of endings, and then one of them. True if that has taken the place of the main menu; then this should be
+ * opened again, and goes on where it was. */
+bool endings_menu(void) {
+    static const char kinds[KINDS][MENU_LABEL] = {"ONE PLAYER GAME", "TOURNAMENT"};
+    static const char *const none[KINDS] = {"NO ENDINGS YET. WIN THE ONE PLAYER GAME TO SEE ITS ENDING HERE.",
+                                            "NO ENDINGS YET. WIN A TOURNAMENT TO SEE ITS ENDING HERE."};
+    static int32_t kind;
+    static bool in_list;                                    /* it was in those of the tournaments */
+    bool list = endings_open_again && in_list;
+    endings_load();
+    endings_open_again = in_list = false;
+    for (;; list = false) {
+        if (!list) {
+            if (!menu_list("ENDINGS", kinds, KINDS, &kind, MENU_BEHIND)) return false;
+            screen_play_menu_sound(U32(g_buttons), 0xA0, 2);
+        }
+        bool any = false;
+        for (int i = 0; i < endings.count; i++) any |= endings.list[i].kind == kind;
+        if (!any) {
+            say(none[kind]);
+        } else if (kind == STORY) {
+            story_show();
+            return endings_open_again = true;
+        } else if (tournaments_show(list)) {
+            return endings_open_again = in_list = true;
+        }
     }
 }

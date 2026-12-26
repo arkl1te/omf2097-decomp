@@ -59,9 +59,12 @@ static inline gptr rival_levels(gptr rival) { return rival + RIVAL_UPGRADES - PI
 
 /* The lab's screens, in g_mechlab_screen: which menu the panel at the bottom shows. */
 enum { SCREEN_ROBOT = 0, SCREEN_TRAINING = 1, SCREEN_MAIN = 2, SCREEN_QUESTION = 3, SCREEN_SCROLL = 4, SCREEN_DIFFICULTY = 6,
-       SCREEN_TRADE = 100, SCREEN_PAINT = 101, SCREEN_SWATCHES = 102 /* these two aren't in the original */ };
+       SCREEN_TRADE = 100, SCREEN_PAINT = 101, SCREEN_SWATCHES = 102, SCREEN_MANAGE = 103 /* these three aren't in the original */ };
 
 enum { ARENA = 1, TRAINING, BUY, SELL, LOAD, NEW, DELETE, SIMULATOR, QUIT, NEW_TOURNAMENT };      /* the main menu */
+/* DELETE is called MANAGE there, unlike in the original, and opens a menu. Its entries look like some of the main menu, moved. */
+enum { MANAGE_RENAME = 1, MANAGE_DELETE, MANAGE_DONE, MANAGE_ENTRIES = MANAGE_DONE };
+extern const struct manage_entry { uint8_t like; int8_t dx, dy; } manage_entries[MANAGE_ENTRIES + 1];     /* mechlab.c */
 #define ENTRY I16(g_lab_entry)                          /* of the menu, from 1 */
 #define PLACES 16                                       /* in g_lab_places */
 #define PLACES_SIZE (PLACES * 4)

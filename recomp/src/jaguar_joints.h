@@ -1,9 +1,8 @@
-/* Where Jaguar's joints are in the poses of its suplex, strong crouching punch, roundhouse kick, sweep and jump, for jaguar.c. The places are pixels from
- * the robot's own place, on its pictures in FIGHTR0.AF. */
+/* Where Jaguar's joints are in the poses of its suplex and its jump, for jaguar.c. The places are pixels from the robot's own place, on its pictures in
+ * FIGHTR0.AF. */
 #pragma once
 
-/* "Left" and "right" are those of the picture, but the arms keep their names when Jaguar turns: the near one is Jaguar's right arm, and the far
-   one its left arm. */
+/* "Left" and "right" are those of the picture. The near arm is Jaguar's right arm. */
 enum joint {
     CROWN, NECK, CHEST_L, CHEST_R, CHEST_END, BELLY, HIP,
     NEAR_SHOULDER, NEAR_ELBOW, NEAR_WRIST, NEAR_FINGERS, FAR_SHOULDER, FAR_ELBOW, FAR_WRIST, FAR_FINGERS,
@@ -18,7 +17,6 @@ enum part {
     PARTS
 };
 #define BIT(part) (1u << (part))
-#define FAR_ALL (BIT(FAR_ARM) | BIT(FAR_FOREARM) | BIT(FAR_HAND))
 #define SPIKES (BIT(LEFT_SPIKE) | BIT(RIGHT_SPIKE))
 
 static const struct shape shapes[PARTS] = {
@@ -41,7 +39,7 @@ static const uint8_t chain[][2] = {
 };
 enum { CHAIN = sizeof chain / sizeof *chain, LEGS_OF_CHAIN = 8 };
 
-/* The box that a picture has in the file, the joints, and a bit for each part that nothing is seen of. */
+/* The number of a picture and the box that it has in the file, the joints, and a bit for each part that nothing is seen of. */
 struct pose { uint8_t sprite; int16_t x, y, width, height; struct point joints[JOINTS]; uint32_t hidden; };
 
 enum { SUPLEX_A, SUPLEX_B, SUPLEX_C, SUPLEX_D, SUPLEX_E, SUPLEX_POSES };
@@ -69,159 +67,6 @@ static const struct pose suplex_poses[SUPLEX_POSES] = {
         {-18, -28}, {-23.5, -31.5}, {-39.5, -30}, {-44, -29}, {-14.5, -37}, {-20, -46}, {-36, -39.5}, {-41, -38.5},
         {9, -33.5}, {8.5, -15.5}, {-12.5, -5.5}, {-1, .5}, {14, -35}, {22.5, -22}, {11, -5}, {23.5, -4}}, SPIKES},
 };
-
-/* Jaguar turns its back to the viewer as it strikes with the near arm. The far one is drawn back behind its chest then: PUNCH_B is there
-   twice, with that arm still in front, and already behind. */
-enum { PUNCH_A, PUNCH_B, PUNCH_C, PUNCH_D, PUNCH_E, PUNCH_B_BEHIND, PUNCH_POSES };
-#define PUNCH_B_BUT_FAR_ARM \
-        {25.5, -67}, {24.5, -56.5}, {14, -53}, {30, -52}, {16, -43}, {14, -40}, {13.5, -27}, \
-        {19.5, -47.5}, {30, -44.5}, {41, -43.5}, {46, -43}
-#define PUNCH_B_LEGS \
-        {12.5, -25}, {10, -6.5}, {-16, -10.5}, {-14, 1.5}, {17, -25}, {35.5, -21.5}, {20, -5}, {31.5, .5}, \
-        {0, 0}, {0, 0}, {29, -52}, {37.5, -58.5}
-static const struct pose punch_poses[PUNCH_POSES] = {
-    [PUNCH_A] = {0, -15, -63, 71, 66, {
-        {19, -62}, {17.5, -53}, {9, -50}, {24, -47}, {11, -37}, {9, -35.5}, {9, -23},
-        {11.5, -48.5}, {-6, -41}, {2, -38.5}, {4, -38}, {23.5, -45}, {34.5, -40}, {51, -38.5}, {55.5, -37.5},
-        {9, -22}, {3.5, -6.5}, {-9, -7.5}, {-11, 1.5}, {14, -21.5}, {32.5, -21.5}, {21, -3.5}, {32, 0},
-        {0, 0}, {0, 0}, {26, -46}, {31.5, -51}}, BIT(LEFT_SPIKE)},
-    [PUNCH_B] = {1, -19, -68, 65, 70, {PUNCH_B_BUT_FAR_ARM, {28, -50}, {30, -44}, {40, -42}, {44, -42}, PUNCH_B_LEGS}, BIT(LEFT_SPIKE) | FAR_ALL},
-    [PUNCH_B_BEHIND] = {1, -19, -68, 65, 70, {PUNCH_B_BUT_FAR_ARM, {15, -50}, {12, -40}, {22, -42}, {26, -42}, PUNCH_B_LEGS}, BIT(LEFT_SPIKE) | FAR_ALL},
-    [PUNCH_C] = {2, -21, -70, 89, 75, {
-        {18, -69}, {19, -60}, {6, -58}, {25, -57}, {13, -46}, {12, -43}, {13, -29.5},
-        {25.5, -54}, {44, -53.5}, {63, -56.5}, {67.5, -57.5}, {4, -54}, {-2, -45}, {-3.5, -44.4}, {-4.2, -44.3},
-        {12, -28}, {7, -9}, {-18, -7}, {-14, 4.5}, {17, -27}, {37, -20.5}, {21, -4.5}, {32.5, 1},
-        {8, -56}, {6, -59}, {33, -56}, {37.5, -60.5}}, BIT(LEFT_SPIKE) | BIT(FAR_FOREARM) | BIT(FAR_HAND)},
-    [PUNCH_D] = {3, -25, -73, 75, 78, {
-        {13, -72}, {14, -63.5}, {0, -61}, {25, -61}, {13, -48}, {14, -44.5}, {15, -31.5},
-        {27.5, -58}, {46, -60.5}, {47.5, -69}, {47.5, -71.5}, {-2, -57}, {-14, -45}, {-20.5, -42.5}, {-25, -42},
-        {12.5, -30.5}, {3.5, -12.5}, {-18, -6.5}, {-12.5, 4.5}, {19, -30}, {36.5, -20.5}, {22.5, -5}, {34, .5},
-        {0, -61}, {-4, -65}, {27, -62}, {32.5, -66.5}}, 0},
-    [PUNCH_E] = {4, -21, -76, 62, 79, {
-        {11, -73.5}, {11, -65}, {0, -59}, {25, -63}, {14, -50}, {16, -47}, {16.5, -34},
-        {26.5, -62}, {39, -65}, {26, -72.5}, {25, -75}, {-1, -57}, {-4, -46.5}, {-15.5, -35.5}, {-19.5, -36},
-        {15, -32}, {-.5, -18.5}, {-19, -7}, {-10.5, 2.5}, {20, -32.5}, {35.5, -19}, {19, -6}, {30, .5},
-        {-1, -60}, {-11, -66}, {21, -65}, {24, -73}}, 0},
-};
-
-/* Jaguar turns around once, as seen from above: "left" is the leg that kicks, "far" the arm that is stretched out, and "left" the spike above the
-   other one. */
-#define KICK_LEG_HIDDEN (BIT(SHIN_L) | BIT(FOOT_L))     /* it points away from the viewer */
-#define NEAR_FOLDED (BIT(NEAR_FOREARM) | BIT(NEAR_HAND))
-enum { KICK_A, KICK_B, KICK_C, KICK_D, KICK_E, KICK_F, KICK_G, KICK_H, KICK_POSES };
-static const struct pose kick_poses[KICK_POSES] = {
-    [KICK_A] = {0, -14, -84, 35, 88, {
-        {1, -83.5}, {0, -75}, {-4, -72}, {8, -72}, {2, -59}, {1.5, -57}, {3.5, -44},
-        {0, -69}, {-12, -61}, {8, -66}, {13, -68}, {8, -66}, {6, -53}, {16, -54.5}, {20, -54.5},
-        {1, -42}, {3.5, -25.5}, {-4.5, -7}, {2.5, 0}, {6, -42}, {7.5, -24.5}, {4, -4.5}, {15, -3.5},
-        {-4, -70}, {-5, -72}, {11, -72}, {12, -75.5}}, BIT(LEFT_SPIKE) | BIT(FAR_ARM)},
-    [KICK_B] = {1, -9, -86, 52, 85, {
-        {-4, -82}, {-1, -74}, {-5, -69}, {12, -76}, {8, -61}, {10, -58}, {9, -47},
-        {-5, -61}, {-5.5, -46.5}, {0, -54}, {2, -56}, {15, -72.5}, {24, -72.5}, {36, -73.5}, {41, -74},
-        {17, -47}, {39, -52.5}, {25, -38}, {15.5, -29.5}, {11, -44}, {10, -24.5}, {9.5, -4.5}, {11.5, -2},
-        {-6, -63}, {-8.5, -62.5}, {10, -77}, {10.5, -86}}, BIT(LEFT_SPIKE) | NEAR_FOLDED},
-    [KICK_C] = {2, -16, -81, 67, 81, {
-        {-11, -77}, {-5, -69.5}, {-8, -61}, {9, -73}, {9, -58}, {12, -56}, {14, -45},
-        {-9, -55.5}, {-3, -42}, {5, -51}, {6, -53}, {10, -73}, {25, -74.5}, {45.5, -75.5}, {51, -76.5},
-        {22, -46.5}, {45, -54.5}, {47.5, -48.5}, {46.5, -41.5}, {15, -43.5}, {16, -23.5}, {17, -3}, {16.5, -1},
-        {-10, -58.5}, {-16, -58.5}, {8, -74}, {7.5, -81}}, 0},
-    [KICK_D] = {3, -21, -77, 95, 77, {
-        {-14, -69}, {-6, -64.5}, {-7, -57}, {5, -71}, {11, -56}, {14, -55}, {20, -44},
-        {-6.5, -52}, {6.5, -40.5}, {12, -49}, {13, -51}, {6.5, -70.5}, {23.5, -73}, {42, -74.5}, {46.5, -76.5},
-        {24, -45}, {42, -56.5}, {61, -68.5}, {73, -74}, {20, -42.5}, {19, -22.5}, {19, -3}, {10.5, -2.5},
-        {-9, -54}, {-20, -52.5}, {-1, -69}, {-4.5, -76}}, 0},
-    [KICK_E] = {4, -19, -80, 58, 78, {
-        {-14, -69}, {-4, -65}, {-9, -55}, {3, -72}, {8, -53}, {10, -52}, {14, -43},
-        {-4.5, -51}, {7, -39}, {10, -48}, {11, -49}, {5, -72}, {19.5, -73.5}, {29, -75.5}, {32, -74.5},
-        {15, -43}, {26, -49}, {37, -53.5}, {38.5, -55}, {13.5, -41}, {7, -24}, {6, -4.5}, {-6, -2.5},
-        {-8, -53}, {-19, -52.5}, {-5, -73}, {-7.5, -80}}, NEAR_FOLDED},
-    [KICK_F] = {5, -15, -80, 27, 80, {
-        {-13, -67}, {-1, -63}, {-9, -57}, {4, -66}, {3, -52}, {6, -51}, {4, -41},
-        {-1.5, -50}, {8, -39}, {8, -47}, {8, -49}, {3, -70}, {11, -74}, {0, -78.5}, {-3, -78.5},
-        {2, -44}, {-4, -47}, {-8, -46.5}, {-9, -46}, {4, -39}, {1, -25.5}, {6.5, -6.5}, {-3, -.5},
-        {-9, -51}, {-12, -50.5}, {-6, -72}, {-9, -79.5}}, KICK_LEG_HIDDEN | NEAR_FOLDED | BIT(NEAR_ARM) /* it lies across the belly, and moves with it */},
-    [KICK_G] = {6, -24, -79, 39, 78, {
-        {2, -75}, {3, -64}, {-7, -64}, {4, -66}, {4, -52}, {6, -51}, {0, -43},
-        {7, -50}, {13, -39.5}, {-1, -45}, {-4, -47}, {-3.5, -71}, {-10, -74}, {-19, -74.5}, {-24, -75.5},
-        {-6, -46.5}, {-20, -44.5}, {-19, -43}, {-18, -42}, {0, -42}, {-1.5, -25.5}, {1, -7.5}, {-2, -2},
-        {6, -60}, {8, -60}, {-10, -76}, {-10.5, -79}}, KICK_LEG_HIDDEN | BIT(LEFT_SPIKE)},
-    [KICK_H] = {7, -32, -81, 59, 80, {
-        {6, -78}, {5.5, -69}, {-7, -68}, {16, -61}, {-2, -53}, {-5, -52}, {-6, -43},
-        {17, -60.5}, {17, -49}, {6.5, -45}, {4.5, -41.5}, {-10.5, -69}, {-24, -66}, {-27, -61}, {-31, -58.5},
-        {-12, -42.5}, {-29, -33}, {-28, -31}, {-27, -29}, {-5, -42}, {-2.5, -23.5}, {-.5, -4.5}, {10.5, -3.5},
-        {18, -62}, {26, -64.5}, {-8, -72}, {-10.5, -78}}, KICK_LEG_HIDDEN},
-};
-
-/* In the sweep Jaguar turns around once, too, close to the ground: "left" is the leg that kicks. The near arm is Jaguar's right one, and the right spike is
-   above it. While Jaguar has its back to the viewer, that arm is behind it, and the far one in front. SWEEP_B is there twice, as PUNCH_B is. */
-#define NEAR_ALL (BIT(NEAR_ARM) | BIT(NEAR_FOREARM) | BIT(NEAR_HAND))
-#define FAR_FOLDED (BIT(FAR_FOREARM) | BIT(FAR_HAND))
-enum { SWEEP_A, SWEEP_B, SWEEP_C, SWEEP_D, SWEEP_E, SWEEP_F, SWEEP_G, SWEEP_H, SWEEP_I, SWEEP_J, SWEEP_K, SWEEP_B_BEHIND, SWEEP_POSES };
-#define SWEEP_B_TRUNK \
-        {12, -55}, {14, -46}, {5, -38}, {21, -44}, {12, -33}, {11, -30.5}, {12, -18}, \
-        {14, -41}, {17.5, -32}, {34.5, -30.5}, {39, -30}
-#define SWEEP_B_LEGS \
-        {19, -20}, {24.5, -23.5}, {23, -2.5}, {28.5, -.5}, {9, -17}, {15.5, -15}, {15.5, -7.5}, {20, -7}
-static const struct pose sweep_poses[SWEEP_POSES] = {
-    [SWEEP_A] = {0, -8, -58, 43, 61, {
-        {11, -58}, {10.5, -48}, {4, -46}, {17, -43}, {11, -31}, {6, -29}, {6, -17},
-        {6, -44.5}, {-6, -32}, {13.5, -35}, {17, -34}, {16, -38}, {17, -25}, {31, -36.5}, {34, -38},
-        {11, -19}, {24.5, -22}, {17, -5.5}, {29, -4.5}, {5, -15}, {-3, -17.5}, {3.5, -3}, {-4.5, .5},
-        {19, -42}, {23, -45.5}, {4, -46}, {4, -48}}, BIT(RIGHT_SPIKE)},
-    [SWEEP_B] = {1, 1, -55, 39, 56, {SWEEP_B_TRUNK, {20, -38}, {22, -30}, {30, -28}, {33, -28}, SWEEP_B_LEGS,
-        {21, -45}, {28, -53}, {14, -46}, {14, -48}}, BIT(RIGHT_SPIKE) | FAR_ALL},
-    [SWEEP_B_BEHIND] = {1, 1, -55, 39, 56, {SWEEP_B_TRUNK, {6, -33}, {8, -24}, {10, -25}, {11, -26}, SWEEP_B_LEGS,
-        {5, -40}, {4, -40}, {21, -45}, {28, -53}}, BIT(LEFT_SPIKE) | FAR_ALL},
-    [SWEEP_C] = {2, -7, -52, 74, 54, {
-        {6, -52}, {7.5, -43}, {-3, -33}, {19, -43}, {12, -28}, {15, -27}, {16, -15},
-        {20.5, -43.5}, {30, -33.5}, {44, -24}, {47, -22}, {-3, -30}, {0, -18}, {-2, -25}, {-3, -28},
-        {21, -14}, {43, -21.5}, {53, -3.5}, {65, 1}, {13, -15}, {11, -17}, {14.5, -6.5}, {9.5, -6},
-        {-4, -32.5}, {-7, -32.5}, {20, -44}, {23.5, -48.5}}, FAR_FOLDED | BIT(NEAR_HAND) | BIT(THIGH_R)},
-    [SWEEP_D] = {3, -14, -49, 100, 47, {
-        {0, -49}, {1.5, -39}, {-3, -28}, {17, -41}, {12, -26}, {17, -26}, {20, -14},
-        {18, -41}, {33, -33}, {46.5, -22.5}, {51.5, -20.5}, {-2.5, -26.5}, {-7, -15}, {-8, -30}, {-8, -34.5},
-        {25, -13}, {49, -14}, {72, -5.5}, {84, -2.5}, {17, -14}, {2.5, -20.5}, {15, -5}, {6, -3.5},
-        {-5, -27.5}, {-14, -27.5}, {12, -43}, {12.5, -47}}, 0},
-    [SWEEP_E] = {4, -15, -48, 101, 48, {
-        {0, -48}, {1, -37}, {-2, -27}, {15, -41}, {12, -25}, {18, -25}, {21, -14},
-        {17, -40.5}, {32, -32.5}, {47.5, -23.5}, {52.5, -21.5}, {-1, -25}, {-8, -14}, {-10, -29.5}, {-9.5, -33.5},
-        {27, -12.5}, {49, -9}, {73, -5}, {85, -1.5}, {20, -12}, {2, -18.5}, {16, -4}, {5, -2},
-        {-4, -26.5}, {-15, -25.5}, {9, -41}, {8.5, -44.5}}, 0},
-    [SWEEP_F] = {5, -18, -47, 91, 48, {
-        {-2, -47}, {.5, -35.5}, {1, -29}, {14, -39}, {15, -26}, {20, -26}, {23, -13},
-        {14, -39}, {24.5, -31}, {37.5, -22.5}, {41, -21.5}, {4, -25}, {-6.5, -12}, {-14, -27}, {-15.5, -30.5},
-        {25, -12}, {44, -10.5}, {62, -6.5}, {72, -3.5}, {17, -15}, {2, -16}, {18.5, -3}, {5.5, .5},
-        {-3, -25}, {-12, -24.5}, {8, -40}, {8, -41.5}}, BIT(RIGHT_SPIKE)},
-    [SWEEP_G] = {6, -16, -47, 69, 48, {
-        {-2, -46}, {2.5, -34.5}, {1, -27}, {13, -36}, {17, -26}, {20, -24}, {24, -14},
-        {8, -34}, {18, -25}, {28, -20.5}, {30, -20.5}, {10.5, -26.5}, {1, -12.5}, {-11.5, -25.5}, {-14, -28.5},
-        {10, -16}, {27, -13}, {46, -7.5}, {52, -5}, {14, -16}, {6, -14}, {22.5, -3.5}, {11, .5},
-        {0, -25}, {-3, -25.5}, {0, -36}, {-3, -37}}, SPIKES | NEAR_ALL | BIT(THIGH_R)},
-    [SWEEP_H] = {7, -15, -48, 44, 49, {
-        {1.5, -47}, {7, -35.5}, {-1, -32}, {18, -34}, {12, -27}, {13, -25}, {14, -14},
-        {1, -30}, {2.5, -24}, {2, -12.5}, {-1, -11.5}, {21, -30}, {22, -15}, {5, -25.5}, {2, -27},
-        {15, -14}, {9, -17}, {8, -7.5}, {5, -6}, {14, -15}, {14, -18}, {25.5, -4.5}, {20, -.5},
-        {19, -32}, {20, -33}, {-6, -33}, {-14, -36.5}}, BIT(LEFT_SPIKE) | BIT(NEAR_ARM) | BIT(THIGH_R)},
-    [SWEEP_I] = {8, -21, -49, 53, 50, {
-        {2, -48}, {8, -38}, {-5, -36}, {22, -36}, {8, -23}, {8, -22}, {10, -12},
-        {-6, -35}, {-5.5, -24}, {-10.5, -11}, {-11, -8}, {24, -32}, {29, -17}, {22.5, -28}, {21, -30},
-        {3, -14}, {-10, -21}, {-10.5, -5}, {-20, -5.5}, {15, -14}, {20, -20}, {23.5, -4.5}, {27, -1},
-        {23, -36}, {26.5, -35.5}, {-8, -36}, {-14, -37.5}}, BIT(FAR_HAND)},
-    [SWEEP_J] = {9, -22, -52, 62, 54, {
-        {9, -51.5}, {8.5, -41}, {-4, -40}, {21, -40}, {8, -26}, {5, -24}, {5, -13},
-        {-7, -37}, {-11, -27.5}, {-10, -18.5}, {-10, -16}, {23, -35.5}, {29, -23}, {35.5, -31.5}, {38, -34},
-        {-1, -14}, {-19.5, -20}, {-9, -2.5}, {-21, .5}, {11, -15}, {25, -21}, {18.5, -4}, {30, -.5},
-        {23, -38.5}, {30.5, -42.5}, {-6, -40}, {-8.5, -42.5}}, 0},
-    [SWEEP_K] = {10, -24, -54, 66, 57, {
-        {10.5, -53.5}, {8.5, -44}, {-3, -42}, {21, -41}, {7, -29}, {4, -26.5}, {5, -15},
-        {-6, -39.5}, {-14, -28.5}, {-5, -25.5}, {-6, -21}, {22, -36}, {28, -25.5}, {37.5, -33.5}, {41, -36},
-        {-1, -14.5}, {-22.5, -15.5}, {-3.5, -3.5}, {-15, 2}, {11, -16}, {26.5, -21.5}, {17, -3}, {30.5, -.5},
-        {22, -40.5}, {30.5, -45.5}, {-4, -43}, {-4, -45.5}}, 0},
-};
-
-/* In SWEEP_H Jaguar is seen from the side, and its arms, legs and trunk cover each other so much that they can't be moved one by one. So near it that whole picture
-   is bent: these are its head, back and the ankle it stands on, there and in the poses before and after it. */
-static const struct point sweep_side[][3] = {{{-2, -46}, {25, -26}, {22.5, -3.5}}, {{1.5, -47}, {25, -22}, {25.5, -4.5}}, {{2, -48}, {29, -17}, {23.5, -4.5}}};
 
 /* The jump, which turns over once. It is seen from the side, "left" is the near leg. The script also shows FLIP_E to FLIP_H turned by 180 degrees. */
 enum { FLIP_A, FLIP_B, FLIP_C, FLIP_D, FLIP_E, FLIP_F, FLIP_G, FLIP_H, FLIP_TURNED_E, FLIP_TURNED_F, FLIP_TURNED_G, FLIP_TURNED_H, FLIP_POSES };
@@ -271,7 +116,7 @@ static const struct pose flip_poses[FLIP_ORIGINALS] = {
 };
 
 /* The way of the jump, by the ticks of its script, which are really how fast Jaguar rises or falls (draw_jumping in animate.c). The script stays in
-   each pose for 10 of them, or 20, and leaves out FLIP_H the right way up, so that it turns by 95 degrees at once there. Here each pose is in the
+   FLIP_A for 120 of them, in FLIP_B for 20 and in the others for 10, and leaves out FLIP_H the right way up, so that it turns by 95 degrees at once there. Here each pose is in the
    middle of its time, or a little beside it, so that Jaguar turns evenly. */
 static const struct { double at; uint8_t pose; } flip_way[] = {
     {115, FLIP_A}, {130, FLIP_B}, {145, FLIP_C}, {155, FLIP_D}, {161, FLIP_E}, {170, FLIP_F}, {178, FLIP_G}, {188, FLIP_H},
@@ -283,7 +128,3 @@ enum { FLIP_KEYS = sizeof flip_way / sizeof *flip_way, FIRST_TURNING = 3, LAST_T
 static const uint8_t in_order[PARTS] = {
     THIGH_R, SHIN_R, FOOT_R, THIGH_L, SHIN_L, FOOT_L, WAIST, FAR_ARM, FAR_FOREARM, FAR_HAND, LEFT_SPIKE, RIGHT_SPIKE, HEAD, CHEST,
     NEAR_ARM, NEAR_FOREARM, NEAR_HAND};
-/* The same with the arms the other way around. */
-static const uint8_t in_order_turned[PARTS] = {
-    THIGH_R, SHIN_R, FOOT_R, THIGH_L, SHIN_L, FOOT_L, WAIST, NEAR_ARM, NEAR_FOREARM, NEAR_HAND, LEFT_SPIKE, RIGHT_SPIKE, HEAD, CHEST,
-    FAR_ARM, FAR_FOREARM, FAR_HAND};

@@ -28,3 +28,4 @@ void painted_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *me
 void painted_scene_draw(uint32_t *window, uint32_t thing, int32_t left, int32_t top);
 void painted_loose_draw(uint32_t *window, int32_t left, int32_t top, bool behind, const uint8_t *front, const uint8_t *menu, int32_t *first, int32_t *last);
 bool painted_choice_draw(uint32_t *window, const uint8_t *screen, int32_t left, int32_t top, int32_t *first, int32_t *last);
+const uint8_t *painted_fence(void);

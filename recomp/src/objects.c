@@ -9,7 +9,6 @@
 #include "fields.h"
 #include "flames.h"
 #include "har.h"
-#include "icepit.h"
 #include "particles.h"
 #include "sand.h"
 #include "spikes.h"
@@ -412,7 +411,6 @@ static void object_frame(gptr screen, gptr table, gptr o, int32_t index, struct 
     ICOUNT(75);
     struct shown shown = {.opacity = 0xFF};
     arena_object_move(o);
-    if (ice_pit_waits(o, target_of(o))) U16(o + OBJECT_FRAME) = 0;
     if (U8(o + OBJECT_FLAGS) & 0x80 && (U16(g_options) >> 2 & 3) > 1) shown.extra = CASTS_SHADOW;
     if (player_of(o)) {
         k->fly_x = flt_from_int(I32(har_of(player_of(o)) + HAR_FLY_X));

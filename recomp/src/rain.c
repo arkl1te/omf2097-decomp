@@ -64,6 +64,8 @@ static double clock_from, clock_to, clock_now;          /* frames; the frame tha
 static double moved_at;
 static uint8_t robots[WIDTH * HEIGHT];                  /* where the window shows one */
 static uint8_t fence[WIDTH * HEIGHT];                   /* where the arena has its posts and chains, from FLOOR_TOP on */
+/* The signs, in the frame that is being drawn and in the one that is shown: where they are, and their colours there. */
+static struct signs { uint8_t there[WIDTH * HEIGHT], colors[WIDTH * HEIGHT]; } signs_drawn, signs_shown;
 static uint8_t before[WIDTH * HEIGHT], status[WIDTH * HEIGHT], in_status[WIDTH * HEIGHT];
 
 /* ---- chance ------------------------------------------------------------------------------------------------- */
@@ -293,6 +295,8 @@ void rain_stop(void) {
     memset(bits, 0, sizeof bits);
     memset(robots, 0, sizeof robots);
     memset(in_status, 0, sizeof in_status);
+    memset(&signs_drawn, 0, sizeof signs_drawn);
+    memset(&signs_shown, 0, sizeof signs_shown);
 }
 
 bool rain_falls(void) { return falling; }
@@ -308,17 +312,38 @@ void rain_status_end(void) {
     for (uint32_t i = 0; i < sizeof before; i++) in_status[i] = frame[i] != before[i];
 }
 
+/* The rain is behind the signs, too, though the game draws them before the robots, which can be in front of them. */
+bool rain_sign_drawing;
+void rain_signs_begin(void) {
+    if (falling) memset(signs_drawn.there, 0, sizeof signs_drawn.there);
+}
+void rain_sign_begin(uint32_t thing) {
+    enum { FIRST = GLIDE_ANIMATION + 6 /* ROUND */, LAST = GLIDE_ANIMATION + 11 /* READY: see fight.c */ };
+    rain_sign_drawing = falling && thing >= FIRST && thing <= LAST;
+}
+void rain_sign_run(uint32_t at, uint32_t count) {
+    uint32_t from = at - U32(g_frame_buffer);
+    if (from >= WIDTH * HEIGHT || count > WIDTH * HEIGHT - from) return;
+    memset(signs_drawn.there + from, 1, count);
+    memcpy(signs_drawn.colors + from, mem + at, count);
+}
+void rain_sign_end(void) { rain_sign_drawing = false; }
+
+/* Is a sign seen there, and nothing in front of it? */
+static bool is_sign(int32_t i, uint8_t color) { return signs_shown.there[i] && signs_shown.colors[i] == color; }
+
 /* ---- the window --------------------------------------------------------------------------------------------- */
 
 /* The next frame of the fight goes to the screen, and `part` of the time planned for the last one has gone by. */
 void rain_frame_shown(double part) {
     clock_from += (clock_to - clock_from) * part;
     clock_to = floor(clock_to) + 1;
+    if (falling) signs_shown = signs_drawn;
 }
 
 /* Where the robots are: in a frame, or put together from its parts (glide.c), with the corner of each at (x, y) in steps of 1/N. */
 void rain_robots_seen(const uint8_t *frame) {
-    for (uint32_t i = 0; i < sizeof robots; i++) robots[i] = frame[i] < ROBOT_COLORS && !(in_status[i] && frame[i] == status[i]);
+    for (uint32_t i = 0; i < sizeof robots; i++) robots[i] = frame[i] < ROBOT_COLORS && !(in_status[i] && frame[i] == status[i]) && !is_sign((int32_t)i, frame[i]);
 }
 void rain_robots_clear(void) { memset(robots, 0, sizeof robots); }
 void rain_robot_part(const uint8_t *colors, const uint8_t *solid, int32_t width, int32_t height, int32_t x, int32_t y) {
@@ -457,7 +482,7 @@ void rain_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame
             if (menu[y * WIDTH + x]) x0 = x < x0 ? x : x0, x1 = x + 1;
         for (int32_t x = 0; x < WIDTH; x++) {
             int32_t i = y * WIDTH + x;
-            covered[i] = (menu && menu[i]) || (front[i] && !robots[i]) || (in_status[i] && frame[i] == status[i]) || (x >= x0 && x < x1);
+            covered[i] = (menu && menu[i]) || (front[i] && !robots[i]) || (in_status[i] && frame[i] == status[i]) || is_sign(i, frame[i]) || (x >= x0 && x < x1);
         }
     }
 

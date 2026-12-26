@@ -61,6 +61,8 @@ The automated tests can't judge these. Start the windowed build and:
 
 - [x] Music and sound effects, a two-player match, and the news and mechanic screens (played on 2026-12-23, no problems).
 - [ ] Finish the one-player game and read its ending. It used to get stuck on the text, and too dark when a key was pressed while it faded in.
+- [ ] Play a one- or two-player fight: do you like the lamps for the rounds won below the bars, next to the faces? `INNER1`, `INNER2` and
+      `BELOW` in `round_lamps_show` (`recomp/src/arena.c`) set that.
 - [ ] Fight with `BIG` 9 (hold B, I, G and 9): the fight should keep its speed, and the scrap fly smoothly.
 - [ ] Throw Flail and knock it down: do its chains only move by themselves then, do they feel heavy enough, and do they get back to the painted ones without a jump when it has
       got up? `GRAVITY`, `AIR` and `SLIDES` at the top of `recomp/src/chains.c` and `hangs_loose` in `recomp/src/flail.c` set that.
@@ -72,6 +74,8 @@ The automated tests can't judge these. Start the windowed build and:
 - [ ] Destroy a robot with each robot, Pyros for the sparks: is twice the scrap and four times the sparks the right amount? `SCRAP_SHOWN` and
       `SPARKS_SHOWN` (`recomp/src/hits.c`) set that. Flail's and Nova's destructions haven't been seen with it yet.
 - [ ] Destroy a robot next to a rod in the Desert: do sparks and scrap bounce off the force field where you would expect it?
+- [ ] Destroy a robot at the fence of the Power Plant: do enough parts bounce off its posts and chains, and enough fly through?
+      `POST`, `CHAIN` and the `KEEPS` in `hits` (`recomp/src/fence.c`) set that.
 - [ ] Destroy a robot in the Danger Room: does scrap get dark at the right pace towards the back and higher up? `light_on_ground` and
       `light_at` (`recomp/src/particles.c`) set that.
 - [ ] Beat and destroy opponents, Kreissack among them: the slow motion and the flash should last as long as in the original, but be smooth. Also against a
@@ -81,15 +85,17 @@ The automated tests can't judge these. Start the windowed build and:
 - [ ] Win the Katushai tournament, or press E in the mech lab with a pilot who has: lightning and thunder should come every 5 to 6 seconds
       on average, at random. Do the clouds drift at the right pace, and do lightning and thunder fade out as they should? The numbers are at the top of
       `recomp/src/storm.c`, those of the thunder in `die_away` (`recomp/runtime/masi.c`).
-- [ ] Win the WAR Invitational, or choose it in ENDINGS in the main menu: does the flag wave well, is the wind uneven enough, and do the clouds drift at the right pace?
+- [ ] Win the WAR Invitational, or choose it in ENDINGS, TOURNAMENT in the main menu: does the flag wave well, is the wind uneven enough, and do the clouds drift at the right pace?
       `WAVE_TAKES`, `FASTER`, `FARTHER`, `RIPPLE` and the table `layers` at the top of `recomp/src/banner.c` set that.
-- [ ] Win a one-player game, or a tournament, and look for its ending in ENDINGS in the main menu (see "Endings" in the README).
+- [ ] Win a one-player game, or a tournament, and look for its ending in ENDINGS in the main menu, under ONE PLAYER GAME (with the portraits) or TOURNAMENT (see "Endings" in the README).
 - [ ] Finish the one-player game and watch its ending: does the light in the lift go down evenly, also over the face, and does the ship fly smoothly until it is
       at the moon? The ways in the lift are in `movers`, how fast the light crosses the face and how soft its edges are is in `FACE_SPEED` and `FACE_SOFT` (`recomp/src/finale.c`).
 - [ ] Win the World Championship, or press E in the mech lab with a pilot who has: does the robot move well from pose to pose? Look at Shadow's arms and
       Katana's blades above all. The joints are in `recomp/src/champion_joints.h`, how early a robot leaves a pose it stays in is in `leaves` (`recomp/src/champion.c`).
 - [ ] Call Fire and Ice in the Fire Pit (on the higher levels, after a destruction): does the robot now really go down into the hole, whichever robot it is?
 - [ ] Fight in the Fire Pit: is the smoke below the ceiling just visible on your monitor, and does it drift at the right pace? `THICK` and `SPEED` in `recomp/src/smoke.c`.
+- [ ] Fight in the Fire Pit and watch the spheres: do the reflections of the room and the robots look right in motion, are they clear enough, and is the yellow at the bottom
+      too bright or too dark? `ROOM_HEAT`, `THING_HEAT`, `FLAMES_HEAT`, `OWN_COLOR` and `BELOW_HEAT` at the top of `recomp/src/globe.c` set that. While Ice fights there they haven't been looked at yet.
 - [ ] Look at the torches in the Fire Pit: do the flames move well, and at the right pace? `RISE` and `ALONE` in `recomp/src/flames.c` set how
       far they rise and how much their pixels stay together.
 - [ ] Fight with Pyros, and in the Fire Pit: do the flames move at the right pace, do the jets have enough turbulence, and do too many flames come off or too few?
@@ -107,17 +113,22 @@ The automated tests can't judge these. Start the windowed build and:
       Jaguar's hands? The joints in `throw_poses` and how the opponent turns in `holds` (`recomp/src/poses.c`) set that.
 - [ ] Do Jaguar's suplex (forward and punch, close to the opponent) on robots of different sizes: does the opponent go over Jaguar smoothly, and does it stay on its
       head for long enough? `helds` and `STAYS` in `recomp/src/jaguar.c` set that.
-- [ ] Do Jaguar's strong crouching punch (down-back and punch): do the arms swing smoothly? The joints are in `recomp/src/jaguar_joints.h`.
-- [ ] Do Jaguar's roundhouse kick (back and kick): does the turn look right, above all when Jaguar turns its front to you again? The joints are in `kick_poses`
-      (`recomp/src/jaguar_joints.h`).
-- [ ] Do Jaguar's sweep (down-back and kick): is the turn smooth, above all where Jaguar is seen from the side before it faces you? The joints are in `sweep_poses`
-      (`recomp/src/jaguar_joints.h`).
+- [ ] Do Jaguar's strong crouching punch (down-back and punch), roundhouse kick (back and kick) and sweep (down-back and kick), in several arenas: does Jaguar turn around smoothly,
+      with every arm and leg there only once? Do both kicks end well, also when you hold down after the sweep? How the limbs are turned in each pose is in `recomp/src/jaguar_body.h`,
+      and `recomp/src/limbs.c` makes the pictures.
+- [ ] In a tournament, do Jaguar's strong crouching punch, roundhouse kick and sweep, and Shadow's strong crouching punch and sweep, with a pilot whose robot has slow arms
+      and legs, and later with fast ones: are they as smooth as in other fights? `timetable` in `recomp/src/jaguar.c` and `script_read` in `recomp/src/shadow_robot.c` set that.
+- [ ] Do Jaguar's kicks, sweep, suplex, crouching punch and flips with little health left: do the dents and scratches stay in place on the robot (`made_put` in `recomp/src/dents.c`)?
 - [ ] Jump forwards and back with Jaguar, also right after crouching for a higher jump: is the flip smooth and even? `flip_way` in `recomp/src/jaguar_joints.h` sets when each pose comes.
       Also pause in the middle of a flip: Jaguar must stay as it is.
 - [ ] Do Flail's spinning throw (forward, forward, kick) on robots of different sizes: does it look like a real turn, and do you like the opponent's stretched
       arms? How far it leans is in `lean_at`, how far away it is in `opponent_make` (`FAR`, `LARGER`, `LOWER`), and Flail's joints are in `joints` (`recomp/src/spin.c`).
 - [ ] Fight with Gargoyle: is the wind of its jumps, charges and dives strong enough, and does it hide too much? `MIST`, `MIST_FADES`, `THRUST`, `RIBBON` and
       `STREAK` at the top of `recomp/src/gusts.c` set that.
+- [ ] Walk forwards and back with Shadow: does it look smooth, and do the feet and the place between the legs look right? The joints are in `walk_poses` in `recomp/src/shadow_joints.h`.
+- [ ] Do Shadow's strong crouching punch (down-back and punch): does the arm go out and back smoothly, also when it hits? The joints are in `punch_poses`.
+- [ ] Do Shadow's sweep (down-back and kick): is the turn smooth, above all at its start and at its end, where Shadow turns its front to you? The joints are in `sweep_poses`.
+- [ ] Do Shadow's standing kick (kick): does the leg swing through smoothly, forwards and back? The joints are in `kick_poses`.
 - [ ] Look at the shadows that robots leave behind, in Jaguar's overhead throw and leap (down, forward, punch) and in the moves of Thorn, Electra, Katana and
       Flail: are they dark enough, and do they fade at the right pace? `DARKEST`, `DENSITY` and `LASTS` in `recomp/src/trail.c` set that.
 - [ ] Destroy an opponent with each robot (Shadow has no victory pose after it): does the way to the victory pose look right in motion? The joints in
@@ -144,7 +155,7 @@ The automated tests can't judge these. Start the windowed build and:
 - [ ] Fight in the Stadium: do the walls look like stainless steel in motion, and are the reflections too strong or too weak? Are the plates rough enough, and
       are the grooves and dents as clear as you like? `ROBOTS`, `ROUGH_UP`, `DETAIL`, `BRUSH`, `GROOVE` and `DENTS` at the top of `recomp/src/steel.c` set that.
 - [ ] Fight in the Stadium with several robots: do the four shadows of each begin at its feet, and look right in motion, also in jumps and near the walls, and are they too dark or too faint? `AT_THE_BACK`,
-      `BEHIND_US`, `ON_WALLS`, `LAMP_HIGH` and `RACK_WIDE` (how blurred they are) at the top of `recomp/src/shadows.c` set that.
+      `BEHIND_US`, `ON_WALLS`, `LAMP_HIGH`, `SOFT` and `SOFTER` (how blurred they are) at the top of `recomp/src/shadows.c` set that.
 - [ ] Fight in the Ice Pit (left of the Stadium in a two-player game) and hit the spheres: does the ice feel right, do the spheres look right
       in motion (the numbers at the top of `recomp/src/pearl.c`), and are the reflections in the walls too strong or too weak (`STRENGTH` in `recomp/src/mirrors.c`)?
 - [ ] Fight Fire and then Ice (call them in the Fire Pit, on the highest levels): do the flames, the mist and the ice look right in motion, can both still be seen well enough

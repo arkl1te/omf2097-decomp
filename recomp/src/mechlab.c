@@ -14,6 +14,11 @@ const struct upgrade upgrades[UPGRADES] = {
     [ARMOR] = {PILOT_UPGRADES + 2, 5, 5, 7, 0, 8, 0x1D0},       [STUN_RESISTANCE] = {PILOT_UPGRADES + 2, 10, 3, 8, 0, 9, 0x1D2},
 };
 
+/* RENAME and DELETE are in the middle of the panel, one above the other. */
+const struct manage_entry manage_entries[MANAGE_ENTRIES + 1] = {
+    [MANAGE_RENAME] = {LOAD, -103, -15}, [MANAGE_DELETE] = {DELETE, -103, -2}, [MANAGE_DONE] = {QUIT, 0, 0},
+};
+
 /* The word for a part of the robot, such as FLAIL for its arms; the upgrades of its limbs have one. */
 static gptr part_word(uint32_t part) { return lang_string(U8(g_robot_limits + part) + 0x26F); }
 gptr upgrade_part(int u) { return part_word(upgrades[u].part); }
@@ -237,6 +242,7 @@ void mechlab_update_enabled(void) {
     int32_t money = I32(p + PILOT_MONEY);
     memset(mem + e, 0, 16);
     if (screen == SCREEN_DIFFICULTY) ICOUNT(26), memset(mem + e, 1, 16);
+    if (screen == SCREEN_MANAGE) memset(mem + e, 1, 16);
     if (screen == SCREEN_MAIN) {
         ICOUNT(50);
         memset(mem + e, 1, 16);
@@ -342,6 +348,12 @@ static void draw_label(int32_t x, int32_t y, int32_t id, uint32_t width, uint32_
     text_draw_wrapped(U32(g_font), x, y, text, 0x46, 0xFF, width, lines, 6, 0);
 }
 
+/* The same for a text of our own. */
+static void draw_own_label(int32_t x, int32_t y, const char *text) {
+    strcpy(gstr(g_text_buffer), text);
+    text_draw_wrapped(U32(g_font), x, y, g_text_buffer, 0x46, 0xFF, 12, 2, 6, 0);
+}
+
 /* The same for a message with the word for a part of the robot in it. */
 static void draw_part_label(int32_t x, int32_t y, int32_t id, uint32_t part) {
     gptr word = part_word(part);
@@ -363,7 +375,8 @@ void mechlab_draw_labels(void) {
         draw_label(0xAE, 0xAB, 0x1CA, 12, 2);
         draw_label(0xD7, 0xAB, 0x1CB, 12, 2);
         draw_label(0x112, 0xA9, 0x1C7, 12, 2);
-        draw_label(0x112, 0xB9, 0x1C8, 12, 2);
+        if (FIXED) draw_own_label(0x112, 0xB9, "MANAGE");
+        else draw_label(0x112, 0xB9, 0x1C8, 12, 2);
         draw_label(0x112, 0x99, 0x1C9, 12, 2);
         draw_label(0x1D, I16(g_lab_quit_y), 0x1DC, 12, 8);
         break;
@@ -378,6 +391,13 @@ void mechlab_draw_labels(void) {
         draw_label(0x69, 0xBB, 0x1CF, 12, 2);
         draw_label(0xA0, 0xBB, 0x1D1, 12, 2);
         break;
+    case SCREEN_MANAGE: {
+        const struct manage_entry *rename = &manage_entries[MANAGE_RENAME], *delete = &manage_entries[MANAGE_DELETE];
+        draw_label(0x1D, I16(g_lab_quit_y), 0x1DB, 12, 8);
+        draw_own_label(0x112 + rename->dx, 0xA9 + rename->dy, "RENAME");
+        draw_label(0x112 + delete->dx, 0xB9 + delete->dy, 0x1C8, 12, 2);
+        break;
+    }
     case SCREEN_TRAINING:
         ICOUNT(61);
         draw_label(0x1D, I16(g_lab_quit_y), 0x1DB, 12, 8);
@@ -408,6 +428,28 @@ void mechlab_draw_labels(void) {
 static void draw_panel_message(int32_t y) {
     int32_t height = (int16_t)text_wrapped_height(U32(g_font), 0xA0, y, g_message_buffer, 0x46, 0xFF, 45, 8, 6, 0);
     text_draw_wrapped(U32(g_font), 0xA0, y - height / 2 - 3, g_message_buffer, 0x60, 0xFF, 45, 8, 6, 0);
+}
+
+/* The buttons of the MANAGE menu: those of the main menu, on an empty panel. */
+static void draw_manage_buttons(void) {
+    enum { WIDTH = 64, HEIGHT = 56 };
+    static uint8_t pictures[MANAGE_ENTRIES + 1][HEIGHT][WIDTH];
+    sprite_draw(LAB_SPRITE(PANELS, SCREEN_MAIN), 0, 0);
+    for (int pass = 0; pass < 2; pass++) {               /* take them, then put them back elsewhere */
+        for (int i = 1; i <= MANAGE_ENTRIES; i++) {
+            const struct manage_entry *e = &manage_entries[i];
+            gptr s = LAB_SPRITE(ENTRIES_MAIN, e->like - 1);
+            int32_t width = I16(s + SPRITE_WIDTH), height = I16(s + SPRITE_HEIGHT);
+            if (width > WIDTH) width = WIDTH;
+            if (height > HEIGHT) height = HEIGHT;
+            for (int32_t y = 0; y < height; y++) {
+                gptr row = U32(g_frame_buffer) + (uint32_t)((I16(s + SPRITE_Y) + y) * 320 + I16(s + SPRITE_X));
+                if (!pass) memcpy(pictures[i][y], mem + row, (size_t)width);
+                else memcpy(mem + row + e->dy * 320 + e->dx, pictures[i][y], (size_t)width);
+            }
+        }
+        if (!pass) sprite_draw(LAB_SPRITE(BACKGROUNDS, 0), 0, 0);
+    }
 }
 
 /* Draw the panel of the current screen: its background, the disabled entries, the texts. */
@@ -457,6 +499,10 @@ void mechlab_draw_panel(void) {
         ICOUNT(9);
         sprite_draw(LAB_SPRITE(PANELS, screen), 0, 0);
         mechlab_draw_disabled(ENTRIES_TRAINING, 4);
+        mechlab_draw_labels();
+        break;
+    case SCREEN_MANAGE:
+        draw_manage_buttons();
         mechlab_draw_labels();
         break;
     case SCREEN_PAINT: paint_draw_offers(U32(g_pilot1)); break;

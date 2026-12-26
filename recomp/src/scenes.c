@@ -1,5 +1,6 @@
 /* intro.cpp, credits.cpp, end.cpp - the intro, the credits, the story endings and the help pages,
  * rewritten from the recompiled code. */
+#include "endings.h"
 #include "fields.h"
 #include "finale.h"
 #include "flames.h"
@@ -293,7 +294,9 @@ void ending_show(void) {
             ticks_since_last_frame(g_screen, 0);
         }
         ICOUNT(70);
-        int32_t key = ending_key((int16_t)menu_input_read(U32(g_controls), 0xFF), &held, held_since);
+        int32_t key = (int16_t)menu_input_read(U32(g_controls), 0xFF);
+        bool quits = ending_quits(key);
+        key = ending_key(key, &held, held_since);
         ending_frame_draw();
         ending_fade_finish(&tinted);
         finale_step(U32(g_ending_step));
@@ -306,6 +309,10 @@ void ending_show(void) {
         if (present) screen_present_all();
         anim_table_new_frame(U32(g_anim_table));
         present = false;
+        if (quits) {
+            palette_take_current();
+            break;
+        }
         if (!skips(key)) continue;
 
         ICOUNT(230);

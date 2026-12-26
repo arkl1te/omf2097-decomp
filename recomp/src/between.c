@@ -70,7 +70,8 @@ static void close_gaps(picture p) {
 }
 
 /* Lay a part along the joints `j`. */
-static void piece_put(const struct shape *shapes, const struct piece *piece, const struct body *bodies, const struct point *j, double reach, picture result) {
+static void piece_put(const struct shape *shapes, const struct piece *piece, const struct body *bodies, const struct point *j, double reach, picture result,
+                      struct origin (*origins)[PICTURE_WIDTH]) {
     const struct shape *part = &shapes[piece->shape];
     double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (int32_t i = 0; i < 2 + (part->joints[2] != 0); i++) {
@@ -83,6 +84,8 @@ static void piece_put(const struct shape *shapes, const struct piece *piece, con
         for (int32_t x = left; x < right; x++) {
             if (from_joints(pixel_middle(x, y), part, j) > reach + 1) continue;
             int32_t counts[RAMPS] = {0}, sums[RAMPS] = {0}, covered = 0, best = 0;
+            struct origin origin = {NOWHERE, 0, 0};
+            double nearest = 1e9;       /* the place that is looked at closest to the middle of the pixel says where it is from */
             for (int32_t k = 0; k < FINE * FINE; k++) {
                 struct point p = {PICTURE_LEFT + x + (k % FINE + 0.5) / FINE, PICTURE_TOP + y + (k / FINE + 0.5) / FINE};
                 const struct body *body = &bodies[piece->from];
@@ -95,6 +98,8 @@ static void piece_put(const struct shape *shapes, const struct piece *piece, con
                 }
                 if (there != piece->shape + 1) continue;
                 uint8_t color = pixel_at(body->picture, at);
+                double away = hypot(k % FINE - (FINE - 1) / 2.0, k / FINE - (FINE - 1) / 2.0);
+                if (away < nearest) nearest = away, origin = (struct origin){(int8_t)(body - bodies), (uint8_t)floor(at.x - PICTURE_LEFT), (uint8_t)floor(at.y - PICTURE_TOP)};
                 covered++;
                 counts[color / SHADES]++;
                 sums[color / SHADES] += color % SHADES;
@@ -104,14 +109,22 @@ static void piece_put(const struct shape *shapes, const struct piece *piece, con
                 if (counts[k] > counts[best]) best = k;
             int32_t color = best * SHADES + (sums[best] + counts[best] / 2) / counts[best];
             result[y][x] = (uint8_t)(color ? color : 1);
+            if (origins) origins[y][x] = origin;
         }
 }
 
 /* `pieces` are from the back to the front, and `reach` is by the number of the part. */
 void picture_between(const struct shape *shapes, const struct piece *pieces, int32_t count, const struct body *bodies, const struct point *j,
                      const double *reach, picture result) {
+    picture_between_from(shapes, pieces, count, bodies, j, reach, result, 0);
+}
+
+/* The same, which also says where each pixel is from, unless `origins` is 0. */
+void picture_between_from(const struct shape *shapes, const struct piece *pieces, int32_t count, const struct body *bodies, const struct point *j,
+                          const double *reach, picture result, struct origin (*origins)[PICTURE_WIDTH]) {
     memset(result, 0, sizeof(picture));
-    for (int32_t i = 0; i < count; i++) piece_put(shapes, &pieces[i], bodies, j, reach[pieces[i].shape], result);
+    for (int32_t i = 0; origins && i < WIDTH * HEIGHT; i++) origins[i / WIDTH][i % WIDTH].body = NOWHERE;
+    for (int32_t i = 0; i < count; i++) piece_put(shapes, &pieces[i], bodies, j, reach[pieces[i].shape], result, origins);
     close_gaps(result);
     picture_remove_specks(result);
 }

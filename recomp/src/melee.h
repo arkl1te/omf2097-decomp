@@ -23,3 +23,5 @@ static inline int32_t portrait_x(int32_t index) { return I16(g_portrait_pos + 4 
 static inline int32_t portrait_y(int32_t index) { return I16(g_portrait_pos + 4 * (uint32_t)index + 2); }
 
 void set_own_colors(gptr pilot);              /* pilots.c */
+void pilots_blank(uint32_t reached);
+void pilots_endings_draw(int32_t chosen, uint32_t reached);

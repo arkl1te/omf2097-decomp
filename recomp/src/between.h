@@ -1,4 +1,5 @@
-/* Pictures between two poses of a robot, made of its parts (between.c). For victory.c, katana.c, flail.c and jaguar.c. Not part of the original. */
+/* Pictures between two poses of a robot, made of its parts (between.c). For victory.c, katana.c, flail.c, jaguar.c, limbs.c and shadow_robot.c. Not part of
+   the original. */
 #pragma once
 #include "guest.h"
 #include "points.h"
@@ -22,7 +23,13 @@ struct body {
 enum { NOWHERE = -1 };
 struct piece { uint8_t shape; int8_t from, other; };
 
+/* Where a pixel of such a picture is from: one of `bodies`, and the pixel there. */
+struct origin { int8_t body; uint8_t x, y; };           /* body: NOWHERE = it only fills a gap */
+typedef struct origin picture_origins[PICTURE_HEIGHT][PICTURE_WIDTH];
+
 void body_parts_find(struct body *body, const struct shape *shapes, int32_t count, uint64_t unseen, double *reach);
 void picture_between(const struct shape *shapes, const struct piece *pieces, int32_t count, const struct body *bodies, const struct point *j,
                      const double *reach, pose_picture result);
+void picture_between_from(const struct shape *shapes, const struct piece *pieces, int32_t count, const struct body *bodies, const struct point *j,
+                          const double *reach, pose_picture result, struct origin (*origins)[PICTURE_WIDTH]);
 void make_all(void (*make)(int32_t), int32_t count);

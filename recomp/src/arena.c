@@ -10,6 +10,7 @@
 #include "heat.h"
 #include "icepit.h"
 #include "newsphoto.h"
+#include "portraits.h"
 #include "particles.h"
 #include "poses.h"
 #include "sand.h"
@@ -938,15 +939,15 @@ void arena_start(gptr har1, gptr har2) {
     U16(g_draw_flags) = 0;
 }
 
-/* A row of lamps (arena objects of kind 0x1B) from `x` on, one for each round needed to win, the
+/* A row of lamps (arena objects of kind LAMP_KIND) from `x` on, one for each round needed to win, the
    first `won` of them lit. */
-static void round_lamps(int32_t x, int32_t step, int32_t won) {
-    enum { KIND = 0x1B, LIT = 0x0E };
+static void round_lamps(int32_t x, int32_t y, int32_t step, int32_t won) {
+    enum { LIT = 0x0E };
     int32_t last = (U16(g_options2) >> 1) & 3;
     for (int32_t i = 0; i <= last; i++, x += step) {
         ICOUNT(35);
         gptr arena = U32(g_buttons);
-        int32_t slot = (int16_t)arena_object_add(arena, (int16_t)x, 8, KIND, 0, 0, 10);
+        int32_t slot = (int16_t)arena_object_add(arena, (int16_t)x, y, LAMP_KIND, 0, 0, 10);
         if (!slot) continue;
         gptr o = ARENA_OBJECT(arena, slot);
         if (i < won) U16(o + OBJ_FRAME) = LIT;
@@ -954,16 +955,23 @@ static void round_lamps(int32_t x, int32_t step, int32_t won) {
     }
 }
 
-/* Show the rounds both players have won below their health bars. Tournaments have none. */
+/* Show the rounds both players have won, in the original between their health bars. As the pilots' faces are there now, they are below
+   the bars instead, from the ends next to the faces outwards. Tournaments have none. */
 void round_lamps_show(void) {
     ICOUNT(19);
     if (U8(g_match_kind) != 2) return;
     ICOUNT(15);
-    arena_objects_disable(U32(g_buttons), 0x1B, 0);
+    arena_objects_disable(U32(g_buttons), LAMP_KIND, 0);
     U16(g_draw_flags) = 0;
     U8(g_draw_level) = 0xFF;
-    round_lamps(0x70, 10, I16(g_rounds_won1));
-    round_lamps(0xD0, -10, I16(g_rounds_won2));
+    if (portraits_in_match()) {
+        enum { INNER1 = 104 - 4, INNER2 = 216 + 4, BELOW = 23, APART = 10 };    /* the bars' ends, and half a lamp */
+        round_lamps(INNER1, BELOW, -APART, I16(g_rounds_won1));
+        round_lamps(INNER2, BELOW, APART, I16(g_rounds_won2));
+        return;
+    }
+    round_lamps(0x70, 8, 10, I16(g_rounds_won1));
+    round_lamps(0xD0, 8, -10, I16(g_rounds_won2));
 }
 
 /* Take the picture for the newspaper: draw the fight without its numbers and shrink the part with both

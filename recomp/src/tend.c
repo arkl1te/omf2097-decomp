@@ -2,6 +2,7 @@
  * screen (.BK) with the player's robot, and its texts, one after another. */
 #include "banner.h"
 #include "champion.h"
+#include "endings.h"
 #include "gates.h"
 #include "har.h"
 #include "presence.h"
@@ -142,6 +143,10 @@ void tournament_ending_show(void) {
                     done = true;
                     gmemcpy(g_robot_palette, g_screen + SCREEN_PALETTE_WORK, PALETTE_SIZE);
                 }
+            }
+            if (ending_quits(key)) {
+                done = true;
+                gmemcpy(g_robot_palette, g_screen + SCREEN_PALETTE_WORK, PALETTE_SIZE);
             }
             level += fades_out ? -FADE : FADE;
             if (level > SHOWN) level = SHOWN;

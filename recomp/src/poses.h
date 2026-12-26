@@ -12,7 +12,7 @@ uint32_t poses_steps(uint32_t side);
 gptr poses_later(uint32_t side, uint32_t step);
 bool poses_upright(uint32_t side);
 gptr poses_sprite(uint32_t side, uint32_t i);
-enum { OTHER_SPRITES = 390, POSES_SPRITES = OTHER_SPRITES + FLAIL_SPRITES };         /* the numbers are all smaller; Flail's come last */
+enum { OTHER_SPRITES = 520, POSES_SPRITES = OTHER_SPRITES + FLAIL_SPRITES };         /* the numbers are all smaller; Flail's come last */
 struct point poses_held_place(uint32_t side, struct point p);
 
 /* For the pictures that are made: the room for one, around the robot's place, 0 where there is nothing. */

@@ -11,6 +11,5 @@ static inline uint32_t arena_base(void) { return U8(g_arena) == ARENA_ICE_PIT ? 
 void ice_pit_prepare(gptr screen);
 void ice_pit_put_out_torches(gptr screen);
 bool ice_pit_is_ice(gptr sprite);
-bool ice_pit_waits(gptr o, gptr target);
 void ice_pit_add_picture(void);
 const char *ice_pit_text(int32_t id);

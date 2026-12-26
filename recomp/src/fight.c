@@ -15,6 +15,7 @@
 #include "night.h"
 #include "particles.h"
 #include "plant.h"
+#include "portraits.h"
 #include "smoke.h"
 #include "presence.h"
 #include "rain.h"
@@ -228,7 +229,7 @@ static void points_draw(bool second) {
     font_draw_text(U32(g_font), text, x, Y, COLOR, 0xFF);
 }
 
-/* Draw everything at the top of the screen, behind the robots: the bars, in tournaments the pilots' faces, and names and
+/* Draw everything at the top of the screen, behind the robots: the bars, the pilots' faces, and names and
    points. Only the first player's points are shown against the computer, and in a demo none. */
 void status_draw(void) {
     enum { ROBOTS = 0x20 };
@@ -246,11 +247,14 @@ void status_draw(void) {
     for (uint32_t i = 0; i < 2; i++)
         if (I16(g_points_shown + 2 * i) != I32(g_points + 4 * i)) U8(g_bars_changed + i) = 1;
     if (U32(g_fight_portraits)) {
+        bool added = portraits_in_match();              /* the original wouldn't do it */
+        if (added) cost_free_begin();
         ICOUNT(11);
         U16(g_draw_flags) = 0;
         U8(g_draw_level) = 0xFF;
         U8(g_draw_level + 1) = U8(g_draw_level + 2) = 100;
         sprite_draw_plain(U32(g_fight_portraits), 0, 0);
+        if (added) cost_free_end();
     }
     U16(g_points_shown) = U16(g_points);
     U16(g_points_shown + 2) = U16(g_points + 4);
@@ -411,26 +415,40 @@ static void portraits_free(void) {
     U32(g_fight_portraits) = 0;
 }
 
-/* In tournaments the pilots' faces are shown between the bars. Draw them over the arena, and make a
+/* The picture of a pilot: its photo in a tournament. In other games those of the game's own pilots (portraits.c), which have to be
+   freed again; Fire and Ice have none. */
+static gptr portrait_of(uint32_t second) {
+    gptr pilot = U32(g_pilot1 + 4 * second);
+    if (!portraits_in_match()) return U32(pilot + PILOT_PHOTO);
+    return second && U8(g_hidden_opponent) ? 0 : portrait_load(U8(pilot + PILOT_NUMBER));
+}
+static void portrait_done_with(gptr photo) {
+    if (photo && portraits_in_match()) call_guest(w_operator_delete, sprite_free(photo), 0, 0, 0);
+}
+
+/* The pilots' faces are shown between the bars, in the original only in tournaments. Draw them over the arena, and make a
    sprite of what that changed; the lower half of the frame buffer has the arena without them. */
 static void portraits_create(void) {
     enum { REDUCED = 70 /* percent */, Y = 5, X1 = 0x6B, X2 = 0xD5, LINES = 40, GRAB_LINES = 50 };
     gptr frame = U32(g_frame_buffer), arena = frame + FRAME_SIZE / 2;
+    portraits_free();                                   /* those of the fight before a hidden opponent came */
     ICOUNT(60 + SCREEN_PITCH * (6 + LINES * 17) + FRAME_SIZE / 5);
     gptr portraits = call_guest(w_operator_new, 0x10, 0, 0, 0);
     if (portraits) portraits = sprite_init(portraits);
     U32(g_fight_portraits) = portraits;
     if (!portraits) fatal_message(0xA7, 0x376, 0x8089C /* "fight.cpp" */);
-    gptr photo = U32(U32(g_pilot2) + PILOT_PHOTO);
+    gptr photo = portrait_of(1);
     if (photo) {
         U16(g_draw_flags) = 1;                          /* mirrored */
         sprite_draw_reduced(photo, X2, Y, REDUCED, REDUCED);
     }
-    photo = U32(U32(g_pilot1) + PILOT_PHOTO);
+    portrait_done_with(photo);
+    photo = portrait_of(0);
     if (photo) {
         U16(g_draw_flags) = 0;
         sprite_draw_reduced(photo, X1, Y, REDUCED, REDUCED);
     }
+    portrait_done_with(photo);
     for (uint32_t i = 0; i < SCREEN_PITCH * LINES; i++)
         if (U8(frame + i) == U8(arena + i)) U8(frame + i) = 0;
     memset(mem + frame + SCREEN_PITCH * LINES, 0, FRAME_SIZE - SCREEN_PITCH * LINES);
@@ -540,7 +558,7 @@ static void prepare_fight(struct fight *f) {
     sound_apply_volumes();
     frame_restore(U32(g_buttons));
     gmemcpy(U32(g_frame_buffer) + FRAME_SIZE / 2, U32(g_frame_buffer), FRAME_SIZE / 2);
-    if (U8(g_match_kind) == TOURNAMENT) portraits_create();
+    if (U8(g_match_kind) == TOURNAMENT || portraits_in_match()) portraits_create();
     frame_restore(U32(g_buttons));
     U8(g_replay_flags) &= (uint8_t)~REPLAY_LOADING;
     palette_build_luminance(g_screen);

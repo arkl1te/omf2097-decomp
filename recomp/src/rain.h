@@ -9,6 +9,13 @@ void rain_stop(void);
 void rain_status_begin(void);
 void rain_status_end(void);
 
+/* for drawing sprites (sprite.c): the signs, such as ROUND 1 and YOU WIN */
+extern bool rain_sign_drawing;
+void rain_signs_begin(void);
+void rain_sign_begin(uint32_t thing);
+void rain_sign_run(uint32_t at, uint32_t count);
+void rain_sign_end(void);
+
 /* for what the window shows (particles.c, glide.c) */
 bool rain_falls(void);
 void rain_frame_shown(double part);

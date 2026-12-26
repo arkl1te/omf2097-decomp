@@ -22,6 +22,7 @@
 #include "katana.h"
 #include "points.h"
 #include "poses.h"
+#include "shadow_robot.h"
 #include "spin.h"
 #include "turned.h"
 #include "victory.h"
@@ -500,6 +501,7 @@ void poses_prepare(gptr har) {
     spin_prepare(har);
     katana_prepare(har);
     jaguar_prepare(har);
+    shadow_robot_prepare(har);
     if (I16(har + HAR_MODEL) != JAGUAR) return;
     for (uint32_t i = FIRST_ATTACK; i < MOVES && count < MOST_MOVES; i++) {
         gptr m = MOVE(har, i);
@@ -582,7 +584,8 @@ static bool overhead(gptr har) {
 
 /* What the window shows instead of the pose of the robot's move `m`, which is drawn now; 0 = nothing else. */
 gptr poses_picture(gptr har, gptr m) {
-    gptr sprite = own_picture(har, m);
+    gptr sprite = shadow_robot_picture(har, m);          /* first, as it also forgets the pictures of a move that is over */
+    if (!sprite) sprite = own_picture(har, m);
     if (!sprite) sprite = held_picture(har, m);
     if (!sprite) sprite = jaguar_picture(har, m);
     if (!sprite) sprite = spin_picture(har, m);
@@ -591,14 +594,14 @@ gptr poses_picture(gptr har, gptr m) {
     gptr victory = sprite ? 0 : victory_picture(har, m), flail = flail_picture(har, m, victory, held);
     if (!sprite) sprite = flail ? flail : victory;
     if (held_or_other && !held) flail_hidden(har_side(har));
-    there[har_side(har)] = sprite || overhead(har) || spin_goes_on(har) || jaguar_goes_on(har);
+    there[har_side(har)] = sprite || overhead(har) || spin_goes_on(har) || jaguar_goes_on(har) || shadow_robot_goes_on(har);
     if (there[har_side(har)]) wanted = true;
     return sprite;
 }
 
 /* Whether the frame that is drawn now has to be taken apart for such a picture. In the overhead throw every one is, also those that
    show only the game's own poses: put together again, the edges between rows of pixels are a little softer, and that must not
-   change from frame to frame. The same goes for the moves in jaguar.c. */
+   change from frame to frame. The same goes for the moves in jaguar.c and shadow_robot.c. */
 bool poses_wanted(void) {
     bool result = wanted;
     wanted = false;
@@ -611,11 +614,14 @@ bool poses_there(void) { return there[0] || there[1] || flail_there(); }
 /* The window can show several pictures of a robot one after the other while it waits for the next frame, each for as long: so many of them, 1 = only
    that of poses_picture. */
 uint32_t poses_steps(uint32_t side) {
-    uint32_t steps = jaguar_steps(side);
+    uint32_t steps = jaguar_steps(side) + shadow_robot_steps(side);         /* a robot is only one of the two */
     return steps > 1 ? steps : flail_later(side) ? 2 : 1;
 }
 /* Those after the first one, which is number 0. */
-gptr poses_later(uint32_t side, uint32_t step) { return jaguar_steps(side) > 1 ? jaguar_later(side, step) : flail_later(side); }
+gptr poses_later(uint32_t side, uint32_t step) {
+    if (shadow_robot_steps(side) > 1) return shadow_robot_later(side, step);
+    return jaguar_steps(side) > 1 ? jaguar_later(side, step) : flail_later(side);
+}
 
 /* They are drawn as they are, also when the script of the move asks for the game's own picture mirrored or upside down. */
 bool poses_upright(uint32_t side) { return jaguar_upright(side); }
@@ -623,10 +629,14 @@ bool poses_upright(uint32_t side) { return jaguar_upright(side); }
 /* The picture number `i` of all that a player's robot has; 0 = there is none with this number. */
 gptr poses_sprite(uint32_t side, uint32_t i) {
     enum { JAGUAR_FROM = OTHER_SPRITES - JAGUAR_SPRITES };
+    _Static_assert((int)SHADOW_PICTURES <= (int)JAGUAR_PICTURES, "the numbers of Shadow's pictures");
     _Static_assert(CHANGES + HOLDS + SPIN_SPRITES + KATANA_SPRITES < JAGUAR_FROM, "the numbers of the pictures");
     if (i == CHANGES + HOLDS) return victory_sprite(side);
     if (i >= OTHER_SPRITES) return flail_sprite(side, i - OTHER_SPRITES);
-    if (i >= JAGUAR_FROM) return jaguar_sprite(side, i - JAGUAR_FROM);
+    if (i >= JAGUAR_FROM) {             /* those of Shadow have the same numbers */
+        gptr s = shadow_robot_sprite(side, i - JAGUAR_FROM);
+        return s ? s : jaguar_sprite(side, i - JAGUAR_FROM);
+    }
     if (i > CHANGES + HOLDS + SPIN_SPRITES) return katana_sprite(side, i - (CHANGES + HOLDS + SPIN_SPRITES + 1));
     if (i > CHANGES + HOLDS) return spin_sprite(side, i - (CHANGES + HOLDS + 1));
     if (i >= CHANGES) return held[side] && i < CHANGES + HOLDS ? held[side] + (i - CHANGES) * 0x10 : 0;

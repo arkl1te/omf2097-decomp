@@ -159,7 +159,7 @@ static void chain_draw(const struct post *a, const struct post *b, float height)
     }
 }
 
-static void fence_prepare(void) {
+static void fence_find(void) {
     enum { RAIL = 37, RAIL_END = 43, RAIL_LEFT = 93, RAIL_RIGHT = 221 };
     enum { POSTS = sizeof posts / sizeof *posts, CHAINS = sizeof chains / sizeof *chains };
     if (fence[ALL - 1]) return;                         /* it is always the same */
@@ -173,6 +173,12 @@ static void fence_prepare(void) {
     for (int i = 0; i < POSTS; i++) post_draw(&posts[i]);
     for (int i = 0; i + 1 < POSTS; i++)
         for (int k = 0; k < CHAINS; k++) chain_draw(&posts[i], &posts[i + 1], chains[k]);
+}
+
+/* For sparks and scrap outside of it (fence.c): where it is in front of the sky, above PLATFORM. */
+const uint8_t *painted_fence(void) {
+    fence_find();
+    return fence;
 }
 
 /* ---- the frame ---------------------------------------------------------------------------------------------------- */
@@ -341,7 +347,7 @@ void painted_frame_end(uint8_t *frame) {
     const gptr background = U32(U32(g_buttons) + 0x14); /* the arena without anything in it, see screen_collect_drawings */
     if (drawn->choosing || !background) return;
     bool fenced = arena_base() == POWER_PLANT;
-    if (fenced) fence_prepare();
+    if (fenced) fence_find();
     for (uint32_t i = 0; i < ALL; i++) {
         taken[i] = frame[i] != U8(background + i) && !(has_own[i] && frame[i] == arena_own[i]);
         hidden[i] = taken[i] || (fenced && fence[i]);

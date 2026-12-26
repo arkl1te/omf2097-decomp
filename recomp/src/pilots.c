@@ -3,6 +3,7 @@
  *
  * Both screens show ten portraits at the bottom, of which each player's cursor is on one, and the players'
  * pilots at the top. */
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "melee.h"
@@ -424,6 +425,95 @@ void melee_frame_draw(void) {
     if (by_computer(0) || !two_players) return;
     wins_draw(0);
     wins_draw(1);
+}
+
+/* ---- the endings ---------------------------------------------------------------------------------- */
+
+/* The pilots' screen for choosing an ending of the one-player game (endings.c); not part of the original. `reached` has a bit for each
+   pilot whose ending there is. Take the faces of the others out of the screen's background. */
+void pilots_blank(uint32_t reached) {
+    enum { FACES = 96 /* colours below this */ };
+    frame_restore(U32(g_buttons));
+    for (int32_t i = 0; i < PORTRAITS; i++)
+        for (int32_t at = 0; !(reached >> i & 1) && at < PORTRAIT_WIDTH * PORTRAIT_HEIGHT; at++) {
+            gptr p = portrait_pixel(i, at % PORTRAIT_WIDTH, at / PORTRAIT_WIDTH);
+            if (U8(p) < FACES) U8(p) = 0;
+        }
+    frame_save(U32(g_buttons));
+}
+
+/* The game's texts can end with a new line. */
+static void name_end(gptr name) { gstr(name)[strcspn(gstr(name), "\r\n")] = 0; }
+
+/* The name at the bottom of a portrait, with a black outline. */
+static void portrait_name_draw(int32_t index, gptr name, uint32_t color) {
+    enum { FIRST_X = 37 /* the middles of the openings in the picture, */, TWO_COLUMNS = 123 /* apart */, FIRST_Y = 143, ROW = 42 };
+    int32_t x = FIRST_X + index % COLUMNS * TWO_COLUMNS / 2 - 3 * (int32_t)strlen(gstr(name)), y = FIRST_Y + index / COLUMNS * ROW;
+    for (int32_t i = 0; i < 9; i++)
+        if (i != 4) font_draw_text(U32(g_font), name, x + i % 3 - 1, y + i / 3 - 1, 0, 0xFF);
+    font_draw_text(U32(g_font), name, x, y, color, 0xFF);
+}
+
+/* A line of the box beside the photo. */
+static void title_draw(gptr text, const char *line, int32_t y) {
+    strcpy(gstr(text), line);
+    draw_text_shadowed(text, 0x73 - 3 * (int32_t)strlen(line), y, 0, 0xFF);
+}
+
+void pilots_endings_draw(int32_t chosen, uint32_t reached) {
+    enum { LIT = 3, PHOTOS = 4, TEXT_PILOTS = 0x15, TEXT_STORIES = 0x88, SIZE = 0x200, BEHIND = 0xD0, CURSOR = 0xF6, NAME = 0xA4, NAME_CHOSEN = 0xA7, NAME_MISSING = 0xA2 };
+    enum { STORY_X = 0x53, STORY_WIDTH = 27, STORY_LINES = 8, STORY_LINE_HEIGHT = 7 };
+    gptr text = stack_alloc(SIZE), name = stack_alloc(SIZE);
+    bool there = reached >> chosen & 1;
+    palette_tint(g_screen, 0, 0, 0, pulse_level(get_ticks(), U32(g_melee_moved_at)), CURSOR, 1, 0);
+    frame_restore(U32(g_buttons));
+    if (there) {
+        sprite_add(0, 0, 0, picture(PHOTOS, (uint32_t)chosen), 0);
+        sprite_add(2, 0, 0, picture(LIT, (uint32_t)chosen), 0);
+    }
+    screen_collect_drawings(U32(g_buttons), U32(g_anim_table));
+    draw_list_draw(U32(g_anim_table), 0);
+    for (int32_t at = 0; !there && at < PORTRAIT_WIDTH * PORTRAIT_HEIGHT; at++) {
+        gptr p = portrait_pixel(chosen, at % PORTRAIT_WIDTH, at / PORTRAIT_WIDTH);
+        if (!U8(p)) U8(p) = BEHIND;
+    }
+    cursor_draw(chosen, CURSOR);
+
+    int count = 0;
+    for (int32_t i = 0; i < PORTRAITS; i++) {
+        bool has = reached >> i & 1;
+        count += has;
+        gstrcpy(name, lang_string(TEXT_PILOTS + i));
+        str_upper(name);
+        name_end(name);
+        portrait_name_draw(i, name, i == chosen ? NAME_CHOSEN : has ? NAME : NAME_MISSING);
+    }
+    gstrcpy(name, lang_string(TEXT_PILOTS + chosen));
+    str_upper(name);
+    name_end(name);
+    text_draw_outlined(name, 0x21 - 3 * (int32_t)strlen(gstr(name)), 0x35, 0, 0xFF);
+
+    char line[16];
+    draw_grid_box(0x46, 0, 0x9F, 0x3C);
+    title_draw(text, "ENDINGS", 8);
+    title_draw(text, "ONE PLAYER", 21);
+    title_draw(text, "GAME", 29);
+    snprintf(line, sizeof line, "%i OF %i", count, PORTRAITS);
+    title_draw(text, line, 44);
+
+    draw_grid_box(0, 0x3E, 0x9F, 0x68);
+    if (there) gstrcpy(text, lang_string(TEXT_STORIES + chosen));
+    if (!there) {
+        strcpy(gstr(text), "WIN THE ONE PLAYER GAME WITH ");
+        text_append(text, name);
+        strcat(gstr(text), " TO SEE THIS ENDING.");
+    }
+    int32_t height = (int16_t)text_wrapped_height(U32(g_font), STORY_X, 0x42, text, 0, 0, STORY_WIDTH, STORY_LINES, STORY_LINE_HEIGHT, 0);
+    text_draw_wrapped_shadowed(STORY_X, (0x2A - height) / 2 + 0x3F, text, 0, 0, STORY_WIDTH, STORY_LINES, STORY_LINE_HEIGHT, 0);
+    strcpy(gstr(text), "CHOOSE AN ENDING");
+    text_draw_wrapped_shadowed(0xF0, 0x61, text, 0, 0, 30, 8, 7, 0);
+    stack_free(SIZE);
+    stack_free(SIZE);
 }
 
 /* ---- changing from one screen to the other -------------------------------------------------------- */

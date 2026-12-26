@@ -11,7 +11,7 @@ void pearls_frame_shown(void);
 
 /* for what the window shows (particles.c, glide.c) */
 void pearls_draw(uint32_t *window, int32_t left, int32_t top, const uint8_t *frame, const uint8_t *menu, int32_t *first, int32_t *last);
-bool pearl_scene_draw(uint32_t *window, uint32_t thing, int32_t x, int32_t y);
+bool pearl_scene_draw(uint32_t *window, uint32_t thing, int32_t x, int32_t y, int32_t left, int32_t top);
 
 /* The ice, also for the opponent of that name (iceman.c). Colours are 0..1. */
 enum { ICE_AROUND = 256, ICE_ROWS = 32, ICE_SEES_FROM = 30 /* the first row that is seen in it: below the bars and names */ };
